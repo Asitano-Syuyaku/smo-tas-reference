@@ -18,6 +18,8 @@
 | **[棄却]** | 後続実験で否定された古い説。歴史としてだけ残す。 |
 | **[要再検証]** | 現行code / Wiki / decompで最後の確認が必要。 |
 | **[旧仕様]** | 古いtool・Practice Mod・旧branch等の挙動。現行仕様として使わない。 |
+| **[Game code 1.0.0]** | SMO 1.0.0のゲームコード（逆アセンブル、またはOdysseyDecompのsource）で確認した挙動。他versionで同じとは限らない。PlayerConst等の値はコード上の既定値で、romfs BYMLの実値とは別に扱う。 |
+| **[Game code推定]** | ゲームコードの処理は読んだが、意味づけ・用途に推測を含むもの。 |
 
 > **注意:** Discordでは同じテーマについて「初期仮説 → 実験 → 反例 → 後期理論」と更新される。本文ではなるべく後期の結論を採用し、古い説は研究メモへ隔離する。
 
@@ -42,6 +44,8 @@
 - Discordでは同topicの後続messageまで追い、後期説・decomp・current codeが存在する場合は初期仮説を本文から降格する。
 - `DSWC`、Jumpfire系の一部略号は手元資料に展開形が書かれていないため、**意味を推測して正式定義しない**。
 - Triple Jump thresholdは現行Wiki `13.84` と2025-07 decomp-derived `13.86 (=14×0.99)`が0.02だけ不一致。未解決として両方残す。
+
+- （追記）1.0.0のゲームcodeで比較式 `|mVelocityFront| ≥ NormalMaxSpeed × 0.99` を確認した（§4.5.1）。`NormalMaxSpeed` のBYML実値は未確認だが、running cap 14から14と推定され、code側の値は13.86。Wiki値13.84は差異として残す。
 
 ## 全体の流れ
 
@@ -175,6 +179,152 @@ SMO TASでは以下を別々に追う。
 
 QT Roll、RCV、Moving Pivot、TJ direction condition、RCCはいずれもこの分離が重要。
 
+### 2.4 1フレームの処理順
+
+[Game code 1.0.0] SMOの1 frameは「入力更新 → scene更新 → 描画」を1回ずつ行い、calcを複数回回す処理や描画を飛ばすframe skipはない（`al::GameFrameworkNx::procFrame_`）。処理落ちしても1 frameが長くなるだけで、logic 1回 : draw 1回は保たれる。
+
+| 順 | 処理 | 内容 |
+|---|---|---|
+| 1 | 入力更新（`sead::ControllerMgr::calc`） | HIDを読み、hold / trigger / release / stick方向bitを作る。game状態（pause・loading・hitstop）と無関係に毎frame走る |
+| 2 | scene更新（`al::Scene::movement`） | hitstop残りの減算 → sceneのnerve（actor更新はここ）→ `control()` |
+| 3 | Sequence更新 | stage遷移・ロード・autosave判定など |
+| 4 | 描画 | presentは次frameの先頭 |
+
+- **入力はそのframeのactor更新でそのまま使われる**（入力更新はsystem task側でscene更新より先）。入力の1 frame遅延はframe loop由来ではない。
+- `control()` はnerveの中でsceneがkillされても同じframeで必ず走る。
+- Nerveの切り替えは `tryChangeNerve → exe → step++ → tryChangeNerve`。**exeの中で別nerveへ切り替えると、新nerveのexeは次frameから走る**（state遷移を要求したframeは旧stateのexeで終わる）。
+
+**入力が何frame後に効くか（frame loop由来の部分）:**
+
+| 入力したframe F で | 効くframe |
+|---|---|
+| actorがそのframeに読む判定（ジャンプ開始、CT開始、menu判定など） | F（同じframe） |
+| 判定の結果として切り替わる新stateのexe（例: 新stateの毎frame処理） | F+1から。ただし新stateの開始処理（appear等）が同じframeに走るかはstate実装次第 |
+| ポーズ・マップ・スナップショット | F は通常更新、menuは F+1 から |
+
+- TASでの影響: 1 frameの入力遅延を見たら、frame loopではなくaction側の判定・buffer・遷移順で説明する必要がある。
+- 未解明: Mario内部の判定順（入力 → 先行入力judge → 割り込み遷移 → exe → collision）はplayer側の節を参照（本節の範囲外）。
+
+### 2.5 1 frame内のactor更新順とsensor判定（1.0.0 code）
+
+[Game code 1.0.0 / 推定部分は個別に明記]
+
+actorの更新は固定の実行表の順で行われる（`ExecuteDirector`）。主要な順序:
+
+| 順 | 内容 |
+|---|---|
+| 1 | stage同期counter、camera前に動く乗り物/player |
+| 2 | **camera** |
+| 3 | **clipping判定** |
+| 4 | **sensor総当たり（hit判定）** |
+| 5 | 空・波・遠景、collision地形・地形object |
+| 6 | **collision director（地形octree更新）** |
+| 7 | 地形object・乗り物・effect object、demo player |
+| 8 | **player**（前処理 → 本体 → 後処理 → 装飾） |
+| 9 | **Cappy**（武器 → 表示） |
+| 10 | 敵 → demo → NPC → Cappy装着位置更新 |
+| 11 | item → sound制御 → stage switch → 2D layout → effect |
+
+同じ区分の中では、actorは名前ごとにまとめられ、登録順に実行される。
+
+**各actorのmovementの中の順序**（`LiveActor::movement`）: sensor接触の処理（attackSensor）→ nerve（exe）→ control → collider更新（位置 += 速度）→ sensor位置の更新。死亡・clip中のactorは何もしない。overrideするactorもある。
+
+**sensor判定:** 4のsensor総当たりで、group間の決まった組み合わせについて **距離² < (r1 + r2)²** のpairを登録する（相手がEye系なら登録しない、同じ親同士は無視）。その後、各actorのmovement冒頭で登録されたpairへmessageを送り、受け手の `receiveMsg` は**その場で同期実行**される。[Game code 1.0.0]
+
+帰結 [Game code推定]:
+
+- cameraはplayerより先に更新されるので、そのframeのcameraは前frameのplayer位置を見る。
+- sensor位置は各actorのmovement末尾で更新されるので、**frame Nの接触判定はframe N−1のmovement後の位置**で行われる。
+- 同じframeにplayer側と敵側のattackSensorが両方成立する場合、実行表で先に走るplayer側のmessageが先に処理される。
+
+**actorの生死:** killされたactor（`makeActorDead`）は速度0になり、model・sensor・collision・clippingから外れる。更新listからの追加・削除は更新の前後でまとめて反映されるので、更新中にkillされたactorもそのframeの更新が終わるまでlistに残る（中身は即returnする）。appearしたactorは次の更新から動く。[Game code 1.0.0]
+
+**clipping:** 30.6参照。clip中のactorはmovement・sensor・音が止まる。
+
+### 2.6 1 frame内のMarioの処理順と位置の積分
+
+[Game code 1.0.0]（`PlayerActorHakoniwa::movement`）
+
+Marioの1 frameは次の順で進む。
+
+| 順 | 処理 | 内容 |
+|---|---|---|
+| 1 | 入力 | PlayerInput更新 → 先行入力judge（Jump / CT / capture action 等）を毎frame更新 |
+| 2 | 外力・割り込み | 外力（moving platformの慣性等）の更新、damage / 圧死 / capture開始などの割り込みstate遷移 |
+| 3 | state処理 | attack sensor → 現stateのexe（速度・向きを決め、条件が揃えば次stateへ遷移）。**exe中に遷移した新stateの初期化（Jumpなら初速設定）は同じframe内**で走る |
+| 4 | control | model / animation / 2D⇔3D切替 |
+| 5 | 移動と衝突 | `trans += collide(velocity + 外力 + 押し出し + world-end補正)`。ここで接地・壁・天井の結果が更新される |
+| 6 | 後処理 | 安全地点記録、連続Jump timer等 |
+
+帰結:
+
+- **Jumpを始めたframeにすでにJumpの初速で移動する**（遷移 → 初速設定 → 移動が同frame）。新stateのexe自体が走るのは次frame。
+- exeが読む接地・壁情報（`isCollidedGround` / `isJustLand` 等）は**前frameの移動結果**。着地判定は「前frameの移動で接地した」ことを今frameのexeが見る形になる。
+- 衝突処理は**velocityを書き換えない**（移動量だけを返す）。壁・天井・地面に当たった後の速度の切り捨ては、次frame以降に各stateが行う [Game code推定]。
+- 移動量には外力（platform慣性等）と押し出しが加算されるが、内部velocityには含まれない。したがって**表示velocityと`Position[n]-Position[n-1]`は、外力・押し出し・衝突による移動量補正がある frame では一致しない**。§2.2のObserved/Internal差の原因候補の一つ [Game code推定]（全観測例をこれで説明できるかは未確認）。
+
+### 2.7 接地・着地・坂角度のcode上の定義
+
+[Game code 1.0.0]（`PlayerCollider` / `rs::isOnGround` ほか）
+
+| 判定 | 定義 |
+|---|---|
+| 衝突上の接地（`isCollidedGround`） | 直近の衝突計算で地面に接触した |
+| 地面に乗っている（`isOnGround`） | 接地 かつ velocityが地面法線と向き合っている（dot ≤ 0、許容0.001）。**上昇中は接地していてもfalse** |
+| 着地した瞬間（`isJustLand`） | 接地 かつ 連続接地frame数 == 1 |
+| 連続接地frame数 | 空中で0、接地frameごとに+1 |
+| 離地後frame数 | 接地で0、空中frameごとに+1（上限10000） |
+| 地面法線 | 複数接触点の**平均法線**。壁・天井は接触面そのものの面法線 |
+
+**走れる/立てる坂の角度は速度依存**: 法線に垂直な速度成分 `|v|` について
+`r = easeIn(clamp((|v|-21)/(26-21), 0, 1))`、`maxAngle = lerp(60°, 70°, r)`。
+`|v| ≤ 21` なら60°まで、`|v| ≥ 26` なら70°までを床として扱い、それより急な面は接地していてもRun/Waitにならない（Slope / Fall側）。21 / 26 / 60 / 70 は PlayerConst `HillAngleSpeedMin/Max`・`StandAngleMin/Max` の既定値（BYML実値は未確認）。
+
+### 2.8 Marioのcode上のstate名と通称
+
+[Game code 1.0.0]（`PlayerActorHakoniwa` のnerve 31個）。LunaKit等のstate表示・decomp・Discordのstate名を通称へ対応させる表。
+
+| code state | 通称 / 含まれるaction |
+|---|---|
+| `Wait` | 立ち、Waiting-state coyote（§3.7） |
+| `Run` | Walking / Running、RF dash、水面走り |
+| `Squat` | Crouch（内部 `Brake` = crouch slide、`Walk` = crouch walk、`StandUp`） |
+| `Slope` | slope slide |
+| `Rolling` | Roll（Crouch Roll / GP Roll / Roll Boost / Roll中Jump） |
+| `SpinCap` | Cap Throw（地上・空中・Spin throw） |
+| `Jump` | Single / Double / Triple、Backflip、Sideflip、GPJ、CRJ、Spin Jump、踏みつけ / CB / Vault 等の跳ね返り。種類はJump内部の種別で分かれる |
+| `LongJump` | Long Jump |
+| `HeadSliding` | Dive |
+| `HipDrop` | Ground Pound（Start / Fall / Land） |
+| `WallAir` | Wall Slide と Wall Jump |
+| `WallCatch` | Ledge Grab |
+| `GrabCeil` / `PoleClimb` | 天井ぶら下がり / pole |
+| `Fall` | Falling |
+| `Swim` | 水泳全般 |
+| `CapCatchPop` | 帽子catch時のpop |
+| `Hack` / `EndHack` | capture中 / uncapture |
+| `Damage` / `DamageSwim` / `DamageFire` / `Press` | damage・bonk / 水中damage / 炎 / 圧死 |
+| `SandSink` / `SandGeyser` / `Rise` / `Bind` / `Camera` / `Abyss` / `Demo` / `Dead` | 砂沈み / 砂噴出 / 上昇 / bind / 主観camera / 落下死 / demo / 死亡 |
+
+Dive = `HeadSliding`、LJ = `LongJump` で、どちらも `Jump` stateを使わない。Wall JumpもWallAir内の処理で `Jump` stateを使わない。
+
+### 2.9 1フレーム内の入力処理順
+
+[Game code 1.0.0]
+
+1フレームの中では、**コントローラー状態の更新がシーン更新より先**に走る。したがってフレームFに入れた入力はフレームFのMario更新で読まれる。
+
+Marioの更新（`PlayerActorHakoniwa::movement`）の中の順序:
+
+1. `PlayerInput::update` — スティック・ボタンの判定値を作り、**最後に**モーション（振り）解析器を更新する。
+2. 先行入力（buffer）の判定を更新 — Jump → **Cap Throw** → Hack Action → …の順。
+3. 割り込みのnerve変更。
+4. nerve（stateのexe）の実行 → control → collision更新。
+
+フレームFのexeで新しいstateへ移ると、新stateの`appear()`（Jump初速の設定など）は**同じF**の最後に走り、新stateのexeの1フレーム目（step 0）は**F+1**になる。
+
+`PlayerInput::update`の中で振り判定を読む処理（2D用のJump hold等）は振り解析器の更新より前なので**前フレームの振り**を読み、update後に呼ばれる判定（Cap Throw等）は**今フレームの振り**を読む。
+
 ---
 
 # II. 基本物理
@@ -235,6 +385,8 @@ Marioがbrakeして逆方向へ入り始める場合を除き、walking accelera
 - gravity **1.5 u/fr²**。ground上ではinto-ground velocity **3 u/fr**。Running coyoteの-7からCrouchへ入れば最初は-8.5の例。
 - speedが **<=3.5**になるとCrouch Waitへ入り、horizontal velocityは即0。
 - slide中にJumpでLJ。Crouchをreleaseするとspeedを即失い、その直後JumpならBackflip側になる。
+
+[Game code 1.0.0]（`PlayerStateSquat::isEnableLongJump`）Crouch中のJump入力は、**3Dで、Squat内部stateが`Brake`（crouch slide中）、かつ前方向velocity成分 > 0** ならLong Jump、そうでなければBackflip。2D modelでは2D用crouch jump。`Brake`を抜けて`Wait`/`Walk`へ移った後はBackflipになる。
 
 **Crouch Walk (`Walk`)**
 
@@ -309,6 +461,8 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 
 通常の「Running Coyote」と別stateとして扱う。VCの`Moonwalk` optionとも同一とは断定しない。
 
+[Game code推定] PlayerConstの既定値には `GravityMove = 7`（地上移動中に重力方向へ押し付ける量）と `Gravity = 3` がある。Running Coyoteの定速 **-7 u/fr** は `GravityMove`、Waiting / Moonwalk側の **-3 u/fr²** は `Gravity` と値が一致する。ただしcoyote中の各stateがどの定数を読むか（Run / Wait stateの中身）は未解析で、対応は値の一致からの推定にとどまる。
+
 ### 3.8 First Grounded Frameの特殊性
 
 [Discord観測 2026-07-09]
@@ -321,6 +475,72 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 
 したがってTASで「groundedになったからrefresh / Run / ground actionが全部成立する」と推論しない。action固有のfirst-grounded処理を確認する。
 
+[Game code 1.0.0]（`PlayerActorHakoniwa::setNerveOnGround`）空中stateが着地で終わったときの行き先は次の優先順で決まる: water surface run / 入水 → 非接地ならFall → 強制slope slide → 強制Roll → 砂 → pole → 天井grab → **先行入力Jump** → Squat → Run開始 → ForceLand → Wait。
+したがって**着地frameに5f先行入力のJumpが生きていると、Run/Waitを一度も経由せずJump → Jumpへ直接遷移**する。「grounded frameは発生するがRunに入っていない」という観測はこの順序で説明できる。
+
+[Game code 1.0.0] 着地判定（`isJustLand`）は前frameの衝突結果を今frameのexeが読むので、「位置が地面に触れたframe」と「着地処理が走るframe」は1f ずれる（§2.6参照）。
+
+buffered JumpでCB refreshが起きない点については、refresh flag（CapActionHistory）をどのstateで戻すかが未解析で、まだcodeで説明していない。
+
+### 3.9 先行入力・入力無効・state遷移の優先順
+
+[Game code 1.0.0]（`PlayerJudgePreInputJump` / `PlayerActorHakoniwa` 各state処理）
+
+| 項目 | 内容 |
+|---|---|
+| Jump先行入力 | 押したframe F〜F+4 の5f有効（`ContinuousJumpPreInputFrame` 5）。着地frame、Run中、wall slide中、GP着地中の各Jump判定がこれを読む |
+| CT先行入力 | 10f（`PreInputFrameCapThrow`） |
+| 入力無効1f | 一部の遷移（入力無効のFall等）は次frameだけ全入力判定をfalseにする |
+| 判定順 | 各stateは決まった順に遷移条件を調べ、最初に成立したものへ移る |
+
+代表的な判定順（左ほど優先）:
+
+- **Wait**: ledge grab → 足場なしでFall（地面の慣性を `JumpInertiaRate` 0.7 で引き継ぐ）→ 強制slope slide → slope → 強制Roll → 砂 → pole → squat → 天井grab → 主観camera → CT → Run開始 → （GP着地cancel中ならGPJ / GP Roll）→ Jump → Squat → 入水。
+- **Run**: Waitとほぼ同じに加え、切り返し中のJump（Sideflip）、地上Spin中のJump（Spin Jump）、高速dash中のJump、壁への激突（bonk）。
+- **Jump中**: 着地 → … → CT → 強制slope → GP開始 → pole → 天井grab → ledge grab → wall slide → cap catch pop → 水面走り → 入水 → 激突bonk → 運搬物投げ。
+- **着地時の行き先**: §3.8参照（先行入力JumpがRun/Waitより先）。
+
+未解明: Run / Wait / Fall / SpinCap / WallCatch stateの内部処理（加減速式、coyote、ledge grab判定の細部）はコード解析資料に無い。
+
+### 3.10 Long Jump（LJ）
+
+**定義**: crouch slide中のJumpで出る低く長いjump。code state `LongJump`。vectorableでない（§5.5）。
+
+**入力・成立条件** [Game code 1.0.0]（`PlayerStateSquat::isEnableLongJump`）: Squat中に先行入力Jumpが成立し、**3D、Squat内部stateが`Brake`（crouch slide、§3.3: ground-parallel speed > 3.5の間）、前方向velocity成分 > 0**、かつ立ち上がり可能。満たさなければBackflip（§3.11）。
+
+**数値**:
+
+| 項目 | 値 | source |
+|---|---|---|
+| 初速vY | 12、重力0.48（初frameから重力 → 観測11.52） | PlayerConst既定 `LongJumpJumpPow` / `LongJumpGravity`、[Movement Data] 11.52 / 0.48 / max144 / peak24 |
+| horizontal初速 | `min(v1+4, 14)`（`LongJumpMovePow` 4、`LongJumpInitSpeed` 14） | [Movement Data] と既定値一致 |
+| horizontal cap | 23（`LongJumpSpeed`）、min 2.5（`LongJumpSpeedMin`） | 一致 |
+| accel F/B/S | 0.25 / 0.5 / 0.25 | 一致 |
+
+**効果・制約** [Game code 1.0.0]:
+
+- **LJ中はGP不可**。
+- **LJ中に壁へ当たるとWallHitDown（激突bonk）**判定が入る。
+- 着地時、速度 ≥ **14.5**（`DashJudgeSpeed`）などの条件で着地から直接Roll（DirectRolling）、そうでなければ通常の着地遷移。
+- Roll中のJumpもLJ系定数（`LongJumpJumpPow` 等）を使う。
+- 連続LJ用の定数（`ContinuousLongJumpCount` 3 / `Timer` 15）が存在し、毎frame更新されるが、何に効くかは未解明。
+
+**未解明**: DirectRollingの全条件、連続LJ counterの効果、LJ前coyote（§3.5）のcode上の扱い。
+
+### 3.11 Backflip / Sideflip
+
+[Game code 1.0.0]（`PlayerStateJump` の種別、Squat / Run stateのJump判定）。両方とも `Jump` stateの特殊種別で、hold延長なし（初frameから重力）。
+
+| | Backflip | Sideflip |
+|---|---|---|
+| 入力 | Crouch中（crouch slideでない、またはLJ条件を満たさない）にJump | Run中の切り返し（turn）中にJump |
+| 初速vY / 重力 | 32 / 1.0（観測31、max496、peak31） | 32 / 1.0（観測31、max496） |
+| horizontal | 後方初速5、cap 9、accel 0.2 / 0.2 / 0.2 | 初速9、accel 0.25 / 0.5 / 0.075、sideways uncapped（§5.6） |
+| PlayerConst既定 | `SquatJumpPower` 32、`SquatJumpGravity` 1、`SquatJumpBackPower` 5、`SquatJumpMoveSpeedMax` 9、`SquatJumpMovePowerFront/Side` 0.2 | `TurnJumpPower` 32、`TurnJumpGravity` 1、`TurnJumpVelH` 9、`TurnJumpAccel/Brake/SideAccel` 0.25 / 0.5 / 0.075 |
+| TJ chain | Squat経由でchainが0にclearされた後、1段目として数えられる → **Single枠に入る**（Double枠には入らない） | **数えないjump**。踏み切りでchainをclear → Single枠にも入らない |
+
+数値は既定値とMovement Dataが一致（Appendix B-2）。Sideflipになる切り返しの角度・速度条件はコード解析資料に無く未解明。
+
 ---
 
 ## 4. Vertical Jump Physics
@@ -332,6 +552,14 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）はvertical velocityが一定。**releaseした時点、または10f経過後からgravityが開始**する。
 
 したがって「button holdでgravityが弱くなる」より、**最初の1〜10fはvY固定**と理解する方が正確。
+
+[Game code 1.0.0]（`PlayerActionAirMoveControl::update`）hold延長は「重力を足さない」処理で、counterを毎frame+1し（上限 `ExtendFrame+1`）、`holding && counter ≤ ExtendFrame` の間は重力を加えずにJump buttonのholdを再確認する。releaseを検出したframeは**まだ重力なし**で、holdingがfalseになり**次のframeから重力**。押し直しても延長は戻らない。
+
+- `ExtendFrame` 既定値 **10**（Single / Double / Triple / RF jump / CRJ）。
+- 踏みつけ・Cap jump・Spin Jump等の特殊jumpは延長 **0**（初frameから重力）。
+- 落下速度上限 `FallSpeedMax` 既定値 **35**。
+
+[Game code推定] 延長0のjumpでは初frameから重力が掛かるため、Movement Dataの「Initial vY」はPlayerConstの跳躍力から重力を1回引いた値になる（例: Backflip 32−1 = **31**、GPJ 40−1.5 = **38.5**、Spin Jump 20−0.4 = **19.6**、Dive 28−2 = **26**、LJ 12−0.48 = **11.52**）。延長ありのjump（Single/Double/Triple/CRJ/RF）はPlayerConst値がそのままInitial vYになる。対応表はAppendix B-2。
 
 ### 4.2 Single Jump
 
@@ -347,6 +575,26 @@ Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）�
 - `3 < v <14`: `vY = 19.5 + 3/22(v-3)`。
 - `v <=3`: vY **19.5**、height max312 / min136.5。
 
+[Game code 1.0.0]（`PlayerStateJump::appear` / `PlayerActionFunction::calcJumpSpeed`）通常jumpの初速は
+
+`vY = pMin + (pMax - pMin) * clamp((clamp(v, 3, 14) - 3) / (14 - 3), 0, 1)`
+
+| 段 | pMin | pMax | 重力 |
+|---|---:|---:|---:|
+| 1段目 | `JumpPowerMin` 17 | `JumpPowerMax` 19.5 | `JumpGravity` 1.5 |
+| 2段目 | `ContinuousJumpPowerMin` 19.5 | `JumpPowerMax2nd` 21 | `JumpGravity2nd` 1.5 |
+| 3段目 | `ContinuousJumpPowerMin` 19.5 | `JumpPowerMax3rd` 25 | `JumpGravity3rd` 1.0 |
+| RF中（段に関係なく） | `JumpPowerForceRun` 18 | 18 | `JumpGravityForceRun` 1.0 |
+| CRJ（Cap catch直後） | `JumpPowerCapCatch` 22（固定） | — | `JumpGravityCapCatch` 1.3 |
+| 2D area | `JumpPowerMin2DArea` 23.5 | `JumpPowerMax2DArea` 27.5（border速度 12 / 18） | — |
+
+（数値はPlayerConst既定値。3 / 14 は `NormalMinSpeed` / `NormalMaxSpeed`。）
+
+- `v` は**Facing軸へのvelocity projection（`mVelocityFront`）の長さ**。Facing逆向きのvelocityでも長さとして効く。Facingは地面法線に沿わせたfront方向。§4.2の「Facing方向のhorizontal velocity成分」と一致し、Movement Dataの `17 + 5/22(v-3)`、`19.5 + 3/22(v-3)` はこの式そのもの。
+- 判定の優先順は **CRJ（cap catch直後）→ RF（ForceRun）→ 段数**。CRJはDouble/Tripleの段より先に判定されるので§8.9「CRJが優先」と一致する。CRJになる猶予は catch後 `EnableActionFrameCapCatch`（既定10f）と推定 [Game code推定]。
+- 段数を使うjump種別はSingle/Double/Triple系（通常jump、高速dash中jump、2D crouch jump）だけ。Backflip（32/1.0）、Sideflip（32/1.0）、GPJ（40/1.5）、Spin Jump（20/0.4）、Cap jump等は種別ごとの固定値。
+- Mini（8bit等の小型model）は段数を数えない。
+
 ### 4.4 Triple Jump
 
 [Movement Data]
@@ -357,6 +605,13 @@ Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）�
 - peak frame `24 + x`（`x`=A/B hold 1〜10f）。
 
 [Movement Data] TJ上昇中にenemy bounceすると、**もう一度TJ扱いのbounceを得る**例があり、vYは元TJより低くなり、**19.5 u/frまで**落ち得る。
+
+[Game code 1.0.0]（`PlayerStateJump::appear`、踏みつけjump種別）Jump中の踏みつけはJump stateを**着地なしで再初期化**するので、chain（`count`、`timer`）は消費されない。
+
+- **下降中の踏みつけ**（velocityが重力方向）: 非hold **20** / hold **25**、重力 **1.75 / 1.0**、延長0（`TrampleJumpPower` / `TrampleHighJumpPower` 既定値）。animationは`count == 2`なら"Jump3"だが物理は踏みつけ値。
+- **上昇中の踏みつけ**: 移動入力があればhorizontal velocityを ×`TrampleRisingBrakeVelH`（既定 **0.3**）した後、**通常jumpの経路**で初速を計算する。`count == 2` ならTJの式 `19.5〜25` を減速後のspeedで評価する。
+
+[Game code推定] Movement Dataの「TJ上昇中のenemy bounceでもう一度TJ扱い、vYは19.5まで落ち得る」は、この上昇中踏みつけ経路（horizontal ×0.3 → TJ初速が下限19.5側へ寄る）で説明できる。
 
 ### 4.5 Triple Jump成立条件
 
@@ -374,6 +629,48 @@ Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）�
 - 地上で動く/待つ時間が長すぎる（代表的に9f超）とchainが切れる。
 
 TJ chainのSingle枠には通常SJのほかVault、CRJ、CB、GPJ、Backflip、Spin Jump、entity bounce等が入り得る。Double枠にもVault、CRJ、Spin Jump等が入る。
+
+#### 4.5.1 連続Jumpのcode model
+
+[Game code 1.0.0]（`PlayerContinuousJump` / `PlayerStateJump::appear` / `PlayerStateJump::tryCountUpContinuousJump`）
+
+段数は `count`（0/1/2）、地上猶予は `timer`、前回方向は `lastDir`（**前回着地時のhorizontal velocity方向**）で管理される。判定は「着地時」と「踏み切り時」の2か所。
+
+**着地時**（Jump stateが固体地面への着地で終わったときだけ）:
+
+| 条件 | 結果 |
+|---|---|
+| このjumpが「数えるjump」でない / 2D model | chainをclear |
+| `count == 0` | 無条件に `count = 1`、`lastDir = 着地時velocity方向` |
+| `count ≥ 1` | **このjumpの初速 ≥ `JumpPowerMax`×0.99（既定 19.305）** かつ **着地時velocity方向と`lastDir`の角度 ≤ 45°（Moon 90°）** なら `count = (count+1) % 3`、`lastDir`更新。満たさなければclear |
+
+**踏み切り時**（Jump stateの初期化）:
+
+- jump種別が jump-code床 / Sideflip / 一部の特殊jump、またはMiniなら数えず、chainをclear。
+- `count < 2` なら段 = `count`（1段目 or 2段目）。
+- `count == 2` なら、**`|mVelocityFront| ≥ NormalMaxSpeed × (Moon ? 0.5 : 1) × 0.99`** かつ **`mVelocityFront` の向き（±Facing）と`lastDir`の角度 ≤ 45°（Moon 90°）** のときだけ3段目。満たさなければ1段目扱いでchainをclear（False Triple）。
+
+**地上猶予**: 毎frameの後処理で、stateがJumpなら何もしない、**Run / Waitなら `timer+1`（`ContinuousJumpTimer` 既定10でclear）、それ以外のstate（Squat、CT、Slope、Fall 等）なら即clear**。着地frameを L とすると **L+1〜L+9 のframeでJumpを始めれば連続扱い**、着地frameに先行入力Jumpが成立した場合も連続扱い [Game code推定: frame境界の数え方]。
+
+Wiki条件との対応:
+
+| Wiki / 本文の条件（§4.5） | code上の実体 |
+|---|---|
+| Single最終Velocity ↔ Double最終Velocity ≤45° | 2段目着地時: 着地velocity方向 vs 1段目着地時の方向 |
+| TJ入力時FacingがDouble最終Velocityから≤45° | 3段目踏み切り時: `mVelocityFront`の向き（Facing軸projectionの符号付き方向）vs 2段目着地方向 |
+| Backwards TJ（Facing 135〜225°） | Facingと逆向きに動いていれば`mVelocityFront`の向きは−Facingになり、それが`lastDir`と45°以内なら成立（§4.8の説明と一致） |
+| Facing軸speed ≥ 約13.84 | `|mVelocityFront| ≥ 14×0.99 = 13.86`（`NormalMaxSpeed` 既定14） |
+| Singleの最後のframeでmoving | 1段目着地時のvelocityが0だと`lastDir`が0 vectorになり、以後の角度判定（dot ≥ cos45°）が必ず失敗する [Game code推定] |
+| 9f超で切れる | `ContinuousJumpTimer` 10、Run/Waitの間だけ進む |
+
+codeで新たに分かった条件:
+
+- **2段目→3段目には「2段目の初速 ≥ 19.305」も必要**。通常のDouble（19.5〜21）は常に満たすが、**RF中のDouble（18）は満たさず、着地でchainが0に戻る**（§4.10）。
+- chainはJump stateが**着地以外**（CT、GP、wall、capture等）で終わると、そのframeの後処理でclearされる。
+- Backflip / GPJは直前のSquat / HipDrop stateでchainが0にclearされた後に`count == 0`の1段目として数えられるので、**Single枠には入るがDouble枠には入らない**。Sideflipは数えないjumpなのでSingle枠にも入らない。
+- Jump stateに入った最初のframeで先行入力Jumpをresetするので、踏み切り前の押下は次のjumpへ持ち越されない。
+
+**13.84 / 13.86 について**: 1.0.0 codeの比較式は `NormalMaxSpeed × 0.99`（≥ で成立）で確定。`NormalMaxSpeed` のBYML実値は未確認だが、Wikiのrunning cap `11r + 3`（full radius 14）は `NormalMinSpeed + (NormalMaxSpeed − NormalMinSpeed)·r` の形で 3 / 14 と一致するので、BYML値も14 → 閾値 **13.86** と推定される [Game code推定]。Wikiの13.84との差は残るが、code側の根拠は13.86。
 
 ### 4.6 TJはSingle方向から約90°まで曲げられる
 
@@ -424,6 +721,48 @@ decompの`parallelizeVec`はFacing軸へのprojectionであり、Facingと逆向
 - terminal downward velocity自体はnormal Fallingと同じという回答だが、**Diveの方がgravityが強いためterminalへ早く到達する**。
 
 これは2024の実用Q&A値。exact vertical table / state constantが必要な場合はMovement Data・decompを優先する。
+
+[Game code 1.0.0] Diveのcode stateは `HeadSliding`。初速vY 28・重力2（観測26、peak13、max182）、horizontal 20（min 2.5、brake 0.5、side 0.125）でMovement Dataと既定値が一致（`HeadSlidingJump` / `HeadSlidingGravityAir` / `HeadSlidingSpeed` 等）。Dive中の遷移: 着地時に速度条件でRoll（DirectRolling、§3.10）、強制slope / 強制Roll、砂、着地して立てるならSquat、入水、pole、天井grab、**壁への激突bonk**、空中時間満了でFall。GPからのDiveは§7.6。
+
+### 4.10 Rocket Flower中の連続Triple Jump
+
+[Game code 1.0.0]（`PlayerStateJump::tryCountUpContinuousJump` / `PlayerActorHakoniwa::exeJump` / `PlayerJudgeStartWaterSurfaceRun`）
+
+**根本原因**: 連続Jumpの`count`を2→0へ進めるのは「Jump stateが固体地面への着地で終わったとき」の1か所だけで、3段目の踏み切りは`count`を消費しない。`count == 2` のまま着地処理を通らずにRunへ戻るか、空中でJump stateを再起動すると、3段目が何度でも出る。
+
+**RF中に`count == 2`を作る壁**: RF中の通常jumpは段数に関係なく初速 **18**（`JumpPowerForceRun`）。2段目の着地で要求される「初速 ≥ 19.305」を満たさないので、**RFの通常jumpだけでは2段目着地でchainが0に戻る**。`count == 2`にするには、2段目に次のどれかを使って固体地面へ着地する。
+
+| 方法 | 2段目の初速（既定値） | 備考 |
+|---|---:|---|
+| 敵の下降中踏みつけ（ホウスイ等） | 20（非hold）/ 25（hold） | RFの18上書きを受けない。RF中に1人で完結できる |
+| NPC等のobject bounce | 20 / 25 | |
+| CRJ | 22 | CRJ判定はRF判定より先。ただし地上/空中CTはchainをclearするので、1段目より前に投げておいた帽子を1段目着地後10f以内にcatchするか2P Cappyが必要 |
+| 帽子踏み・Cap jump | 25〜32 | 同上（事前に出した帽子 / 2P） |
+| RF取得前に通常2段目まで済ませる | 19.5〜21 | 通常2段目の滞空中にRFを取るか、2段目着地後10f未満でRFを取る（RF取得はjump初速を変えない） |
+
+Jump-code床・Sideflip等は数えないjumpなのでchainがclearされる。Backflip・GPJ・地上CTは直前stateでclearされるので2段目に使えない。
+
+**経路A: 水面走り経由（最大10連続）**
+`count == 2` のJump中に水面へ下降し、水底に接地する前に水面走り開始判定（RF中、水面を検出、水面からの距離 ≥ −0.001、下降中）が成立すると、着地処理を通らずJump → Runへ移る。`count == 2` と`lastDir`は維持され、Runにいたframe数だけ`timer`が進む（最短1f/回）。水面Runから再Jumpすると3段目条件（`|mVelocityFront| ≥ 13.86`、`lastDir`と45°以内）を満たす限り再び3段目になる。
+
+- 2段目の固体着地frameで先行入力Jumpを成立させると`timer = 0`のまま1回目が出る。以後最速1fで着水を繰り返すと`timer`は1, 2, …, 9 と進み、**陸1回 + 水面9回 = 最大10連続**。10回目の着水で`timer = 10`となりclear。厳密には「`count`が2になった着地から最後の3段目踏み切りまでのRun/Wait累積frame数 ≤ 9」 [Game code推定: frame境界]。
+- 浅瀬で水面判定より先に（または同frameに）水底へ接地すると着地処理が走り`count`は0に戻る。逆に2段目着地が浅瀬の固体地面なら、着地処理（1→2）の直後に水面走りへ入れる（`timer = 1`開始で最大9連続）。
+- 水面検出の対象は `WaterArea` と自然水面（`Water` / `IceWater`）だけ。
+- **物理は通常のRF jumpと同じ**（18 / 重力1.0 / 延長10）。変わるのは"Jump3"のanimation・voice・SEだけ。ただしRF効果が切れた直後（1本240f）に`count == 2`（`timer < 10`）が残っていれば、次の通常jumpは本物のTJ物理（25 / 1.0 / 延長10）になる。
+
+**経路B: 空中踏みつけ経由（回数上限なし）**
+`count == 2` のJump中に敵を踏むとJump stateが空中で再起動され、`count`も`timer`も進まない。3D modelでは"Jump3"が再生される。下降中踏みつけなら初速 **20 / 25**（hold）で、RFの18制限も受けない。方向・速度条件を保てば理論上無制限に続く。
+
+**海の国のホウスイ（Hosui）との関係**:
+
+- 水を持ったホウスイは**下降中に踏んでも倒れず、Trampled → 通常状態へ戻る**。踏みつけjump（20 / 25）を返すので、①RF中に2段目の壁（18 < 19.305）を越えて`count == 2`を作る踏み台、②経路Bの空中連続の踏み台になる。水切れ状態ではCoreを踏んで撃破し、同じく踏みつけjumpが出る。
+- ホウスイの頭上付近にいる間・Trampled中は接触damageが押し出しだけになるので、上から踏みやすい。
+- ホウスイの**水弾・移動跡は水面判定を持たない**。水弾は見た目の濡れ表現とdamageを送るだけで、被弾するとdamage stateでRFが解除されchainも切れる。移動跡は装飾のみ。
+- 海の国はRF、広い海面（経路A）、浜辺/海上のホウスイ（経路B）が同じエリアにあるので起きやすい。
+
+RF自体: 装備中は毎frame強制dash（speed **38**）が設定される。1本 **240f**、最大3本、damageで解除。RF中もCTは可能だが、投げるとchainはclearされる。
+
+実機/emulatorでの上限回数・frame境界の実測は未実施。PlayerConst値（18 / 19.5 / 10 等）は既定値で、BYMLで変わっていれば閾値の大小関係と上限回数が変わり得る。
 
 ---
 
@@ -485,6 +824,9 @@ ForwardとSidewaysが同じcapまで上がると:
 [Discord観測 / Xiivler 2025-06-10 / 要code確認]
 
 moving platformと**同じ方向へJump**するtestで、Marioがplatform speedの約 **0.7倍**を引き継ぐと報告された。platform種類・jump state・逆方向/横方向componentへの一般化は未確認なので、`0.7×`を全moving-platform actionの固定式にはしない。
+
+[Game code 1.0.0] PlayerConstに `JumpInertiaRate`（既定値 **0.7**）があり、Jump stateのexe、地上Spin中jump、Long Jumpの初速設定、砂からのjump、および足場を失ったWait → Fallで読まれる。外力（platform慣性等）は別に毎frame更新され、移動量にだけ加算される（velocityには入らない、§2.6）。
+[Game code推定] 観測された約0.7×はこの `JumpInertiaRate` と値が一致する。どの成分（同方向のみか、横・逆方向も含むか）に掛かるかは、Jump stateの該当処理が未解析のため未確定。
 
 ### 5.5.3 Low-speedからのVectoring最適化
 
@@ -635,9 +977,126 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 - **Soft Spinpound**: Spindrillがgroundへ当たるframeにJumpをbuffer。GP判定が必要なobject等には作用するが、後のJumpはGPJではなく通常Jump/Double Jump。soft-SP Doubleの後はhorizontal velocityがないためTJへは繋がらない。
 - **Silent Spinpound**: landingと同時にCappyがreturn。音/particleが消えるだけでfunctional differenceはなく、GPJも可能。
 
+### 7.6 Ground Pound / GPJ / GP中Dive
+
+**定義**: 空中でGP入力 → 空中停止 → 高速落下 → 着地（Land）。code state `HipDrop`（内部 Start / Fall / Land）。
+
+**成立条件** [Game code 1.0.0]: 空中で地面までの高さ ≥ **40**（`HipDropHeight` 既定）。**Long Jump中は不可**。CT中は「GPへcancel可能」区間でのみ（区間の長さは未解明。§8.5、§10.4参照）。
+
+**数値**:
+
+| 項目 | 値 | source |
+|---|---|---|
+| 空中停止 | vY 0 を25f | [Movement Data] |
+| 落下 | −45（`HipDropSpeed` / `HipDropSpeedMax` 45） | Movement Dataと既定値一致 |
+| 着地硬直 | Land step **24** 以降でRun・CT・通常Jumpが可能（`HipDropLandCancelFrame`） | [Game code 1.0.0] |
+| GPJ受付 | Land step **5〜30** の先行入力Jump（`JumpHipDropPermitBegin/EndFrame`） | [Game code 1.0.0] |
+| GPJ | 初速40・重力1.5（観測38.5、max513、peak27）、horizontal cap 14、Jump1 | 既定 `JumpHipDropPower` 40、[Movement Data] |
+| GP CB / GP踏みつけ | 35 / 1.5（観測33.5、max390.5） | 既定 `TrampleHipDropJumpPower`、[Movement Data] |
+
+**派生**:
+
+- **GP中Dive** [Game code 1.0.0]: GPの `Start` / `Fall` 中（Land前）、非接地、何も持っていないときにDive入力でDiveへ。
+- **GP Roll**: GP着地中にRoll条件（crouch入力）でRollingへ。初速30（§11.2）。
+- **GPJ後のTJ chain**: HipDrop stateを通るとchainは0にclearされ、GPJは1段目として数えられる（Single枠）。
+- Wait中に「GP着地cancel中」の状態ならGPJ / GP Rollが通常Jumpより先に判定される。
+
+**未解明**: GP入力から空中停止開始までのframe（§8.5の「GPはinput後さらに1f」説）、25fの空中停止のcode定数、GP Rollの厳密条件。
+
+### 7.7 Wall Slide / Wall Jump / Ledge Grab
+
+[Game code 1.0.0]（`PlayerStateWallAir` / `PlayerJudgeWallKeep` / `PlayerJudgeWallCatch` 等、Matching decomp部分）。数値はPlayerConst既定値。
+
+| 項目 | 条件 / 値 |
+|---|---|
+| Wall Slide開始 | 壁に対して `WallKeepDegree` **60°** 以内、`WallKeepFrame` **3f** 押し付け。PlayerConstに `GravityWallSlide` 0.5 があり、wall slide中の重力と推定 [Game code推定] |
+| Wall Jump入力 | wall slide中の先行入力Jump（通常Jumpと同じ5f buffer） |
+| Wall Jump | 初速23・重力0.95（観測22.05、max267、peak24）、horizontal 8.6（fall cap 8.6） |
+| WJ後入力無効 | **25f**（`WallJumpInvalidateInputFrame`）。[Movement Data] はMoonで30f（Moon用BYML値と推定） |
+| WJ履歴 | 連続WJの制限は履歴で管理され、TP（§24.9）でresetされる。CB refreshとは別flag（§10.3.1） |
+| Ledge Grab | `WallCatchDegree` **43°**、`WallCatchHeightBottom` 150、`WallCatchHeightEdgeTop` 120 等 |
+| Ledge Grab Jump / Release | [Movement Data] Appendix A / B（Release: ledge topから160u下開始、first 9f accel不可） |
+| Wall slide中CT | 専用のslide中Spin attackへ |
+| LJ中の壁 | wall slideではなく激突bonk（§3.10） |
+
+**未解明**: ledge grab判定の全条件（Waiting coyoteでの「Facingが向きすぎるとledge grab」§3.7の閾値を含む）、WJ制限の具体的回数・条件。
+
 ---
 
 ## 8. Cappy / Cap Throw / Homing
+
+### 8.0 帽子投げの種類
+
+[Game code 1.0.0（入力判定・種類・アニメ・投げフレーム） / Movement Data（§8.2の数値） / Discord（効果）]
+
+Cap Throwは**入力**（ボタン or 振り、片手 or 両手、振りの向き）で種類が決まり、SpinCap stateに入った瞬間に種類・向き・カーブ角が確定する。以後の振りでは変わらない。ボタンと振りが同じフレームなら**振り扱い**。
+
+#### 種類の決まり方（共通）
+
+[Game code 1.0.0]
+
+- **振りの成否**は加速度だけ、**振りの向き**は角速度（gyro）の6f平均だけで決まる（25.2.1）。向きは2Dベクトル（x>0 = 右、y>0 = 上）。
+- 両手判定には加速度センサーが**2個**必要（Joy-Con 2本）。**1個（Pro Controller等）のときは、片手の振りのうち「横優位」または「上向き」の振りを両手扱いへ格上げ**し、「下向き縦振り」は片手のまま。
+- 両手が同時に振れても向きのなす角が90°以上なら「同方向」にならず、片手の振り（右手扱い、向きは左手）になる。両手逆方向専用の投げは無い（逆方向判定はMarioのCap Throwでは使われない）。
+- 先行入力10f（PlayerConst既定値）。両手振りの後10fは片手振りで種類を上書きしない。
+
+#### 種類一覧
+
+| 名称（community） | 入力 | 内部の区分 / アニメ | 投げフレーム（発射=入力F+1+N） | HCT |
+|---|---|---|---|---|
+| Single（ボタン投げ） | Y/X | ボタン / `SpinCapStart`（空中 `SpinCapAirStart`） | 地上12・空中8・水中12（F+13 / F+9 / F+13） | 可（振りで） |
+| MCCT（片手motion throw） | 片手の振り | 片手 / `SpinCapStartLeft` or `Right` | 7（F+8） | 可 |
+| curve（斜め）MCCT | 片手の斜め振り | 片手 + カーブ角 6〜70° | 7 | 可 |
+| Up throw | 両手同方向・上（センサー1個なら片手上振りでも） | 両手 / `…DoubleUp` | 7 | 可 |
+| Down throw | 両手同方向・下（**センサー2個のときのみ**） | 両手 / `…DoubleDown` | 7 | 可 |
+| Spin throw | 両手同方向・横（センサー1個なら片手横振りでも）、または**Spin（スティック回し）後の投げ** | 両手 / `…DoubleRight` / `DoubleLeft` | 7 | **不可**（Wiki、§8.7） |
+| GP cancel throw | GP cancelからの投げ | 両手扱い・型 (0,−1) / `…DoubleDown` | 7 | — |
+| Double（2投目） | Cappyキャッチ直後の2投目（ボタンでも） | `SpinCapStart2…` | 7（F+8） | 可 |
+| Triple（3投目） | キャッチ直後の3投目 | 連続投げ / `SpinCapStart3…` | **2**（F+3） | 可 |
+
+[Game code推定] Up/Down/Spin throwとアニメ名 DoubleUp/DoubleDown/DoubleRight・Left の対応はアニメ名と型ベクトルからの推定（軌道は未解析）。
+
+#### 片手の振り（MCCT）の左右とカーブ角
+
+[Game code 1.0.0]
+
+- アニメの左右: 振り向きの **x > 0 なら Right、それ以外（x = 0 の真上・真下を含む）は Left**。どちらの手で振ったか（左手/右手の区分）とは別に決まる。
+- カーブ角: 横基準（x ≥ 0 なら +x、x < 0 なら −x）から振り向きまでの角度を a とすると、
+  `t = clamp((|a|·1.2 − 6) / (70 − 6), 0, 1)`、`t > 0` なら **カーブ角 = sign(a) · lerp(6°, 70°, easeOut(t))**。
+  - 真横の振り（a = 0）: カーブなし。
+  - |a| ≲ 5° : t = 0 でカーブなし。
+  - |a| ≥ 約58.3°（|a|·1.2 ≥ 70）: 最大 **±70°**。真上・真下（|a| = 90°）も最大。
+  - その間（斜め振り）: 6〜70°の間を easeOut で補間。
+- [Game code推定] カーブ角と左右の値はCappyの発射処理へ渡されるが、軌道への効き方（Cappyが何u横へずれるか等）はコード未解析。
+
+[Discord観測 2025-12-24 Xiivler] 片手の上下MCCTは**左右どちらかへ約10.332uずれる**。Practice Mod（nx-TAS）では上下MCCTが常にleft-handed（左へ10.332u）、わずかに右成分があるとright-handed（右へ10.332u）。中間方向の投げも存在。直後にsknollが「どちらのJoy-Conを振ったかでも変わる」と指摘しており、決着していない。→ コード上の「x = 0 はLeft、x > 0 でRight」と一致する（Appendix E）。
+
+[Discord観測 2024-05-23 / 2024-07-29 Xiivler] 横MCCTも振る角度で結果（Cappyの位置）が少しずつ変わる。down扱いになる許容範囲は広い。壁でのCap Bounce最適化では、壁で止まるCappyの高さを調整するために中間方向の投げが有用（cone判定、§10.2）。
+
+#### 効果（距離・時間・用途）
+
+| 種類 | 数値（§8.2 Movement Data） | 効果・用途 |
+|---|---|---|
+| Single | Fully Thrown 34、Home-able 24、Jump/GP 13、地上anim 24 | 基準。 |
+| MCCT | Fully Thrown 29、Home-able 19、Jump/GP 8、地上anim 19、Horizontal lost −0.4667 | ボタンより5f早く次の行動へ移れ、地上animも短い。RC/RCJで標準より有利（Motion RCJは5f早い、§12.5）。[Discord観測 Xiivler 2024-07-18] BruncheonではMCCT RCがSingle RCより約70〜80u前進。[Discord観測 2024-05-23] MCCT後1f待ってDiveすると壁CBで最適高さの約1u以内。 |
+| Up throw | Fully Thrown 24、Home-able 19、Jump/GP 8、地上anim 28 | Cappyを上方へ。[Discord観測] 上方の対象を狙う、Swim上昇中にCappyを上へ投げて踏む（約0.5f短縮、Xiivler 2026-03-18）、upthrow bounceをShirane系に使う例（PlacidMink 2024-06-23）。 |
+| Down throw | Fully Thrown **57**（Home-able 27） | Cappyを地面に沿って転がす。[Discord観測 Xiivler 2024-07-13] 転がるCappyのYは地面+60。[Discord観測 Xiivler 2025-06-02] downthrow後はしばらく再投げできない。[Discord仮説 aspyn 2024-09-05「exact behaviorは忘れた」] 物に当たるとすぐ戻ることがある。 |
+| Spin throw | Fully Thrown/Max Length N/A、Jump/GP 8、地上anim **46**（Hook→Falling 31） | Mario周囲を回る。地上animが最長で、[Discord観測 Intral 2025-09-09] Cappyを長く使えない（RFでは不利）、[Discord観測 Intral 2026-07-13] 速度を失う。Spinthrow clip（§20）の起点。HCT不可。 |
+| Double（2投目） | Fully Thrown 29、Jump/GP 8、Floatiness 1034.5 | [Discord観測 PlacidMink 2026-07-28] MCCTと同じタイミングで出るがfloatinessが大きく、MCCTでは不可能なRCB等ができる。2P Fakethrowに近い。 |
+| Triple（3投目） | Fully Thrown 16、Home-able 6、Jump/GP 3 | 最速で次の行動へ移れる。RF中はFully Thrown 3f（§8.3）。 |
+
+[Discord観測 2026-07-26 ajcmzlx_ / Intral] 同じ入力で直前のMCCTを m-u から m-d に変えると、m-uではCappyが壁を越え、後のRCでDouble throw扱いになった（m-dでは通常MCCT）。投げの向きは後続のキャッチ（=連続カウント）にも影響する。
+
+#### Pro Controller（加速度センサー1個）
+
+[Game code 1.0.0 + Discord観測] 「Pro ControllerではDown throwができない」（Discord質問 2026-06-08、sknollの回答「Joy-Conは2個のgyro、Pro Controllerは1個」）はコードで説明できる: センサー1個では両手判定が不可能で、横・上の片手振りだけがSpin throw / Up throwへ格上げされ、下向きの振りは片手MCCT（down）のまま。エミュレーターでcontrollerをJoy-Conに設定するとPro Controllerでもdownthrowできた（Intral 2026-07-08、MrKatzenGamingの助言）のも、ゲームがセンサー2個と認識するためと整合する [Game code推定]。
+
+#### 未解明
+
+- 種類ごとのCappy軌道（速度・距離・高さ）の生成式。カーブ角・左右の値が軌道にどう効くか（10.332uとの対応）。
+- Spin throwでHCTできない理由、HCT可能期間。
+- Down throw後に再投げできない期間の長さ。
+- STAS中にゲームが加速度センサーを何個と認識するか。[Discord観測 Xiivler 2026-07-24] 「STAS LunaKitで右投げになったりm-u/m-dが入れ替わることがある」は未解決。
 
 ### 8.1 `home-able` と `fully thrown`を分ける
 
@@ -666,6 +1125,44 @@ Downthrowはhome-ableがfully thrownよりかなり早い。capture等では早h
 | 2P Fakethrow | N/A | N/A | N/A | 11 | 34 | 19 | 1034.5 | -2.2167 |
 
 `Floatiness`は同じ時間Rollを続ける場合とのvertical/position差を距離として比較するためのMovement Data側指標。
+
+#### 8.2.1 投げフレーム・種類・先行入力（game code）
+
+[Game code 1.0.0 / 値はPlayerConst既定値]
+
+Cap Throw入力は先行入力judgeが受け、投げ始めたstate（SpinCap）の`appear()`時点の記録で**種類と向きが確定**する（以後の振りでは変わらない）。Cappyを実際に発射するstepはPlayerConstで決まる。
+
+| 条件（上から優先） | 地上 | 空中 | 水中 | PlayerConst |
+|---|---:|---:|---:|---|
+| Cappyキャッチ直後の3投目（連続投げ） | 2 | 2 | — | `SpinCapThrowFrameContinuous` |
+| 振り（片手/両手）・Spin後投げ・GP cancel投げ・キャッチ直後2投目 | 7 | 7 | 7（振りのときのみ） | `SpinCapThrowFrameSwing` |
+| ボタン（1投目） | 12 | 8 | 12 | `SpinCapThrowFrame` / `…Air` / `…Swim` |
+
+SpinCap stateのstep 0は入力フレームFの次なので、Cappy発射は **ボタン地上F+13、空中F+9、水中F+13、振りF+8、2投目F+8、3投目F+3**（投げ可能な状態で入力した場合）。
+
+[Game code推定] この「発射フレーム = 投げフレーム+1」は上表 **Jump/GP可能** 列と全行一致する: Single 13 (=12+1)、Single(air) 9 (=8+1)、Double 8 (=7+1)、Triple 3 (=2+1)、Motion/Up/Down/Spin 8 (=7+1)。§12.5の「Motion RCJはstandard RCJより5f早い」も 12−7 = 5 で説明でき、§16.3の「Motion Throw後8f / button Single後13fでGP」も水中の 7+1 / 12+1 と一致する。2P Fakethrowの11は未対応。
+
+先行入力:
+
+- Cap Throwの先行入力は **10f**（`PreInputFrameCapThrow`、既定値）。入力フレームFからF+9まで、投げられる状態になった瞬間に投げ始める。投げ始めフレームをGとするとCappy発射は G+1+N（N = 上表）。
+- **ボタンと振りが同じフレームなら振りとして扱う**（種類・発射フレームとも振り側）。
+- 両手同方向の振りの後10fは、片手の振りで種類を上書きしない。
+- 物を投げた、Cappyが呼び戻し可能、Cappyが先行入力を受け付けない状態、のいずれかで先行入力は消える。投げ始めると先行入力は0に戻る。
+
+種類と向き:
+
+| 入力 | 種類 | アニメ（地上） |
+|---|---|---|
+| Y/X | ボタン | `SpinCapStart` |
+| 片手の振り | 左手 / 右手 | 振り方向のxが正なら `SpinCapStartRight`、それ以外 `SpinCapStartLeft` |
+| 両手同方向（加速度センサー2個） | 両手 | 縦優位: y>0 `DoubleUp` / y≤0 `DoubleDown`、横優位: `DoubleRight` / `DoubleLeft` |
+| 片手の振り（加速度センサー1個） | 横優位または上向きなら両手扱い、下向き縦振りは片手のまま | 同上 |
+| Spin後の投げ | 両手扱い（型 (±1,0)） | `DoubleRight/Left` |
+| GP cancel投げ | 両手扱い（型 (0,−1)） | `DoubleDown` |
+
+- 2投目以降は `SpinCapStart2…` / `SpinCapStart3…` + Right/Left。連続カウントは「Cappyキャッチ直後に投げるたび+1」、3以上で連続投げ（3投目）になりカウントを0に戻す。
+- 片手の振りで向きがある場合、横基準（±x）からの角度 a に対し **カーブ角 = sign(a)·lerp(6°, 70°, easeOut(clamp((|a|·1.2 − 6)/(70 − 6))))**。純粋な上下の振り（x=0）は |a|=90° で最大の **±70°**。
+- [Game code推定] DoubleUp = 上投げ、DoubleDown = 下投げ、DoubleRight/Left = 回転投げ（Spiral）という対応はアニメ名と型ベクトルからの推定。軌道側（HackCapの投げnerve）は未解析。
 
 ### 8.3 Rocket Flower中のCap Throw
 
@@ -714,6 +1211,12 @@ Target selectionは概ね:
 
 target無しmidair HCTはCappyを早くreturnさせ、**Cap Return Spinへ繋いで追加distance**を得る代表用途。Capture Warpでも重要。
 
+[Game code 1.0.0]
+
+- HCTの入力は**振りのみ**。Y/Xボタンでは発生しない（呼び戻し・stay維持・Dive・Roll等はボタンでも振りでも可）。
+- homing方向は振り方向で決まり、両手同方向の向き → 左手の向き → 右手の向き の優先順で選ぶ。振り方向は加速度ではなく**角速度（gyro）の6f平均**から作る（§25.2.1）。
+- HCTが可能な期間（Cappyのstay状態の追加攻撃可否）の条件は未解析。
+
 ### 8.8 Cap Return Spin
 
 [Wiki] <https://smo.wiki/Cap_return_spin>
@@ -736,6 +1239,40 @@ CappyがMarioへreturnするtimingでJumpを成立させるjump。heightはhold�
 - Rocket Flower中はDoubleをCRJでoverrideしても、その後Tripleへ繋げられる。
 - water surfaceでは通常の高いJumpが制限される状況でもCRJを使えるため、surfaceからheightを得る重要手段。
 - wallでCappyを早期stop/returnさせるとinstant-ish CRJ setupを作れる。RC後のwall-return CRJはcommunityでRCCRJと呼ばれる。
+
+[Game code 1.0.0] CRJは通常jump（Single/Double/Triple/高速dash jump）の初期化で**段数判定・RF判定より先に**「cap catch直後」かどうかを見て、成立すれば初速 **22**・重力 **1.3**・hold延長10f（`JumpPowerCapCatch` / `JumpGravityCapCatch` 既定値）にする。Movement DataのCRJ（22、0 then 1.3、peak 16+x）と一致する。catch後の有効frameは `EnableActionFrameCapCatch` 既定 **10f** と推定 [Game code推定]。
+CRJの初速22は「2段目→3段目」の条件（初速 ≥ 19.305）を満たすので、DoubleをCRJで置き換えてもTJへ繋がる。RF中でもCRJは18で上書きされないので、RF中にDoubleをCRJでoverrideした後Tripleへ繋がるというWiki記述と整合する（§4.10）。
+
+### 8.10 振り（motion）とボタンの受け付け一覧
+
+[Game code 1.0.0 / 値はPlayerConst既定値]
+
+| 動作 | ボタン | 振り | 備考 |
+|---|---|---|---|
+| Cap Throw | Y/X trigger | ○ | 同フレームなら振り優先（8.2.1） |
+| HCT | × | ○ | |
+| Cappy呼び戻し | Y/X trigger | ○ | |
+| Cappyのstay維持 | Y/X **hold** | — | |
+| GP中のDive | Y/X trigger | ○ | |
+| Roll開始 | ZL/ZR hold + Y/X trigger | ZL/ZR hold + 振り | |
+| Roll再加速 | ZL/ZR hold + Y/X | ZL/ZR hold + 振り | 11.6参照 |
+| Pole高速登り | Y/X hold | ○（先行入力15f、`PoleClimbPreInputSwing`） | |
+| 運搬物を投げる | Y/X trigger | ○ | 投げたフレームにCT先行入力を消す |
+| 運搬物を拾う | Y/X trigger | × | |
+| capture中の振り | — | ○ | 左右どちらの手でも同じ判定 |
+| 2DのJump | A/B trigger | ○（2Dエリア内のみ） | 16A.12参照 |
+
+ゲーム側の振り判定には**trigger化もcooldownも無い**。振り解析器が2f続けて真を返すと、HCT・Dive・呼び戻し・Roll等は2回反応しうる。Cap Throwだけは先行入力のガードと投げ開始時のresetで二重投げを抑えている。
+
+### 8.11 Cappy（HackCap）の内部state名（1.0.0 code）
+
+[Game code 1.0.0]（state名）/ [Game code推定]（各stateの意味は名前と参照箇所からの推定）
+
+Cappy本体（`HackCap`）は次のnerve stateを持つ: `Throw`（投げ）、`ThrowBrake`（減速）、`ThrowRolling` / `ThrowRollingBrake`（転がし投げ系）、`ThrowAppend`（homing等の追加入力）、`ThrowStay`（滞空）、`Rethrow`、`Return`（帰還）、`Rebound`（跳ね返り）、`Catch`、`Hide`（頭上/非表示）、`SpinAttack`、`LockOn` / `TrampleLockOn`（capture対象へのlock）、`Hack`（capture中）、`Rescue`。
+
+- 飛行中として扱われ、最大飛行速度が切り替わるのは `Return` / `Rebound` 中（`HackCap::getFlyingSpeedMax`, `isFlying`）。[Game code推定]
+- capture中の入力は、jump/action/swingとも**Mario用の判定関数をそのまま呼ぶ**wrapper（`rs::isTriggerHackJump` 等）。capture中の「振り」は `PlayerInput::isTriggerSwingActionMario` と同じ判定。[Game code 1.0.0]
+- 各stateの持続frame・速度・軌道の数値はcode未確認。8.2以降のframe tableはWiki/Discord由来のまま扱う。
 
 ---
 
@@ -934,6 +1471,12 @@ newSpeedH = clamp(speedH + multiplier * accel,
 
 さらに`frontH`（`calcGroundNormalExceptJustLandOrGravityDir`に対してhorizontal化したfront）方向の現velocityと`newSpeedH`を比較し、不足分をその方向へ加える。
 
+[Game code 1.0.0 / 値はPlayerConst既定値]
+
+Roll再加速の判定はRoll開始からの経過が `SlopeRollingReStartInterval` = **15f** 以上で行う。強さの区分には、振りなら `SlopeRollingReStartSwing` = **0**、ボタンなら `SlopeRollingReStartForce` = **60** / `SlopeRollingReStartCharge` = **40** を閾値として使う。`SlopeRollingReStartAccel` = 6.0、`SlopeRollingReStartMaxAdd` = 3.0。
+
+[Game code推定] 閾値0の振りは常に「charged」側に分類される。比較対象のカウンタの意味は未解析だが、§11.9「Motion Roll Boostはfailed boostにならない」・上の「third consecutive roll かつ motion-triggered」と整合する。
+
 重要なのは、**この式だけがSlope Roll全体ではない**こと。ground判定、surface normal、`PlayerActionSlopeSlideControl`、first-roll frame、landing時のtilt interpolation等が別に作用する。旧簡易式は本文のcurrent formulaとして使わない。
 
 ### 11.7 Sand Effect / Grounded QT-like Roll
@@ -1014,6 +1557,11 @@ Motion ThrowもGrounded CT redirect ruleを使い、redirect physics自体はsta
 - **Motion RCJはstandard RCJより5f早くJump可能**。
 - **UTRC**はCappyが周囲objectへ不要interactionするのを避けたい時に有用。
 - Movement Dataのgrounded motion throwではJump/GP可能が8fで、standard Singleより短い。
+
+[Game code 1.0.0]
+
+- motion inputの「small input delay」は振り判定の仕組みで説明できる: ゲームは加速度の大きさの**6f移動平均がピークに達したフレーム**を振りとするため、加速度を入れたフレームでは成立せず、上昇が止まった次以降のフレームで成立する（§25.2.1）。現行TSV-TAS-2のmotion macroを1fだけ入れた場合は**ちょうど1f後**。
+- 5f早いJumpは、振りの投げフレーム7とボタンの投げフレーム12の差（PlayerConst既定値）。
 
 ### 12.6 Long-fallでのoptimal RC
 
@@ -1333,6 +1881,8 @@ GPJ:
 - max horizontal speedを保つなら入水後Jumpまでneutral。
 - direction stickをholdするとJumpが**1f遅れる**。
 
+[Game code 1.0.0]（`PlayerJudgeStartWaterSurfaceRun`）RF等の強制dash中に水面へ下降すると、**強制dash中、水面を検出、水面からの距離 ≥ −0.001、velocityが重力方向（下降中）** の全条件で水面走り（Run state）へ入る。Jump中に成立した場合は着地処理を通らないので連続Jump chainが進まない（§4.10）。水面として検出されるのは `WaterArea` と自然水面（`Water` / `IceWater`）だけ。
+
 ### 16.14 underwater turn
 
 sharp turn angular velocity **7.5**。Underwater Walkingでは **5.625**。
@@ -1457,6 +2007,14 @@ Hover中にblock breakへ入ると「fallが遅くなる」例があり、sknoll
 4. >10でJump開始後に減速する区間があるなら、0.5 u/fr² aerial recoveryを利用できる。
 5. Hoverはrecovery chainをresetする別Jumpとして扱う。
 6. 2D-specific planetary gravity / plane escape / 2D RCC等はlevel固有で、通常2D horizontal modelと混ぜない。
+
+### 16A.12 2Dでの振り入力
+
+[Game code 1.0.0]
+
+2Dエリア内では振りが**Jump trigger**として扱われる。さらに振りを検出すると2D用のJump holdカウンタが15になり、毎フレーム1ずつ減る間はJumpをholdしているのと同じ扱いになる。カウンタの更新は振り判定の更新より前に走るので、振りがフレームFで成立するとJump triggerはF、Jump hold扱いは **F+1〜F+15**。
+
+[Game code推定] したがって2Dでは1回の振りで、A/Bを最大16f押したのと同等の可変Jumpになりうる。
 
 ---
 
@@ -1815,6 +2373,8 @@ Speedupはgame内delta timeを変更していない。`HakoniwaSequence::update(
 
 「physicsだけ」ではなく、`HakoniwaSequence::update()`以下で走るgame logic全体を複数回進めると表現する方が正確。
 
+[Game code 1.0.0] 1 host frameで1回しか走らず、倍率回数走らないもの: HID入力更新（hold/trigger/release以外のrepeat・押し続けframe数・stick由来button bitを含む）、motion addonの更新、`GameSystem` のaudio system更新、描画。倍率回数走るもの: scene更新全体（hitstop counter、actor、`control()`、play time）、Sequence更新、振動pattern。STASはscene更新ごとにhold/trigger/releaseを書くのでbutton入力自体は1 frameずつ正しく入る。[Game code推定] menuのrepeat操作などrepeat値に依存する処理はspeedup中に1xと異なり得る。
+
 ### 24.3 TAS frameも倍率分進む
 
 LunaKitは`al::Scene::movement()`にもhookし、`runTas(scene)`からSTAS `updateNerve()`を呼ぶ。`STAS::exeUpdate()`は最後に`mCurFrame++`するので、active Stage Sceneで`Scene::movement()`が通常どおり呼ばれる限り、追加game updateごとに**STASも1 logical frame進む**。
@@ -1843,11 +2403,62 @@ CPUが処理に追いつかなければwall-clock speedは指定倍率未満に�
 
 したがって「targetまで高速再生 -> exact frame付近でpause」のworkflow。
 
+[Current code + Game code 1.0.0、影響は推定・実機未確認] Stage Pauseはscene更新を止めずsceneのnerveだけを差し替える方式で、コマ送り1回 = scene更新1回。一方hitstop counterはnerveと無関係にscene更新ごとに減る（§29.6）。そのため**hitstop中に手動pause・コマ送り・Speed Until Frameの自動pauseをかけると、pause中にhitstopの残りが消費され、pauseなしの再生とactor更新timingがずれ得る**。編集地点をhitstop中に置かない、またはhitstop区間は通し再生で確認する方が安全。Stage Pause中もplay timeは加算され、「Camera during Stage pause」を有効にするとpause中にカメラが動き、解除後のカメラ基準stick入力が変わり得る。
+
 ### 24.7 Speedupとdesyncの可能性
 
 [実装からの推定]
 
 HakoniwaSequence updateをN回進めても、async file I/O、別thread、GPU、audio、OS/system tick等が必ずN倍進むとは限らない。これによりloading付近でspeedup再生と1x再生がdesyncする可能性はmechanism上あり得る。各subsystemを個別に証明したわけではない。
+
+[Game code 1.0.0] game logicで実時間（`nn::os::GetSystemTick`）を読むのは `KickStone` 初期化、ムーン取得state生成、TimeBalloonの待機、`al::initRandomSeedByTick`、World resource loader、audio level検出だけで、CPU counterの直接読みもない。**hitstop・ポーズ・デモ等のframe単位timerはspeedupでもずれない**。
+
+一方、BGMの拍を読む処理（`al::isTriggerBeat` / `isTriggerMeasureTop` / `getCurBeat` / `BgmBeatCounter`）の利用者に、2Dコイン（`Coin2DCityDirector`）、`CandlestandBgmDirector`、`SessionMusicianBgmController`、`RhyhtmInfoWatcher`、`IndicatorDirector`、NPCダンス等のBGM同期animation、Marioの効果音制御がある。[Game code推定] 拍がaudioの実再生位置から来る場合、speedup・slow・コマ送り・処理落ちでgame frameと拍の対応が変わり、拍依存objectの再現性に影響し得る（拍の取得元は未確認）。
+
+### 24.8 TAS frameとgame更新回数の対応
+
+[Current code `735cb18` + Game code 1.0.0]
+
+- LunaKitは全sceneのscene更新の**直前**にscriptを進め、入力をcontrollerへ直接書く（TASが持つcontrollerではHID由来の上書きを止める）。したがって入力はそのframeのactor更新で使われる。
+- counterは開始時 −1 で、scene更新ごとに+1。**`FRAME F` のcommandは開始後 F+1 回目のscene更新で適用される**。[Game code推定/実機未計測] scriptが `FRAME 0` から始まる場合、開始後最初のscene更新ではcommandがなく、trigger/releaseは0、hold/stickは開始前の実入力が残る（1更新の遅れ）。
+
+| 状況 | TAS frame |
+|---|---|
+| Stage中（ゲームのポーズ、マップ、デモ、hitstopを含む） | 1更新ごとに+1 |
+| LunaKit Stage Pause | 進まない |
+| ロード中（生存sceneなし） | 進まない |
+| ロード画面（TitleMenuScene LoadWait） | 進まない |
+| 国移動演出scene（オデッセイ移動、ワープ穴、墜落デモ）、タイトルメニュー | **進む** |
+
+- `GO` を `FRAME G` に置くと、旧stageは FRAME G の入力で最後のactor更新をして遷移し、**新stageの最初のactor更新に FRAME G+1** が使われる。同一stage内のロードはcounterが止まるのでずれない。
+- **国移動演出の間はcounterが進み、その長さは読み込み時間で変わる**（§29.9）ので、国をまたぐ区間は入力位置がずれ得る。
+- hitstop中もTAS frameは進むが、その入力はMarioに読まれない（§29.6）。
+
+### 24.9 TP後のMarioの状態
+
+LunaKitのTP（STAS `TPMARIO`、actor list、scene reload等）は、Marioを一時的にdemo puppet状態にして位置・回転を書き、puppetを解除する。STAS commandはそのframeのscene更新より前に実行されるので、TPはそのframeのMario処理より前に完了する。puppet開始/終了でゲーム側に起きること:
+
+[Game code 1.0.0]（`PlayerActorHakoniwa::startDemoPuppetable` / `endDemoPuppetable`）
+
+| 項目 | TP後 |
+|---|---|
+| velocity | **0** |
+| 外力（moving platform慣性等） | **残る**。次の移動で加算されるので、動くplatform上のTPでは1f以上流され得る [Game code推定] |
+| state | 足元 **7**（`GravityMove`）以内に地面があれば **Wait**、なければ **Fall**。bind中はBind、水中はSwim |
+| 直前のstate（Jump/GP等） | 終了処理が走ってWait/Fallへ |
+| 衝突結果 | 2回reset（地面・壁・天井とも「接触なし」）。**旧位置から新位置への掃引（sweep）は起きない** |
+| 着地扱い | Waitで開始した場合は連続接地数が「継続中」扱いで始まり、**着地反応（isJustLand）は起きない**。Fallで開始した場合は空中で数え直されるので普通に着地扱いになる [Game code推定] |
+| Cap jump / 高さ制限（CapActionHistory） | **reset**（空中で再びCap jump可能） |
+| Wall jump履歴 | **reset** |
+| 被damage後の無敵時間 | **reset**（capture中を除く） |
+| 投げた帽子 | capture中でなければ帽子の行動を取り消して戻す [Game code推定] |
+| 持ち物 | 放す |
+| Combo counter | 0 |
+| 連続Jump chain | 直接は触らない。Waitなら猶予が進み10fで消える、Fallなら次frameでclear [Game code推定] |
+| camera | puppet処理はcameraを触らない。通常の追従で新位置へ動く |
+| capture中 | capture対象へdemo開始の通知を送る（checkpoint warp中は転送通知）。capture対象側の挙動は未解析 |
+
+rotを指定しないTPでは向きがそのまま残る。
 
 ---
 
@@ -1867,6 +2478,30 @@ buttonsはSTAS bitflagからsead controller maskへ変換し、`Trig / Release /
 
 STAS実行中はhookした`NpadController::calcImpl_()`のoriginalをskipするため、physical controller readingに上書きされにくい。
 
+#### 25.1.1 ゲーム本来のcontroller処理とSTASとの差
+
+[Game code 1.0.0] 実機経路のゲーム側処理:
+
+- スティック: `int / 32767.0f` の後、**長さが1を超えたら単位円へ縮める**。**ゲーム側のdeadzoneは無い**（軸ごとのclampも無い）。例: `(32767, 32767)` → `(0.70711, 0.70711)`、`(16384, 0)` → `0.50002`。
+- Marioの「移動入力あり」はスティック長 **0.1以上**。
+- スティック方向ボタン（メニュー等が使うLStick Up/Down/Left/Right bit）: 8方向・各45°。**hold 0.9 / release 0.7** のヒステリシス（seadの既定 0.5 / 0.25 はSMOでは上書きされる）。
+- trigger = 今押していて前フレーム押していない、**release = 前フレーム押していて今フレーム離した（1回だけ）**。repeatは押して30f目から毎フレーム。
+- ボタン対応: Plusは Plus と Start の両方、Minusは Minus のみ。
+
+[Game code 1.0.0] releaseを使うゲーム処理は1Pでは2つだけ: **Chain Chomp capture の地上待機（Y/Xを離すかA/Bでジャンプ）** と **Bowser capture のアニメ制御**。**Marioの可変Jumpはreleaseではなくholdで判定する**。`isReleaseJump` 系には呼び出し元が無い。
+
+[Current code + Game code推定] STAS（LunaKit）との差:
+
+| 項目 | ゲーム本来 | STAS |
+|---|---|---|
+| スティック長 | 1でclamp | clampなし。`(32767,32767)` は長さ√2のまま渡る |
+| release | 離したフレームに1回 | `buttons & prev`（両フレームで押している間ずっと立ち、離したフレームには立たない）。旧TAS playerとの互換で維持 |
+| スティック方向bit | floatスティックから毎フレーム | CONTROLLER commandのあるフレームは立たない |
+| repeat | 同フレームのholdから | 1f遅れ |
+
+- STASでY/Xをholdし続けると、Chain Chomp待機中は「Y/X release」が毎フレーム成立する。実機と逆に近い挙動なので、Chain Chomp/Bowser captureのrelease依存の入力はSTASと実機で結果が変わりうる。Marioのmovementには影響しない。
+- 斜め最大入力（√2）は実機で到達できない。PlayerInput側で再clampされるかは未確認なので、§25.3のlegality議論では「STAS integer pairは長さ1以下に収める」ことを前提にする。
+
 ### 25.2 Motion
 
 STAS `MOTION` commandはcurrent hakkunでaccelerometer valueとgyro angular velocityを書き、**gyro directionは任意orientationをscriptから注入せず`Matrix33f::ident`へ強制**している。したがってcurrent STAS motionを「実Joy-Conのorientation matrixまで完全再生」と解釈しない。
@@ -1885,6 +2520,59 @@ STAS `MOTION` commandはcurrent hakkunでaccelerometer valueとgyro angular velo
 - **current motion throw macro** = accelerometer preset中心で、gyro orientationを物理的に振るmacroではない。
 
 両者を「motion input」と一括りにしない。
+
+> **差異:** [Current code] 2026-09同期のTSV-TAS-2（`tsv-tas.py`）の非nx-tasモードのmotion macroは**加速度と角速度の両方**を書く（例 `m-u` = accel (0,3,0)・angular velocity (−3,0,0)、`m-d` = accel (0,3,0)・angular velocity (3,0,0)）。上の「accelerometerだけ」という発言がどの実装（nx-tasモード／LunaKit側／旧版）を指していたかは未確認 [要再検証]。ゲーム側では振りの向きは角速度だけで決まるので、加速度だけのmacroでは `m-u` と `m-d` を区別できない（§25.2.1）。
+
+#### 25.2.1 ゲームの振り判定（JoyPadAccelPoseAnalyzer）
+
+[Game code 1.0.0]
+
+振り判定はMario用（1P）と2P Cappy用の2系統があり、Mario用の閾値は **peak 1.3 / rise 0.2**（クラス既定値 1.6 / 0.2 をPlayerInputが上書き）。
+
+強さ:
+
+```text
+w = R · a              // R = 姿勢行列（列 side/up/front）、a = 加速度
+m = |(1.5·w.x, w.y + 1, 1.5·w.z)|
+avgM = mの6f移動平均    d = 2·(avgM − 前フレームのavgM)
+```
+
+`+1` は重力（静止時 w.y ≈ −1）の打ち消しと読める [Game code推定]。実機の静止状態では m ≈ 0。
+
+片手の振り（左/右それぞれ）:
+
+- 立ち上がりフラグ: 前フレームの d が **0.2** を超えたら立ち、以後 d > 0 の間維持。
+- **振り成立 = フラグが立っている ∧ 今フレームの d ≤ 0（avgMのピーク）∧ avgM ≥ 1.3**。
+- したがって振りはavgMのピークで**1fだけ**真になる。
+
+両手の振り: 加速度センサーが**2個以上**のときだけ判定する。片手がピーク条件を満たし、もう片手がフラグ付きで avgM ≥ 1.3 なら成立。両手の振り方向の内積 > 0（なす角90°未満）なら「同方向」、cos110°未満なら「逆方向」（逆方向系は1.0.0のゲーム内で実質未使用 [Game code推定]）。センサーが1個のときは左右が同じセンサーを読むので左右の片手判定が同時に立ち、両手判定は不成立。
+
+**振りが成立するかは加速度だけで決まり、振りの向きは角速度（gyro）だけで決まる。** 向き = 角速度の6f平均 `(−ω.y, −ω.x)` を姿勢のロール角で回して正規化したもの。
+
+[Game code推定] STASでは姿勢 = 単位行列なので:
+
+```text
+m   = |(1.5·ax, ay + 1, 1.5·az)|
+dir = normalize(−gy, −gx)          // gは角速度、x>0 = 右, y>0 = 上
+```
+
+- 加速度 `(0,0,0)` で m = 1。静止フレームが `(0,0,0)` の状態から1fだけ加速度を入れる場合、立ち上がり `(m−1)/3 > 0.2` → m > 1.6、ピーク `(5+m)/6 ≥ 1.3` → **m ≥ 2.8** が必要。直前6f以内に別のmotionがあるとこの閾値は変わる。
+- 静止フレームの加速度が `(0,−1,0)`（実機風の重力）だと基準 m = 0 になり、下のmacroはどれも不成立。**macroは静止値 `(0,0,0)` が前提**（TSV-TAS-2の既定accelは `(0,0,0)`）。
+
+現行TSV-TAS-2 macroの値（`tsv-tas.py`）とゲーム式での再現結果（30f静止後にframe 10で1fだけ入力、センサー2個）:
+
+| macro | accel（左[/右]） | gyro角速度（左[/右]） | m | 成立 | 判定 | 方向 |
+|---|---|---|---:|---:|---|---|
+| m-u | (0,3,0) | (−3,0,0) | 4 | 11 | 左手 | 上 |
+| m-d | (0,3,0) | (3,0,0) | 4 | 11 | 左手 | 下 |
+| m-l | (−3,0,0) | (0,2,0) | 4.61 | 11 | 左手 | 左 |
+| m-r | (3,0,0) | (0,−2,0) | 4.61 | 11 | 左手 | 右 |
+| m-uu / m-dd | 両手 (0,3,0) | 両手 (∓2,0,0) | 4 | 11 | 両手同方向 | 上 / 下 |
+| m-ll / m-rr | 両手 (∓3,0,0) | 両手 (0,±2,0) | 4.61 | 11 | 両手同方向 | 左 / 右 |
+
+- **macroを入れた1f後に1fだけ成立**する。
+- 連続2fのmacroは1回扱い（後のフレームの1f後に成立）。1f空けると2回成立。
+- センサー1個扱いなら片手macroでも左右両方が立ち、Cap Throwでは片手の横振り・上振りが両手扱いへ格上げされる（8.2.1）。STAS中にゲームが何個と認識するかは未確認。
 
 ### 25.3 物理Joy-Con legality
 
@@ -1991,6 +2679,13 @@ PR #3ではcommandを処理しただけで**余分なlogical frameを自動追�
 
 Cascadeのようにreload -> TP start -> demo -> B直前解除、というsync workflowが議論された。
 
+[Current code `735cb18` + Game code 1.0.0] `/demo true` は `startDemoPuppetable`、`/demo false` は `endDemoPuppetable` を直接呼ぶ。TP（`/tp`）も内部で `startDemoPuppetable` → 位置設定 → `endDemoPuppetable` を同じframe内で行う。
+
+- `/demo true` 中もStageSceneは通常プレイのままなので、Marioのmovementと入力読み取りは走り、state machineだけがDemo（中身なし）で止まる。これがMarioを動かさずに入力をbufferできる理由と整合する。[Game code推定]
+- **`/demo false` とTP直後のstateは、その位置でのBind / Swim / Wait（接地）/ Fall（非接地）判定で決まる**（§29.8）。TP前のaction stateは引き継がれない。
+- puppet開始で持ち物は離される。puppet終了で `CapActionHistory::clearLandLimit` が呼ばれる。
+- commandはそのframeのactor更新の前に適用されるので、state変更はそのframeのMario更新から反映される。[Game code推定]
+
 ### 27.4 2P switching
 
 [Current code]
@@ -2002,6 +2697,8 @@ Cascadeのようにreload -> TP start -> demo -> B直前解除、というsync w
 ### 27.5 EOF edge
 
 commandがlast durationの「直後index」にだけ置かれ、後続frameが存在しない場合にcommandが読まれないedgeが報告された。final frame commandにはfollow-up frameを置く方が安全な場合がある。
+
+[Current code `735cb18`] LunaKitはscript headerのframe数までのFRAMEしかcommandを読まず、最終frameのcommandを適用した同じ更新でscriptを終了する。header frame数を超える位置のcommandは実行されない。
 
 ### 27.6 historical TSV syntax
 
@@ -2036,6 +2733,17 @@ syntaxは現在変化している可能性があるのでcurrent compilerを基�
 
 current STAS injectionはgyro angular velocityとaccelを直接書き、direction matrix identityにするため、real HID reproductionと同一ではない。
 
+[Game code 1.0.0] orientation（姿勢行列）がゲームで使われる場所:
+
+1. 振りの強さ m の計算で、加速度をworld系へ回して重力を打ち消す（25.2.1）。
+2. 姿勢からロール角（Joy-Conを持つ傾き）を求め、振り方向を画面上の上下左右に合わせて回す。ロール角は [0,360) の度数でも公開され、**Motorcycle（scooter）のride操作**がこれを読む。
+
+加速度・角速度・姿勢の座標変換（nn → ゲーム）は `C(v) = (−v0, v2, v1)`。横持ち単体Joy-Conでは別の並べ替えになる。姿勢軸ごとの回転履歴を取る機構（PoseAxisDir）はクラス内に存在するが、**Playerでは無効化されていて1.0.0では使われない**。
+
+[Game code推定] 現行STASは姿勢を単位行列に固定するのでロール角は常に0。**Motorcycleの傾け操作のようにロール角を読む処理は、現行STAS MOTIONでは再現できない**。振りの成否・向きは加速度と角速度だけで決まるので、姿勢固定の影響はロール補正の有無に限られる。
+
+[Game code 1.0.0] capture側の振り利用: 左右方向（振り方向のx符号）を読むのはTsukkun・Hosui・Yukimaru等、左右の手を区別するのはKoopaCapのパンチ・Sphinx ride・Bros・Pukupuku・CornBoy（右のみ）・IceClimber。一般のcapture中の振りは左右どちらの手でも同じ判定。
+
 ---
 
 ## 29. 実際のTAS workflow
@@ -2069,6 +2777,174 @@ Slope / collision / transitionでinternal velocityが怪しい時:
 
 TASを「1fも残さないまで完成させないと先へ進めない」状態にしない。Mechanic発見や新toolが後から数frame〜大幅な改善を生むことがある。まずrouteを通して比較可能なbaselineを作り、後から戻る。
 
+### 29.5 状況別: 何が止まり何が進むか
+
+[Game code 1.0.0] Stage中は、ポーズ・マップ・デモ・hitstopの間も scene更新（`Scene::movement`）と `StageScene::control` は毎frame走る。変わるのはactor更新の範囲だけ。ロード中だけは生存sceneがなくscene更新自体が呼ばれない。
+
+| 状況 | scene更新 | Mario | 一般actor（敵・object） | カメラ | hitstop残り | play time |
+|---|---|---|---|---|---|---|
+| 通常プレイ | ○ | ○ | ○ | ○ | 減る | 加算 |
+| ポーズメニュー（待機中） | ○ | × | × | ○（開始アニメ中は×） | 減る | **加算しない** |
+| マップ / コレクション | ○ | × | × | × | 減る | 加算 |
+| スナップショット | ○ | × | × | ○（専用） | 減る | **加算しない** |
+| ムーン取得デモ | ○ | ○ | × | ○ | 減る | 加算 |
+| Mario込みデモ（DemoWithPlayer系、Hack開始、ワープ等） | ○ | ○ | デモ用のみ | ○ | 減る | 加算 |
+| Marioなしデモ（DemoNormal系、StageStart等） | ○ | ×（movement自体なし） | デモ用のみ | ○ | 減る | 加算 |
+| hitstop中 | ○ | × | × | × | 減る | 加算 |
+| ロード中 | **×** | × | × | × | 止まる | 止まる |
+
+- 「つづける」後のポーズ解除は WaitDraw 3 step → menu終了アニメ完了まで End、その後Playへ戻る。
+- スナップショット中は表示が30fps（VBlank間隔2）になるが、logic 1回 : draw 1回は変わらない。frameの数え方は同じで、実時間あたりのframe数が半分になる（`setVBlankWaitInterval`）。
+- **デモ・ポーズ中にもhitstopの残りが消費される**（hitstop counterはscene更新ごとに減り、sceneのstateと無関係なため）。
+- ポーズ・マップ・スナップショット中はMarioが更新されないので、Marioの入力読み取り・速度・timer・buffer・Cappyはすべて止まる。HIDの入力更新だけは毎frame走るが、Marioには読まれない。
+- TASでの影響: ポーズを挟んでもMarioのstateは進まないが、ゲーム側のhitstop残りとplay timeの扱いは状況で違う。ロード中のframeはscene側に存在しない。
+- 未解明: 会話デモ（DemoTalk）の更新範囲、amiibo touch・skip guideのstep数。
+
+### 29.6 ヒットストップ（scene stop）
+
+[Game code 1.0.0] 攻撃hit等でsceneを数frame止める仕組みは `al::SceneStopCtrl`（`{stop, delay}`）1つだけで、要求元はHitReaction（actorごとのBYML `ActorHitReactionCtrl` の `StopSceneFrame` / `IsStopSceneForHitEffect`）だけ。delayは `IsStopSceneForHitEffect` なら2、それ以外は0。どのreactionが `StopSceneFrame` を持つかはromfs未調査。
+
+- 残りはscene更新1回ごとに1減る（delayが残っていればdelayから）。sceneのnerve（ポーズ・デモ）と無関係に減る。
+- 停止中に別の要求が来ても加算されず、`max(残り, N)` に延長されるだけ。
+
+[Game code推定]（更新規則からの計算、実機計測なし）
+
+| 要求 | 要求frame F | 停止するframe | 停止frame数 |
+|---|---|---|---|
+| `StopSceneFrame=N`, delay 0 | フル更新 | F+1〜F+N−1 | **N−1** |
+| `StopSceneFrame=N`, delay 2 | フル更新 | F+2〜F+N+1（F+1は通常） | **N** |
+
+停止中の更新（[Game code 1.0.0] `rs::updateNormalStateExcludeGraphics`）:
+
+| 対象 | 停止中 |
+|---|---|
+| Mario・敵・object、collision、area、カメラ、クリッピング | 停止 |
+| Marioの入力読み取り（`PlayerInput::update`） | **停止**（Marioのmovementが走らないため） |
+| HID入力更新、`StageScene::control`、layout、振動、play time | 進む |
+| ポーズ・マップ・stage遷移・デモ開始の判定 | 判定しない |
+| スナップショットモード | 停止中でも開始できる |
+
+- [Game code推定] **hitstop中のframeに入れたtriggerはMarioに読まれずに失われる**。holdは解除後にholdとして読まれる。TASではhitstop中のframeの入力は無駄になる前提で組む。
+- 実際にactorが止まるのはStageSceneが通常プレイ（またはミス・ワープ終端など通常更新を使うstate）のときだけ。デモ・ポーズ中はcounterが減るだけで止まらない。
+- TASでの影響: hitstop中もゲームのframeは進むので、LunaKitのTAS frameも1ずつ進む。hitstop明けに必要なtriggerは、解除後の最初の通常更新frameに置く。LunaKitのStage Pause・コマ送りはhitstop counterを止めないため、hitstop中にpauseすると再生とずれ得る（§24.6追記）。
+- 未解明: 停止frame数の実機計測、どの攻撃・reactionが何frame止めるか（romfsの `StopSceneFrame`）。
+
+### 29.7 メニュー / スナップショット / デモの開始判定順
+
+[Game code 1.0.0] 通常プレイ中（`StageScene::exePlay`）は、**actor更新の後**に次の順で判定し、最初に成立した1つだけが遷移する。押したframeはフル更新され、menuは次frameから。
+
+1. stage遷移（`tryChangeNextStage`）
+2. デモ開始（`tryChangeDemo`）
+3. checkpointワープ開始
+4. スナップショット（十字キー下）
+5. ポーズ（+。2P時はJoy-Conの向きにより−も）
+6. マップ / コレクション（−。設定により十字キー上も）
+7. TimeBalloon等
+8. amiibo touch
+
+- 同じframeでstage遷移やデモ開始が成立すると、ポーズ・マップは開かない。
+- ムーン取得デモの終わりからもマップ・ポーズを開ける。
+- amiiboヘルプモード（十字キー右を8 frame hold）の間はマップとスナップショットを開けない。
+- ポーズ・マップの開始には wipeが開き切っていること、switch-onアニメ中でないこと等も必要。
+- hitstop中はこの判定自体を行わない（スナップショットだけは開ける）。
+- TASでの影響: menu用buttonを押したframeのMarioは通常どおり動く。押下frameにMarioがstage遷移・デモ開始を起こすとmenuは開かない。
+
+### 29.8 デモ（cutscene）の仕組み
+
+[Game code 1.0.0]
+
+- デモは actorの要求 → `StageScene::tryChangeDemo` で種類別nerveへ切り替わり、**要求成立の次frameから**動く。
+- Marioはdemo puppet（`startDemoPuppetable`）でstate machineがDemo（中身なし）に固定され、位置・animationはデモ側が動かす。Marioが更新されるかはpuppetではなくStageSceneのデモ種類で決まる（§29.5）。puppet開始時に持ち物は離され、stickの移動方向keep状態はresetされる [推定]。
+- **デモの長さは処理落ち・音と無関係**（音側をデモに合わせて止めるだけ）。
+
+**デモ明けのstate**（`endDemoPuppetable`）: Bind中ならBind、水中判定ならSwim、それ以外は重力方向へ1回押し付けて接地判定し、接地ならWait（`EDemoEndTrigger`を立てる）、非接地ならFall。**デモ明け1 frame目のstateはこの判定で決まる**。puppet終了時に `CapActionHistory::clearLandLimit` も呼ばれる（[Game code推定] 着地まで1回系のCappy action制限のclear、中身未読）。
+
+**デモスキップ:**
+
+| デモ | 操作 |
+|---|---|
+| 初めて見るデモ | **+** でskip guide表示 → guideがskip可能になってから **+** → 確認（はい/いいえ）|
+| 2回目以降 | guideは自動で出る → **+** で即skip |
+
+[Game code推定] 「初めてか」はsave dataのdemo skip記録由来。**新規saveと既視saveでskipに必要な入力・frame数が違う**。guideがskip可能になるまでのstep数は未確認。
+
+- デモ中もhitstop counterは減り、play timeは加算される。
+- TASでの影響: デモ明けのstateが接地判定で決まるため、デモ前のaction・速度は原則引き継がれず、Wait/Fallから再開する。Regaining Control（Appendix D）の数値はこの再開state以降のaction可能frame。
+- 未解明: どのデモがMario込みかの個別一覧、skip可能になるstep数、puppet開始/終了をゲーム側で誰が呼ぶか。
+
+### 29.9 stage遷移とロードのframe構造
+
+[Game code 1.0.0]
+
+1. 旧stageの通常プレイ中、actor更新の後に遷移判定が成立 → 旧sceneがその場でkill。同じframeの `control()` は走る。
+2. 次frame以降: 旧scene削除（非同期）→ 新scene生成・init thread開始。毎frame完了を確認。
+3. init完了かつwipe閉じ完了のframeで新sceneをappear（遷移の種類によっては最低210 stepの待ちがある）。
+4. その次のframeで新sceneの最初のscene更新。
+
+- **ロードのframe数は固定ではない**（file I/Oとthread timing依存）。ロード中はscene更新もscene描画も呼ばれないが、HID入力更新は毎frame走る。
+- 旧sceneがデモ・ポーズ等の通常プレイ以外にいると、遷移判定は通常プレイに戻るまで評価されない。
+- 国をまたぐ移動では、条件により `DemoChangeWorldScene`（オデッセイ移動演出）/ `WorldWarpHoleScene`（ワープ穴）/ `DemoSceneWithCinemaCaption`（墜落デモ）/ `TitleMenuScene`（演出なしロード画面）のどれかが現在sceneとして毎frame更新され、その裏で次の国のresource読み込みを待つ。**これらの演出sceneが続くframe数も読み込み時間で変わる**。
+- 新stageの最初のframeは、ロード中に固まっていたholdが前frameのholdとして扱われるため、ロード中から押し続けたbuttonはtriggerにならない [Game code推定]。新stageで必要なtriggerは最初の更新以降に押し直す。
+- TASでの影響: 同一stage内・stage間のロードはscene更新が止まるのでgame側のframeはずれないが、ロード時間そのものは一定でない。国移動演出は毎frame更新されるsceneなので、その長さのばらつきが入力位置のずれになる（LunaKitでは §24.8）。
+- 未解明: 210 step待ちになる遷移の条件、国移動演出の長さのばらつき幅。
+
+### 29.10 Stage遷移・scenarioの挙動（1.0.0 code）
+
+[Game code 1.0.0 / 推定部分は個別に明記]
+
+- 遷移要求（扉・pipe・ChangeStageArea等）は、まずsave data上の次stage・入口・scenarioを書き換えてflagを立てるだけで、sceneを止めるのは `StageScene` のPlay nerveや各種demo/talk/race nerveが遷移flagを確認したとき。**Pause・map表示中などは遷移が保留**され、保留中の2回目の要求は無視される。[Game code 1.0.0]（呼び出し元一覧）/ [Game code推定]（保留の挙動）
+- 次のscenario: override → 配置で指定されたscenario（checkpoint warp中は使わない）→ 行き先がsub stageなら今のkingdomの進行 → kingdom homeならそのkingdomの進行。City / Lavaが未解放ならscenario 10。scenario未指定（-1）の扉は、Ex / Small / MoonEx / BossRevenge stage → 1、MoonFarSideEx → 2、それ以外（home・MainRoute・Pathway・Shop等）はkingdomの進行に従う。[Game code 1.0.0]
+- **kingdom homeへscenario指定で遷移すると、save data上のkingdom進行が書き換わり、値が変わればautosave要求が立つ**（boss Lv3 data等もreset）。sub stageへのscenario指定はそのloadだけ。[Game code 1.0.0]
+- `IsReturnPrevStage` 付きの扉で入ったsub areaでは、**次の遷移は行き先に関係なく「前のstageへ戻る」に置き換わる**。戻り先の入口は、明示の入口IDがあればそれ、なければ入ってきた扉。[Game code 1.0.0]
+- 入口の決まり方: restart点（checkpoint名）→ 遷移で指定された入口ID（配置の `ChangeStageId` と完全一致）。通常の扉/pipe遷移ではrestart点が消されるので入口IDが使われる。一致する配置がなければ既定のplayer配置に出ると推定。[Game code 1.0.0]（順序）/ [Game code推定]（fallback）
+- race・風船のretryは `endStage` を経ずに同じstage・同じ入口で再loadする（`GameDataFunction::reenterStage`）。[Game code 1.0.0]
+- sub scenarioの種類によって、stage開始時にHPが通常modeへ戻る（LifeRecover）か、minigame dataがresetされる。sub scenario中は `ChangeStageArea` による遷移が無視される。[Game code 1.0.0]
+- 新sceneのload frame数は固定でない（sceneのkill → 削除 → 別threadでinit → 完了した次のframeから新sceneのmovement）。§29.9参照。
+
+### 29.11 Checkpoint warpの条件とframe（1.0.0 code）
+
+[Game code 1.0.0 / 推定部分は個別に明記]
+
+Checkpoint warpは2段階で判定される。
+
+| 段階 | 条件 |
+|---|---|
+| mapを開けるか | map禁止stageでない / map openが許可されている / 雪玉race開始中でない / Cappyに出会っている / Cappyを奪われていない（Jango） / boss戦scene statusでない。満たさないとmapボタンでbuzzer音だけ鳴る |
+| warpを決定できるか | 決定入力 / 対象iconがcheckpoint系 / checkpoint warpが有効（GateKeeper系boss戦のstart demoで無効化、end demoで再有効化） / Cappyを奪われていない / flag race開始中でない |
+
+- 決定後、`StageScene` はwarp nerveへ入り、Cappyを放物線で飛ばす演出を出す。**step 60でwipeを閉じ、step 120以降に遷移してsceneを終える**（その後にload）。[Game code 1.0.0]
+- 行き先は**常に現在kingdomのhome stage**で、選んだflag（またはOdyssey = `"Home"`）の位置から開始する。sub areaからでも同じ。`IsReturnPrevStage` の状態は解除される。scenarioは配置指定ではなくkingdomの進行で決まる。[Game code 1.0.0]
+- flag indexは「現在scenarioで有効なflagの何番目か」で数えられる（warp処理自体は取得済みかを見ない）。[Game code 1.0.0]
+- checkpoint flagに触れると、**60 frame後のautosave要求**が立つ（29.12）。[Game code 1.0.0]
+- 22.2のOCRC（checkpoint warp後のforced return）は、このhome stage + flag開始の再loadの後に起きる。[Game code推定]（OCRC自体はcode未確認）
+
+### 29.12 Moon取得の記録とautosave（1.0.0 code）
+
+[Game code 1.0.0 / 推定部分は個別に明記]
+
+**Moon取得**
+
+- 取得済みMoonを取り直した場合、Moon数はshopのMoonだけ加算され、それ以外は増えない。story進行・再開位置も変わらない。[Game code 1.0.0]
+- 新規取得: 通常Moon +1、**Multi Moon（Grand Moon）+3**。Multi Moonの新規取得中は、次のstage開始までautosaveが禁止される。[Game code 1.0.0]
+- **話が進むMoon**（hint表でstory進行を持つMoon）を取ると、そのkingdomのstory進行が更新され、**次の再開位置がそのMoonの位置になる**（Multi Moonの場合は再開位置を空にする）。checkpoint由来のrestart点も消える。[Game code 1.0.0]（記録）/ [Game code推定]（次loadがMoon位置から始まる点）
+- Moonが取得済み（半透明）で出るかはそのMoonのactor初期化時に一度だけ決まる。scene再loadまで表示は変わらない。[Game code 1.0.0]
+- 画面のMoon数は `取得数 − Odysseyに納めた数`（0未満は0。クリア後は全kingdomの和）。coin所持数の上限は9999。[Game code 1.0.0]
+- Moon取得デモの終了時にautosave要求（即時）が立つ。デモ中に遷移を要求するMoonは、デモ終了と同時にsceneを終える。[Game code 1.0.0]
+
+**Autosave**
+
+- autosaveの書き込みを始める場所は1か所だけで、条件は「save要求あり（遅延counterが0）」「sequenceがplay中でscene破棄中でない」「save禁止stage・Multi Moon取得直後・save禁止scene statusでない」「`StageScene` がsave可能」。[Game code 1.0.0]
+- `StageScene` がsave可能なのは: opening demo中 / **Pause中** / **Play nerveに入って10 frame以降**。`MoonWorldBasementStage` と `SnowWorldLobby001Stage` ではautosaveしない。[Game code 1.0.0]
+- 要求の種類:
+
+| 種類 | 主な契機 |
+|---|---|
+| 即時 | Moon取得デモ終了、kingdom homeのscenario変更、stage開始、key取得、collect coin使用、kingdom解放、hint解放、Sphinxへの支払い、save load後 |
+| 60 frame後 | checkpoint flag、collect coin取得、`setStartedObj`、shop購入、kingdom移動demoのload |
+
+- 60 frameの遅延counterはPlay nerve中だけ減る。pause menuのsaveとoptionのsave/copyはこの経路を通らない。[Game code 1.0.0]
+- autosaveの書き込みがgame frameの進行やRNGに影響するかは未確認。
+
 ---
 
 ## 30. RNG / Desync
@@ -2079,6 +2955,30 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 - Mechawiggler:比較的controllable。
 - Seaside tide。
 - Lost Kingdom tree bob等。
+
+#### 30.1.1 RNGを進める処理（1.0.0 code）
+
+[Game code 1.0.0]
+
+GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接呼び出し530か所程度）。**見た目・音だけの処理もGlobalRandomを進める**ので、間接的にboss等の抽選結果を変える。
+
+| 処理 | 進むタイミング |
+|---|---|
+| 土管迷路（`DokanMazeDirector`） | 正解の土管が未確定の間、**毎frame 1回**消費して捨てる |
+| 雨（`al::RainTextureKeeper`） | 雨が有効な間、**毎frame**最低1回 |
+| 鳥の集まる場所（`BirdGatheringSpotDirector`） | 周期ごとに、**cameraから見えている場所の数だけ**引く（30.6） |
+| 敵・NPC・動物の徘徊、待機action抽選 | 各自のtimer・状態遷移時 |
+| 乱数parameter付き効果音 | 鳴らすたび [Game code推定] |
+| BGM区間の抽選（`al::BgmLine::update`） | 再生中の区間が終わったとき（30.3.1） |
+| 回転補間（`al::turnQuat` 系） | 今の向きと目標が**ほぼ真逆**のときだけ、微小な乱数摂動で3回消費 |
+| 待機animの開始frame（`al::startActionAtRandomFrame`）、破片の回転、コインの飛び出し速度 | actor出現時など |
+
+#### 30.1.2 個別の抽選（1.0.0 code）
+
+- **土管迷路:** 各階層の正解出口は出口数の一様抽選。最上位の最初の正解はstage init時に決まるが、最初の出口に入るまで毎frameRNGを進める。下の階層は、前の階層で正解に入って出たframeで確定するので、**入るframeを変えると下の階層の正解が変わる**。はずれて最初に戻ると全階層を確定し直し、Moon出現時のbonus item条件も失う。[Game code 1.0.0]（処理）/ [Game code推定]（play上の意味）
+- **Bowser戦の帽子投げ（`KoopaStateThrowCap`）:** 帽子の「種類」をslotへ配るshuffleだけが乱数（damage段階ごとの種類数1/2/3、個数はlevelにより {1,3,5} または {1,2,3}）。**本物の帽子の位置は乱数を使わず**、shuffle結果と「同じdamage段階で何回目か」から決定的に選ばれる（最後の種類の個数が3〜6なら固定pattern表、それ以外は回数のmod）。[Game code 1.0.0]
+- **Mofumofu（壁に沈んで出てくる移動、どのbossかは未確認）:** 次のrailを一様抽選 → 半々でrail逆走 → rail上の開始点を抽選。[Game code 1.0.0]（処理）/ boss名は未確認
+- Mechawiggler・Goomba等、30.1のexampleとcode上の具体的な抽選処理との対応は未整理。
 
 ### 30.2 RNG initializationは一系統ではない
 
@@ -2093,6 +2993,51 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 
 したがって`same stage name => RNG完全固定`とは書かない。
 
+#### 30.2.1 1.0.0 codeで見たGlobalRandomとstage-name seed
+
+[Game code 1.0.0]
+
+ゲームプレイの乱数はほぼすべて**1個の共有乱数（`sead::GlobalRandom`）**から出る。ゲーム側のcodeはこれを直接読まず、必ずalの乱数API（`al::getRandom`系）を経由する。
+
+| 項目 | 1.0.0の挙動 |
+|---|---|
+| algorithm | xorshift128（状態 u32×4）。`t = x^(x<<11); x=y; y=z; z=w; w = w^(w>>19)^t^(t>>8)` |
+| seed展開 | MT19937の初期化定数 `0x6C078965` で4語へ展開（`sead::Random::init`） |
+| boot時 | **system tickでseed**（`GlobalRandom::createInstance`） |
+| stage-name再seed | `StageScene::init` の中で `hash = h*31 + byte` をstage名に適用した値でseedし直す（`al::initRandomSeedByString`）。ゲーム内で再seedするのはこの1か所だけ |
+| seedに入るもの | **stage名だけ**。scenario番号・save data・時刻・outfitは入らない |
+| 例 | `CapWorldHomeStage` → seed `0xb1396e3f` |
+
+- 再seedの位置はStageScene initの**前半**（actor・layout生成より前）。その後のinit中にactorがRNGを消費する（例: 土管迷路の正解決定）。したがって**gameplay最初のframeのRNG状態 = stage名hashの状態 + init中の消費回数**で、actor構成が同じなら消費回数も同じになる。[Game code 1.0.0]（再seed位置）/ [Game code推定]（消費回数が一定であること）
+- StageSceneはstage入場・ミス後の再開・別stageへの移動のたびに作り直されるので、そのたびに再seedされる。[Game code推定]（ミス再開も新StageSceneである点）
+- **StageScene以外のscene（title、kingdom移動デモscene等）は再seedしない**。boot時のtick seedからの続きで動く。[Game code 1.0.0]
+- **Mario本体の移動にはRNGが入らない。** Player側でGlobalRandomを使うのは着水reaction（`PlayerStateSwim::tryReactionWaterIn`）、死亡animの選択、水面rippleの3処理だけ。[Game code 1.0.0]
+  ただし着水reactionもGlobalRandomを進めるので、**着水の有無・回数は以後の敵/boss抽選をずらす**。[Game code推定]
+
+> **差異:** 30.2のDiscord + RE（tetra）は「stageが**fully initializedした後**にstage name由来でseedし直す」と書く。1.0.0 code解析では、再seedはStageScene initの**前半（actor生成より前）**にあり、その後のactor initがRNGを消費する。「init完了後に再seed」と読むとinit中の消費を見落とすので、両記述を併記して、どちらの時点のことかはsourceごとに確認する。[Game code 1.0.0]
+>
+> 30.2の「1つのIL内でも複数RNG instanceがsystem tickからinitializeされる（Seaside TASが例示）」は、code側でもtick seedの独立instanceが複数確認できた（30.2.2）。ただしSeaside Kingdomの具体例にあたるinstanceはこの解析では特定していない。
+
+#### 30.2.2 GlobalRandomとは別のtick seed Random
+
+[Game code 1.0.0]
+
+以下はGlobalRandomとは独立した自前のRandomを持ち、**system tick（実時間）でseedする**。入力が完全に同じでも実行ごとに結果が変わり、GlobalRandomを保存・固定しても制御できない。GlobalRandomへは波及しない。
+
+| 処理 | gameplay上の影響 |
+|---|---|
+| 段ボール箱の被弾（`al::calcRandomDirInCone` を使用） | 飛ぶ方向 |
+| 段ボール箱の落下、GrowFlowerSeed | — |
+| 雪玉レース（Shiverian Racer）の相手（`YukimaruRacerTiago::calcMoveVector`） | 移動の揺らぎ。毎回tickで作り直して1回だけ引く [Game code推定: 用途] |
+| `BossMagmaBulletDropper` | 弾の落下順のshuffle |
+| 積みコインの生成（`CoinStackGroup`） | 積みコインの配置 |
+| KickStone、WorldTravelingPeach、Moon Basement落下物の飾り | — / 見た目 |
+| Moon取得デモ（`StageSceneStateGetShine`） | グー/パー/チョキのposeを3択で選ぶ。条件によっては固定pose |
+| BGMの複数再生制御、light・noise texture | 音・描画のみ |
+
+- 雲・雷の描画、描画effectの一部は**固定seed**の自前Randomで、毎回同じ。[Game code 1.0.0]
+- TAS再現性に効きうるのは主に段ボール箱、雪玉レース相手、BossMagmaBulletDropper、積みコイン。Moon取得poseはposeが違うだけで、デモ長が同じなら無害と推定。[Game code推定]
+
 ### 30.3 Async call order / Outfit influence
 
 stage-name seedで同じstateへ入った系統でも、async loading / resource timing等により**random callの順序**が変われば結果はずれ得る。Moon/Bowser fight等ではMario outfit変更に伴ってdesync/behaviorが変わった経験報告もある。
@@ -2106,6 +3051,14 @@ stage-name seedで同じstateへ入った系統でも、async loading / resource
 
 どのoutfit caseがどの原因かは未確定。
 
+#### 30.3.1 Load中の競合とBGM区間抽選（1.0.0 code）
+
+- StageSceneのinitは**別thread（init thread）**で走り、その間もmain threadは毎frame sequence・audio・load layoutを回す。乱数にはlockがないので、init threadの消費とmain threadの消費の順番はloadごとに入れ替わりうる。[Game code 1.0.0]（構造）/ [Game code推定]（実際の入れ替わり）
+- load中にmain thread側でGlobalRandomを引く経路として確認できたのは**BGM区間の重み付き抽選**（`al::BgmLine::update`）。sequence側のaudio更新はload中も動き、抽選は「再生中のBGM区間が終わったとき」に起きる。区間の終わりはaudio側の再生位置で決まるので、**このRNG消費はgame frame数ではなく実時間に依存する**。[Game code 1.0.0]（経路・条件）/ [Game code推定]（実時間依存）
+- したがって、random継続付きBGMが流れたままloadすると、GlobalRandomが1回ずれる可能性がある。ずれると以後の全抽選がずれる。[Game code推定]
+- load画面のlayoutはRNGを使わない。[Game code 1.0.0]
+- outfitについて: GlobalRandomのseedにoutfitは入らない（30.2.1）。outfitがRNGを動かす直接の経路として確認できたのはrandom着せ替えmode（`GameDataFunction::wearCostumeRandom`、ミス時にも呼ばれる）だけで、通常playでのoutfit依存desyncの原因は未特定。mesh/resource loadの時間差がload中の消費順に効く、という30.3の候補mechanismとは矛盾しない。[Game code推定]
+
 ### 30.4 System Tick control
 
 [Discord RE 2026-01〜02]
@@ -2117,6 +3070,40 @@ tetraはboot後system tickが0起点に見える箇所を調査し、TASでreali
 ### 30.5 Speedupとの関係
 
 LunaKit speedupはlogical updatesを多重実行する一方、async systemsがwall-clock依存ならcall orderingが1xと変わり得る。RNG desyncのpotential contributorだが、一般式は未解明。
+
+1.0.0 code解析からの補足:
+
+- **描画（draw）でGlobalRandomを消費する処理は通常playでは見つからなかった**（描画側の乱数使用はdebug camera用や自前Randomのみ）。speedupで描画を飛ばすこと自体ではRNGはずれないと考えられる。[Game code 1.0.0]（条件）/ [Game code推定]（全関数の網羅証明ではない）
+- 一方、BGM区間抽選は実時間（音声再生位置）で起きる（30.3.1）。speedupでは実時間あたりのgame frame数が変わるので、**BGM区間が切り替わるframeが1xと変わり、その時点からGlobalRandomがずれる**。speedup起因RNG desyncの具体的なmechanism候補。[Game code推定]
+
+### 30.6 Camera / clipping依存の消費
+
+[Game code 1.0.0 / 推定部分は個別に明記]
+
+- 敵・MapObj等のうちclipping対象のactorは、camera視界から外れるとclipされ、**movement・sensor・音が止まる**（`LiveActor::startClipped`）。clip判定はcamera更新の直後に毎frame行われる。[Game code 1.0.0]
+- clipされている間はそのactorの乱数消費も止まるので、**camera位置・向きが変わると、同じ入力でもGlobalRandomの消費回数と敵の挙動が変わりうる**。[Game code推定]
+- 鳥の集まる場所の処理（`BirdGatheringSpotDirector`）は、明示的にcamera位置でclipping判定し、見えている場所の数だけ乱数を引く。[Game code 1.0.0]
+- 実用上: TAS中にcamera入力を変えるとRNG desyncの原因になりうる。Camera入力を変えた後に敵/bossの挙動が変わった場合はこの経路を疑う。[Game code推定]
+
+### 30.7 乱数値の変換式（予測用）
+
+[Game code 1.0.0]
+
+alの乱数APIは、どれも基本1回だけ乱数を進めて変換する。変換は共通で `F(u) = float((u >> 9) | 0x3F800000) - 1.0`（上位23bitだけを使う[0,1)）。
+
+| API | 消費 | 式 |
+|---|---|---|
+| `getRandom()` / `getRandom(a)` / `getRandom(lo,hi)` | 1 | `F` / `F*a` / `F*(hi-lo)+lo` |
+| `getRandom(int n)` | 1 | `(int)(F*n)`（切り捨て） |
+| `getRandom(int lo, int hi)` | 1 | `(int)(lo + F*(hi-lo))` |
+| `getRandomDegree` / `getRandomRadian` | 1 | `F*360` / `F*2π` |
+| `isHalfProbability` | 1 | `F < 0.5`（＝乱数の最上位bitが0） |
+| `isPercentProbability(p)` | 1 | `F*100 < p` |
+| `getRandomVector` | 3 | 各成分 `F*2a - a` |
+| `getRandomDir` | 3×試行 | 長さがほぼ0の間くり返す |
+
+- 整数の範囲抽選はfloat経由の切り捨てで、seadの `(u*max)>>32` 方式とは結果が一致しない場合がある。予測計算にsead側の式を使わない。
+- decompソースの `getRandomRadian` は定数 `6.2832f` と書かれているが、1.0.0の実際の定数は2π（`6.2831855`）。
 
 ---
 
@@ -2188,14 +3175,16 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 
 | Topic | 現在の状態 |
 |---|---|
+| TJ speed threshold | Wiki 13.84 / code `NormalMaxSpeed×0.99` = 13.86（1.0.0で比較式を確認、`NormalMaxSpeed`=14はrunning capから推定）。2段目→3段目には2段目初速 ≥ 19.305も必要（§4.5.1）。 |
+| RF連続Triple Jump | 原因と条件はcodeで確定（§4.10）。最大10連続などのframe境界は実機未計測。 |
 | Walking exact acceleration | 式あり。braking/turn transitionを含むfull code modelは要確認。 |
-| Moonwalk coyote | VC modelあり。gameでのexact trigger/commandを整理したい。 |
+| Moonwalk coyote | VC modelあり。gameでのexact trigger/commandを整理したい。 **追記:** −7 = `GravityMove`、−3 = `Gravity` と既定値が一致（対応は推定）。 |
 | Moonwalk ledge geometry | rotation 60/180/300°が有利、0/120/240°が不利というledge test。collision geometry依存の一般化は未完成。 |
-| Waiting-state Coyote | Waiting stateでcoyoteを作れる観測あり。0.117 decayなし / gravity -3。trigger geometryとledge-grab条件の一般化は未完成。 |
+| Waiting-state Coyote | Waiting stateでcoyoteを作れる観測あり。0.117 decayなし / gravity -3。trigger geometryとledge-grab条件の一般化は未完成。 **追記:** −7 = `GravityMove`、−3 = `Gravity` と既定値が一致（対応は推定）。 |
 | Angular Velocity Storage | target clamp後もinternal angular velocity保持を具体例で確認。state別constant/適用範囲をdecomp確認したい。 |
-| First Grounded Frame | grounded flag初frameでRun未成立・buffer Jump時CB refreshなし等。action別統一model未完成。 |
-| Observed vs Internal Velocity | discrepancy観測あり。原因一般化未完成。 |
-| Moving-platform inheritance | same-direction Jumpでplatform speed約0.7×を保持する観測。platform/action別一般式は未確認。 |
+| First Grounded Frame | grounded flag初frameでRun未成立・buffer Jump時CB refreshなし等。action別統一model未完成。 **追記:** 着地時の遷移順（先行入力Jumpが Run/Wait より先）と、exeが前frameの衝突結果を読む順序はcodeで確認（§3.8, §2.6）。CB refresh flagの戻し条件は未解析。 |
+| Observed vs Internal Velocity | discrepancy観測あり。原因一般化未完成。 **追記:** 移動量には外力・押し出し・world-end補正が足され、velocityには入らない（§2.6）。原因候補の一つ。 |
+| Moving-platform inheritance | same-direction Jumpでplatform speed約0.7×を保持する観測。platform/action別一般式は未確認。 **追記:** PlayerConst `JumpInertiaRate` 既定0.7がJump / LJ / Wait→Fallで読まれる（§5.5.2）。成分ごとの掛かり方は未解析。 |
 | Dive cap calculation order | cap後side accelで約20.0004 u/frを確認。VC exact modelへ反映候補。 |
 | Surface-water Dive CB | 通常20→16のDive CB reductionがwater中は起きず20保持。exact state/collision条件をcode確認したい。 |
 | Jumpfire / Divefire | positive-vY slope contact + projection modelが有力。exact code式未完成。 |
@@ -2204,15 +3193,23 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Slope Skew | RCC等を統一する有力model。Classic Skewとの用語分離が必要。 |
 | Spinthrow / Surface / RF clips | skew changeとの関連有力。version/collision条件未完成。 |
 | Upwarp | baseline tableあり。high-vY特殊caseのgeneral formulaなし。 |
-| Motion Throw handedness | joystick left/right依存観測。current STAS motion macroで再検証。 |
-| Absolute Joystick legality | integer STASはhardware-likeだが全inputの物理到達性未証明。 |
+| Motion Throw handedness | joystick left/right依存観測。current STAS motion macroで再検証。 **追記:** [Game code 1.0.0] アニメの左右は振り方向（gyro由来）のx符号で決まり、x=0はLeft（Appendix E）。観測のjoystick依存の原因は未確認。 |
+| Absolute Joystick legality | integer STASはhardware-likeだが全inputの物理到達性未証明。 **追記:** [Game code 1.0.0] 実機経路ではスティック長が1にclampされ、STASはclampしない（25.1.1）。 |
 | Spinpound + Absolute Joystick | raw-stick Spin validationとAbsolute view-matrix patchを同時使用した際のhardware-equivalent input解釈が未確認。 |
-| Gyro/orientation | injectionは可能。real orientation equation/legality未完成。 |
-| RNG/desync | post-init stage-name seed系と複数system-tick instanceが併存。async/outfit/call-orderを含む再現modelは未完成。 |
+| Gyro/orientation | injectionは可能。real orientation equation/legality未完成。 **追記:** [Game code 1.0.0] 振りの強さ式・方向式・姿勢の用途（重力補正とロール補正のみ）を確定（25.2.1、28）。残るのは実Joy-Conでの物理的な到達可能性と、STAS中のセンサー個数の扱い。 |
+| RNG/desync | post-init stage-name seed系と複数system-tick instanceが併存。async/outfit/call-orderを含む再現modelは未完成。 game logicの実時間読み出し箇所は限定的（§24.7追記）で、frame単位timerはspeedupでずれない。 |
+| RNG/desync（1.0.0 code解析） | GlobalRandom（xorshift128）1個 + stage名hash再seed（init前半）+ tick seed独立instance群まで判明（30.2.1–30.2.2）。desync候補としてload中のBGM区間抽選（実時間依存）、camera/clipping依存の消費（30.3.1, 30.6）を特定。BGM抽選の実時間依存の裏付け、1 frameあたり・init中の消費回数の実測、outfit依存の経路は未解決。 |
+| Checkpoint warp / autosave timing | warp決定 → wipe close step 60 → 遷移 step ≥120、autosaveはPlay nerve 10f以降/Pause中、flag接触は60f遅延（29.11–29.12）。autosave書き込みがframe進行・RNGへ影響するかは未確認。 |
 | Roll Skew CT direction | 2024 logsではstick history依存らしいが決定則不明。後続6-channel auditでも一般式未発見。 |
 | Goldfire Detach / Double Goldfire | Discordで応用あり。一般定義/code model未整理。 |
 | RCC version 1.2 | harder/more preciseになる根本差を未特定。 |
 | OdysseyPhysics | partial/private寄り研究lead。現行制作toolとしては扱わない。 |
+
+| Hitstop frame数 | `StopSceneFrame` N に対し delay 0 で N−1、delay 2 で N frame停止という規則上の計算。実機計測と、どのreactionがNを持つか（romfs）は未確認。 |
+| LunaKit開始直後の1更新 | `FRAME 0` 始まりのscriptで開始後最初の更新がcommandなし（実入力holdが残る）になるsource上の推論。実機未計測。 |
+| 国移動演出のframe数 | オデッセイ移動・ワープ穴演出の長さが読み込み時間で変わり、その間TAS frameが進む。ばらつきの大きさは未計測。 |
+| BGM拍依存object | 2Dコイン等が拍を読む。拍が実再生位置由来ならspeedup/処理落ちで再現性が変わる。取得元未確認。 |
+| Stage Pause中のhitstop消費 | code経路上はpause中もhitstop残りが減る。desyncへの実影響は未確認。 |
 
 ---
 
@@ -2297,6 +3294,72 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 - Spindrill: initial **-36.5**、gravity1.5、cap **-45**。
 - default downward capは-35だがGP/SPは超える。
 
+## B-2. PlayerConst既定値とMovement Data / Wikiの照合
+
+[Game code 1.0.0] PlayerConst（615項目）の**コード上の既定値**。実際のゲームはromfs BYML `PlayerConst`（Moonステージは`PlayerConstMoon`）を読み、BYMLにあるキーは上書きされる。BYML実値は未確認。下表の「一致」は既定値が観測値を再現することを示し、その項目はBYMLでも同値と推定できる [Game code推定]。
+延長0のjumpでは初frameから重力が掛かるため、Movement Dataの「Initial vY」= 跳躍力 − 重力。
+
+### Vertical
+
+| Action | PlayerConst（既定値） | 計算 | Movement Data / Wiki | 照合 |
+|---|---|---|---|---|
+| Single | `JumpPowerMin/Max` 17 / 19.5、重力1.5、延長10 | v=3→17、v=14→19.5 | 17 / 19.5、max312 / min136.5 | 一致 |
+| Double | `ContinuousJumpPowerMin` 19.5 / `JumpPowerMax2nd` 21、1.5 | | 19.5 / 21、max346.5 | 一致 |
+| Triple | 19.5 / `JumpPowerMax3rd` 25、`JumpGravity3rd` 1.0 | | 25、550 / 325 | 一致 |
+| RF jump | `JumpPowerForceRun` 18 / `JumpGravityForceRun` 1.0、延長10 | | 18、1、333 / 171 | 一致 |
+| CRJ | `JumpPowerCapCatch` 22 / 1.3、延長10 | | 22、0 then 1.3 | 一致 |
+| Backflip | `SquatJumpPower` 32 / 1.0 | 32−1 = 31 | 31 / 1 / 496 | 一致 |
+| Sideflip | `TurnJumpPower` 32 / 1.0 | 31 | 31 / 1 / 496 | 一致 |
+| Vault | `CapLeapFrogJumpPower` 32 / 1.0 | 31 | 31 / 1 | 一致 |
+| 2P Midair Vault | `CapLeapFrogJumpPowerAir` 26 / 1.0 | 25 | 25 / 1 / 325 | 一致 |
+| GPJ | `JumpHipDropPower` 40 / `JumpGravity` 1.5 | 38.5 | 38.5 / 1.5 / 513 | 一致 |
+| GP CB / GP enemy bounce | `TrampleHipDropJumpPower` 35 / 1.5 | 33.5 | 33.5 / 1.5 / 390.5 | 一致 |
+| Normal CB / Large Bounce | `TrampleHighJumpPower` 25 / `TrampleHighGravity` 1.0 | 24 | 24 / 1 / 300 | 一致（CBがこの定数を使うことは [Game code推定]） |
+| Small Bounce | `TrampleJumpPower` 20 / `TrampleGravity` 1.75 | 18.25 | 18.25 / 1.75 | 一致 |
+| Bouncy Object Bounce | `TrampleJumpCodePower` 57 / 1.5 | 55.5 | 55.5 / 1.5 | 一致 |
+| Spin Jump | `SpinJumpPower` 20 / `SpinJumpGravity` 0.4 | 19.6 | 19.6 / 0.4 | 一致 |
+| Air CT | `SpinAirJumpPower` 6 / `GravitySpinAir` 0.3 | 5.7 | 5.7 / 0.3 | 一致 |
+| Dive | `HeadSlidingJump` 28 / `HeadSlidingGravityAir` 2 | 26 | 26 / 2 / peak13 | 一致 |
+| LJ | `LongJumpJumpPow` 12 / `LongJumpGravity` 0.48 | 11.52 | 11.52 / 0.48 | 一致 |
+| WJ / Pole | `WallJumpPower` 23 / `WallJumpGravity` 0.95 | 22.05 | 22.05 / 0.95 | 一致 |
+| Roll Boost (vertical) | `SlopeRollingStartJumpPower` 12 / 1.5 | 10.5 | 10.5 / 1.5（§11.1 +10.5） | 一致 |
+| Damage / Bonk | `HopPowerDamage` 12 / `GravityDamage` 0.95 | 11.05 | 11.05 / 0.95 | 一致 |
+| Dive CB | 候補: `CapHeadSpringJumpPowerHigh` 22 / 1.0 | 21 | 21 / 1 | 値は一致するが対応づけは未確認 |
+| Falling cap | `FallSpeedMax` 35 | | −35 | 一致 |
+| GP | `HipDropSpeed` / `HipDropSpeedMax` 45 | | −45 | 一致 |
+| Spindrill | `SpinJumpDownFallInitSpeed` 35、`DownFallPower` 1.5、`DownFallSpeedMax` 45 | 初frame 35+1.5 | −36.5 / 1.5 / cap −45 | 一致 |
+| 水中vY cap | `SwimRiseSpeedMax` 7.5 / `SwimFallSpeedMax` 6.5 | | 7.5〜−6.5（§16.13） | 一致 |
+| Underwater GP | `SwimDiveStartSpeed` 26.5、`SwimDiveBrake` 0.875 | | −26.5、0.875 decel（§16.6） | 値一致（対応は名前からの推定） |
+| Underwater GPJ | `SwimJumpHipDropSpeed` 27、`BrakeV` 0.98、`Gravity` 0.2、`MoveSpeedH` 3、`AccelH` 0.25、`PopJumpAdd` 7 | 27×0.98−0.2 = 26.26 | 26.26、2% decay後0.2、cap3 / .25、水面で+7（§16.6） | 値一致（対応は名前からの推定） |
+
+### Horizontal / ground
+
+| Action | PlayerConst（既定値） | Movement Data / Wiki | 照合 |
+|---|---|---|---|
+| Running cap | `NormalMinSpeed` 3 / `NormalMaxSpeed` 14 | `11r + 3`、14 | 一致 |
+| RunAfterTurn | `RunAfterTurnSpeedMax` 17 | 17（§3.1） | 一致 |
+| Ice accel | `IceAccelFrame` 60（14/60） | 0.233 | 一致 |
+| Jump系 cap / accel | `JumpBaseSpeedMax` 24、`JumpAccelFront/Back/Turn` 0.5 / 1 / 0.3 | 24、.5 / 1 / .3 | 一致 |
+| Falling cap | `JumpMoveSpeedMax` 30、`JumpMoveSpeedMin` 11 | 30、max(v0,11) | 一致 |
+| Backflip | `SquatJumpBackPower` 5、`SquatJumpMoveSpeedMax` 9、`MovePowerFront/Side` 0.2 | 5 / 9 / .2 | 一致 |
+| Sideflip | `TurnJumpVelH` 9、`TurnJumpAccel/Brake/SideAccel` .25 / .5 / .075 | 9、.25 / .5 / .075 | 一致 |
+| Long Jump | `LongJumpSpeed` 23、`LongJumpInitSpeed` 14、`LongJumpMovePow` 4、`LongJumpSpeedMin` 2.5、accel .25 / .5 / .25 | 23、min(v1+4,14)、2.5 | 一致 |
+| Dive | `HeadSlidingSpeed` 20、`SpeedMin` 2.5、`Brake` .5、`SideAccel` .125 | 20 / 2.5 / 0 / .5 / .125 | 一致 |
+| Air CT | `SpinAirSpeedMax` 7 | 7 | 一致 |
+| Spin Jump | `SpinJumpMoveSpeedMax` 8 | 8 | 一致 |
+| Spinning（地上） | `GroundSpinMoveSpeedMax` 8、`GroundSpinBrakeRate` 0.95 | 8、5%/fr | 一致 |
+| WJ | `WallJumpHSpeed` 8.6、入力無効25f | 8.6、first25f（Moon30f） | 通常は一致。Moonの30fは `PlayerConstMoon` 側の値と推定 |
+| RF | 強制dash 38 | 38 | 一致 |
+| Crouch | `SquatAccelRate` 1.2、`SquatBrakeRate` 0.95、`SquatBrakeEndSpeed` 3.5、side `0.93` / `0.25` / 上限率0.5、ice `0.985` / `0.975` / 0.1、`SquatWalkSpeed` 3.5、`SquatWalkTurnSpeed` 30 / `TurnFrame` 10 | +20%、5%、3.5、7% / .25 / 半分、1.5% / 2.5% / .1、3.5、30°/fr・3°/fr² | 一致 |
+| Rolling | `SlopeRollingMaxSpeed` 35、`Brake` 0.998、`BrakeOnSkate` 0.999、`SpeedEnd` 17、`SpeedStart` 20、`SpeedBoost` 30、`Accel` 0.6、`SideAccel` 0.4 / skate 0.6 | 35、0.2%、ice 0.1%、<17終了、Crouch Roll 20、GP Roll 30、downhill上限0.6、steering 0.4 / ice 0.6 | 一致 |
+| Roll Boost floors | `SpeedStart` 20 + 段×`ReStartMaxAdd` 3、`ReStartAccel` 6、`ReStartInterval` 15 | 20 / 23 / 26 / 29、最短15f | 一致（§11.6のdecomp式と整合） |
+| Surface swim | `SwimSurfaceSpeedMaxH` 9、`SwimSurfaceAccelH` 0.25、`SwimBrakeRateH` 0.975 | 9 / .25 / 2.5% | 一致 |
+| Surface CT | `SwimSurfaceSpinCapSpeedMaxH` 13、`SwimSurfaceSpinCapFrame` 45 | 13、effect 46f | capは一致。frame数は1f差（数え方の差か未確認） |
+| Running coyote | `GravityMove` 7 | −7定速 | 値一致（対応は推定、§3.7） |
+| Waiting / Moonwalk coyote | `Gravity` 3 | −3 u/fr² | 値一致（対応は推定） |
+
+既定値のまま観測値を再現しない項目は今回の照合範囲では見つからなかった（Surface CTの1f差、WJのMoon値を除く）。走行加速（§3.2の式）、地上rotation、Roll first frame・tilt補間（§11.4/11.5）は、使うstate（Run / GroundMoveControl / Rolling）の中身が未解析で照合していない。
+
 ---
 
 # Appendix C. Cap Throw -> Dive -> Cap Bounce timing table
@@ -2355,6 +3418,10 @@ Condition: maximum CT speed7 u/fr、no skew、not against wall、no vectoring、
 
 `*` walking-out LZでdirection stickをholdしているとCrouchが1f遅れる。
 
+[Game code 1.0.0] cutscene/NPC等のdemo puppet終了時、Marioは接地判定でWait（`EDemoEndTrigger`付き）かFall、またはSwim/Bindから再開する（§29.8）。表の各frame値とこのtriggerの対応は未照合。
+
+[Game code 1.0.0] Marioの入力判定には1f単位の入力無効タイマーがあり、Marioのstate処理（Jump・Fall・WallAir・Slope・Rolling・空中からのnerve変更・capture終了・Bind・配置直後・特定のcollision message）がこれを1にする。フレームFで1にされると**F+1の間はPlayerInputの全判定（ボタン・振り・スティック）が無効**、F+2で解除。Fの判定には影響しない。各stateが1にする条件は未解析なので、上表の1f差との対応は未確認。
+
 ---
 
 # Appendix E. Motion Throw Handedness
@@ -2371,6 +3438,10 @@ Condition: maximum CT speed7 u/fr、no skew、not against wall、no vectoring、
 - 2026-07にはm-uとm-dでCappyがwallを越える/越えない差が出るgeometry-specific例。
 
 Current STASのmotion format/macro syntaxへそのまま移植できるとは限らないため、mechanic観測として保持。
+
+[Game code 1.0.0] 1投目の片手motion throwのアニメ（`SpinCapStartLeft` / `Right`）は、**振り方向（gyro角速度の6f平均から作る2D方向）のx成分が正ならRight、それ以外はLeft**で決まる。純粋な上下の振り（x = 0）は**Left**になり、x成分がわずかでも正ならRightになる。投げの種類（左手/右手）は振った手で決まり、アニメの左右とは別。片手の振りではさらに横からの角度に応じたカーブ角（最大±70°、純粋な上下で最大）が付く（8.2.1）。
+
+[Game code推定] 観測の「direct up/downはleft-handed」「tiny rightward componentでright」はこの規則と一致する。ゲームコード上はjoystickではなく**gyro角速度**が左右を決めるので、観測時のjoystick依存はPractice Mod側のmotion入力の作り方（joystickからgyro値を作っていた可能性）による [要再検証]。現行TSV-TAS-2の `m-u` / `m-d` は角速度 x 成分のみ（方向 x = 0）なので、どちらもLeftになる。
 
 ---
 
@@ -2674,6 +3745,8 @@ start `(-1220,-300)`。
 旧いworking modelの「stage nameでseedされるのでreloadはほぼ同じ」を一般則から削除。現在は:
 
 `post-init stage-name seeded RNG` **と** `system-tick seeded multiple RNG instances` が併存し、さらにasync call orderingがdesyncへ寄与し得る、という形に分離する。
+
+1.0.0 code解析で、stage-name再seedは `StageScene` initの前半（actor生成より前）にあり、init中のactor消費が後に続くこと、Mario本体の移動はRNGを使わないこと、描画側はGlobalRandomを消費しないことを確認した（30.2.1, 30.5）。tick seed instanceの具体的な一覧は30.2.2。
 
 ### Angular Velocity Storage
 
