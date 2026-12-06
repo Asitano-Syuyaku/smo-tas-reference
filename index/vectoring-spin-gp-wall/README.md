@@ -1,0 +1,48 @@
+# Vectoring・向き・Spin・GP・壁
+
+Vectoring・Initial Angle・√2 speed、Pivot・Quickturn・Angular Velocity Storage、Spin・Spinpound、Ground Pound・GPJ・Dive、Wall Slide・Wall Jump・Ledge Grab。
+
+[← 索引のトップ（全カテゴリー）](../../README.md) ／ [本文 MASTER](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md)
+
+MASTERは長いので、下の表のリンクから該当する節だけを読む。「RE裏付け」列は、**済** = ゲームコードで確認済み / **部分** = 一部だけ確認済み・定数の一致のみ・差異あり / **未RE** = まだゲームコードで確認していない / **—** = RE対象外。
+
+## 用語
+
+
+| 用語・略語 | 正式名と説明 | 内部名 | MASTERの節 | RE裏付け | 元ソース |
+|---|---|---|---|---|---|
+| Vectoring | 空中でstick方向により速度成分を調整すること | — | [§5 Vectoring](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#5-vectoring)、[§5.1 基本](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#51-基本)、[§5.2 一般acceleration式](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#52-一般acceleration式) | 部分（定数の一致のみ） | [Wiki「Vectoring」](https://smo.wiki/Vectoring)、[PlayerConst全615項目の既定値表][pp-const-tsv] |
+| √2 speed | 斜め入力で長さ√2のstickが通る問題 | — | [§5.3 √2 speed](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#53-2-speed)、[§25.1.1 ゲーム本来のcontroller処理とSTASとの差](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2511-ゲーム本来のcontroller処理とstasとの差) | 部分 | [実機入力とSTAS注入の比較][in-tas] |
+| vectorableでないaction | Initial Angleがresetされる・Vectoringが効かないaction | — | [§5.5 vectorableでない代表action](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#55-vectorableでない代表action)、[§5.4 Initial Angleのreset](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#54-initial-angleのreset) | 未RE | [Wiki「Vectoring」](https://smo.wiki/Vectoring) |
+| Moving platform inheritance | 動く足場からJumpすると速度の約0.7倍を引き継ぐ | `JumpInertiaRate` | [§5.5.2 Moving platform velocity inheritance](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#552-moving-platform-velocity-inheritance) | 部分 | [Marioの各stateの遷移条件と数値][pp-states]、[Marioのメンバ配置とframe内の処理順][pp-layout] |
+| Speedflip | Sideflipのuncappedなsideways速度を使う技 | — | [§5.6 Sideflip / Speedflip](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#56-sideflip--speedflip) | 未RE | Discord |
+| Pivot / Moving Pivot | 切り返し | — | [§6.1 Pivot](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#61-pivot)、[§6.2 Moving Pivot](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#62-moving-pivot) | 未RE | [Wiki「Pivot」](https://smo.wiki/Pivot) |
+| QT | Quickturn | — | [§6.3 Quickturn](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#63-quickturn) | 未RE | [Wiki「Quickturn」](https://smo.wiki/Quickturn) |
+| Angular Velocity Storage | 回転の角速度が保持される現象 | — | [§6.4 Angular Velocity Storage](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#64-angular-velocity-storage) | 未RE | Discord |
+| Spinning | stick回しのspin判定 | — | [§7.1 Spin判定](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#71-spin判定) | 未RE | [Wiki「Spinning」](https://smo.wiki/Spinning)、[PlayerInputの判定関数一覧（ボタン / 振り）][pi-pi] |
+| SJ | Spin jump | — | [§7.2 Spin Jump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#72-spin-jump) | 済 | [Wiki「Spinning」](https://smo.wiki/Spinning)、[Marioの各stateの遷移条件と数値][pp-states] |
+| Spindrill | spin中の急降下 | — | [§7.3 Spindrill](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#73-spindrill) | 未RE | [Wiki「Spindrill」](https://smo.wiki/Spindrill) |
+| SP / SPJ | Spinpound / Spinpound jump | — | [§7.4 Perfect Spinpound](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#74-perfect-spinpound)、[§7.5 Soft / Silent Spinpound](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#75-soft--silent-spinpound) | 未RE | [Wiki「Spindrill」](https://smo.wiki/Spindrill) |
+| GP | Ground pound。空中停止 → 高速落下 → 着地 | `HipDrop`（Start / Fall / Land）, `HipDropHeight`, `HipDropLandCancelFrame` | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive) | 部分 | [Wiki「Ground pound」](https://smo.wiki/Ground_pound)、[Marioの各stateの遷移条件と数値][pp-states] |
+| GPJ | Ground pound jump。Land step 5〜30の先行入力Jump | `JumpHipDropPower`, `JumpHipDropPermitBegin/EndFrame` | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive) | 部分 | [Wiki「Ground pound jump」](https://smo.wiki/Ground_pound_jump)、[Marioの各stateの遷移条件と数値][pp-states] |
+| GP中Dive | GPのStart / Fall中にDive入力でDiveへ移る | — | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive) | 済 | [Marioの各stateの遷移条件と数値][pp-states] |
+| Wall Slide / WJ / Ledge Grab | 壁張り付き / Wall jump / 崖つかまり | `WallAir`, `WallCatch`, `WallKeepDegree`, `WallCatchDegree`, `WallJumpInvalidateInputFrame` | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab) | 部分 | [Wiki「Wall sliding」](https://smo.wiki/Wall_sliding)、[Wiki「Wall jump」](https://smo.wiki/Wall_jump)、[Marioの各stateの遷移条件と数値][pp-states] |
+
+## 質問→参照先
+
+| 知りたいこと | MASTERの節 | 元ソース |
+|---|---|---|
+| 動く足場から速度を何割引き継ぐか | [§5.5.2 Moving platform velocity inheritance](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#552-moving-platform-velocity-inheritance) | [Marioの各stateの遷移条件と数値][pp-states] |
+| Vectoringで最適なstick角は | [§5.1 基本](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#51-基本)、[§5.2 一般acceleration式](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#52-一般acceleration式)、[§5.5.3 Low-speedからのVectoring最適化](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#553-low-speedからのvectoring最適化)、[§23.2 Calculate / Solve](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#232-calculate--solve)、[§23.3 Initial Velocity Angle +90°](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#233-initial-velocity-angle-90) | [Wiki「Vectoring」](https://smo.wiki/Vectoring) |
+| GPの空中停止とGPJの受付frame | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive) | [Marioの各stateの遷移条件と数値][pp-states] |
+| Wall Slide / WJ / Ledge Grabの条件 | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab) | [Marioの各stateの遷移条件と数値][pp-states] |
+
+## 元ソース
+
+ゲームコード解析の元ソースは、LunaKit RE（private、commit `0d3eb30`、SMO 1.0.0）と smo-practice-3（private、commit `b8da10a`、大半はSMO 1.3.0）。全体の一覧は[索引トップの元ソース一覧](../../README.md#元ソース一覧)。
+
+[in-tas]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/input/06_tas_injection_comparison.md
+[pi-pi]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md
+[pp-const-tsv]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv
+[pp-layout]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md
+[pp-states]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md

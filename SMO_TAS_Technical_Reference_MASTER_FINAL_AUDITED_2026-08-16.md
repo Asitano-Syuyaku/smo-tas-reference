@@ -20,6 +20,8 @@
 | **[旧仕様]** | 古いtool・Practice Mod・旧branch等の挙動。現行仕様として使わない。 |
 | **[Game code 1.0.0]** | SMO 1.0.0のゲームコード（逆アセンブル、またはOdysseyDecompのsource）で確認した挙動。他versionで同じとは限らない。PlayerConst等の値はコード上の既定値で、romfs BYMLの実値とは別に扱う。 |
 | **[Game code推定]** | ゲームコードの処理は読んだが、意味づけ・用途に推測を含むもの。 |
+| **[Game code 1.3.0]** | SMO 1.3.0（main build ID `B424BE150A8E7D78701CBE7A439D9EBF`）の命令で確認した挙動。1.3.0にはsymbolが無く、関数名は1.0.0 symbolと命令の形・呼び出し元から対応を取ったもの。1.0.0で同じとは限らない。 |
+| **[実行log 1.3.0]** | 1.3.0上で、log出力用に作ったMOD build（smo-practice-3）をエミュで動かして観測した値。実機計測ではない。 |
 
 > **注意:** Discordでは同じテーマについて「初期仮説 → 実験 → 反例 → 後期理論」と更新される。本文ではなるべく後期の結論を採用し、古い説は研究メモへ隔離する。
 
@@ -243,6 +245,19 @@ actorの更新は固定の実行表の順で行われる（`ExecuteDirector`）�
 
 **clipping:** 30.6参照。clip中のactorはmovement・sensor・音が止まる。
 
+**clippingの中身** [Game code 1.3.0]（`ClippingDirector::execute`）
+
+1. `ClippingJudge::update`: 有効な各viewについて `FrustumRadar` を作る。入力はLookAtCameraのview行列、標準射影（`getProjMtxStd`）、near/far。
+2. area判定: `ViewInfoCtrl` がmodeに応じて **player位置・camera位置・注視点** のどれかでareaを選ぶ。`ClippingFarAreaObserver` は **player位置** からareaの遠距離設定を選ぶ。
+3. actor判定（`ClippingActorHolder::update`、球またはOBB。worker thread 3本で計算してから反映）→ group判定。
+4. clip開始・解除の要求を `ClippingRequestKeeper` にためて適用する。
+
+- clipを決めるのは **cameraの視錐台・camera位置・注視点** で、Marioの近くかどうかではない。したがって画面外にあればMarioの隣の足場・敵・周期objectも止まり、止まっている間は周期の位相が進まない。「画面に入ったら起動する」仕掛けは、視錐台に入っただけで動き出す。clipされた動く足場の上のMarioが落ちうるかは [Game code推定]（未検証）。どのactorがmovementとsensorのどちらを止めるかの全件表は無い。 [未RE]
+- `kill`（`makeActorDead`）は `invalidateCollisionPartsBySystem` も呼ぶので、当たり判定も消える。一方 `LiveActor::startClipped` はmodelを隠すだけで、**当たり判定には触らない**。`al::CollisionObj` はctorでclippingを無効にしているので、clipでは止まらない。[Game code 1.0.0]
+- model描画のLOD・submesh cullingもview 0のcameraで決まる（`ModelCtrl::calcView`）。こちらは描画だけの話。[Game code 1.3.0]
+
+元ソース: [smo-practice-3 free camera調査（clipping・LODの経路）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/free_camera_sol.md) / [smo-practice-3 全体レビューfix A（camera基準clippingの採否）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_A_2026-11-25.md) / [smo-practice-3 月の国地下の見えない壁の解析（kill と collision）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/moon_basement_invisible_wall_opus.md)
+
 元ソース: [LunaKit RE `re-batch2/actor-system/02_execute.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/02_execute.md) §2–§3（実行表・予約反映）・§5（クリッピング） / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §1 `LiveActor::movement`・§4「当たりの流れ」 / [LunaKit RE `re-batch2/actor-system/execute_tables.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/execute_tables.tsv) （更新表の順序）
 
 ### 2.6 1 frame内のMarioの処理順と位置の積分
@@ -333,6 +348,10 @@ return al::isFloorPolygonCos(groundNormal, gravity, cos(deg * π / 180));
 
 Dive = `HeadSliding`、LJ = `LongJump` で、どちらも `Jump` stateを使わない。Wall JumpもWallAir内の処理で `Jump` stateを使わない。
 
+[Game code 1.3.0] 空中の `Damage`（壁ドン・敵に飛ばされた等）から水へ移る道は `PlayerStateDamage` のexeの中の1か所だけ。ここで `PlayerTrigger` の5番を立ててから `DamageSwim` へ移る。`PlayerStateDamageSwim::appear` は5番が立っていれば「着水硬直」のnerveを選び、立っていなければ別のnerveになる。壁ドン由来かどうかは `PlayerStateDamageLife` 側に残る。水面・水中で直接壁に当たった場合は `isNoDamageDown` の別の印になる。硬直の長さ（MOD側の確認手順に「約45 frame」という期待値がある）は未計測。 [未RE]
+
+元ソース: [smo-practice-3 全体レビュー（Fable、壁の硬直なしの解析）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fable_2026-11-25.md) / [smo-practice-3 全体レビューfix C（S10・G6の採用）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_C_2026-11-25.md)
+
 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §1（nerve 31個とState）・§3.2（Jump種別）
 
 ### 2.9 1フレーム内の入力処理順
@@ -351,6 +370,39 @@ Marioの更新（`PlayerActorHakoniwa::movement`）の中の順序:
 フレームFのexeで新しいstateへ移ると、新stateの`appear()`（Jump初速の設定など）は**同じF**の最後に走り、新stateのexeの1フレーム目（step 0）は**F+1**になる。
 
 `PlayerInput::update`の中で振り判定を読む処理（2D用のJump hold等）は振り解析器の更新より前なので**前フレームの振り**を読み、update後に呼ばれる判定（Cap Throw等）は**今フレームの振り**を読む。
+
+### 2.10 damage・即死床・吹き飛ばしの判定経路
+
+[Game code 1.3.0]（1.0.0名は照合による）
+
+**床・流体のdamage**（`PlayerActorHakoniwa::checkDamageFromCollision`。movementから1か所で呼ばれる）
+死亡中、または nerve が Demo / Hack（capture中）/ Abyss なら何もしない（3つのnerveの同定はレビューの読みによる）。それ以外では次の順に判定し、`PlayerTrigger` のcollision bitを立てるだけで終わる。bitは後の `executePreMovementNerveChange` が読み、そこで状態遷移する。
+
+| 順 | 判定 | 真のとき |
+|---|---|---|
+| 1 | `rs::isTouchDeadCode`（床・壁の `Poison`、2Dの `Poison2D` / `DamageFire2D`、`DamageFire`） | 毒なら bit 5（毒の汚れ）、素材にかかわらず bit 6（即死）。ここで終わる |
+| 2 | `rs::isTouchDamageFireCode` | bit 3（火。跳ねる `DamageFire`） |
+| 3 | `rs::isTouchDamageCode` | 無敵時間中でなければ bit 2（damage床） |
+
+- **液状の溶岩は床ではなく流体**: 2の判定は先頭で `al::isInFire` を見る。これは `FluidSurfaceHolder::calcIsInFluid(位置, "Fire")` で、水と同じ流体面の判定である。下向きに流体へ入るとbit 3が立って跳ねる。流体の名前は `Water` / `SodaWater` / `IceWater` / `Fire` / `Cloud` の5つ。流体の溶岩の中に床の溶岩が沈んでいる場所では、流体の判定が先に効く。
+- **毒は必ず床のcollision code**（`rs::isCollisionCodePoisonTouch`）なので、毒の下には必ず床がある。
+- collision triggerは `sendCollisionMsg` の先頭で毎frame消える [Game code推定]（virtual経由）。bit 5（毒）を読むのは、即死を処理する枝の中の1か所だけである。したがって**毒の汚れが付くのは毒で死ぬときだけ**。
+- 冷たい水・溺れは `exeDamageSwim` 側の別経路で、上の判定も下の `receiveMsg` も通らない。
+- 奈落（`DeathArea`）、圧死、流砂に沈み切る処理はこの関数の外にある（§29.15）。2DのMarioも同じ `PlayerActorHakoniwa` なので、この経路を通る。
+
+[棄却] 「溶岩・毒は床に属性が付いたものなので、沈まず普通の床として立つ」（溶岩については誤り）、「毒の床に触れるだけで汚れが付く」。どちらもtriageで否定された。
+
+**被弾message**（`PlayerActorHakoniwa::receiveMsg` の判定順。1.0.0と同じ並び）
+
+1. 押しの系統: `isMsgHit` → `isMsgHitStrong` → `isMsgHitVeryStrong` → `rs::isMsgPlayerDamageBlowDown` → `rs::isMsgCapObjHipDropReflect`。BlowDownなら bind を解除して `PlayerHitPush::setHitPushBlowDown` へ進む（HPが減らない吹き飛ばし）。
+2. `rs::isMsgPlayerJumpRequestAll`（バネ・踏みつけのjump要求）。
+3. `rs::isMsgPlayerDamage`（通常の被弾）。この枝の中で火・毒・2D・敵の火を分ける。偽なら持ち物を放す / 砂の噴出 / 濡れ等を見る。
+
+- 強い吹き飛ばしの経路は、通常damageより先に判定される。どの攻撃がBlowDownか（ワンワン・爆発・衝撃波・岩などの例）は [Game code推定]・未検証。
+- `rs::isMsgPlayerDamage` の他の呼び出し元は2つ。capture中の敵が攻撃を受けたときの「damageとしてcapture解除」（`rs::isMsgHackerDamageAndCancel`）と、captureしたクリボーに別のクリボーが乗る判定（`KuriboHack::tryReceiveMsgRideOn`）。
+- capture中に溶岩・毒をcapture対象が自分で判定するかは未追跡。 [未RE]
+
+元ソース: [smo-practice-3 No Damage関連のtriage（damage判定の確定）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_reset_stage_triage_nodamage_2026-11-24.md) / [smo-practice-3 毒救済の調査（isTouchDeadCodeの中身）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/poison-rescue_sol.md) / [smo-practice-3 reset stageレビュー（Gemini、receiveMsgと流体の読み）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_reset_stage_gemini_2026-11-24.md)
 
 元ソース: [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §0（1 frame内の順序） / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §3（`PlayerInput::update` とanalyzer更新の位置） / [LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md) §2.1
 
@@ -2374,7 +2426,7 @@ if (is2D(dim) && isIn2DArea(dim)) {
 
 [Wiki] <https://smo.wiki/Skew>
 
-[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析（データ構造だけは1.3.0 codeで判明、§20.7）。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
 
 ### 17.1 定義
 
@@ -2438,7 +2490,7 @@ Xiivler:
 - slope landing直後のSpindrillではspindrill skewが残る例。
 - Spinthrow clipではSpinでupright -> CTでdownward slopeへsnap、というskew changeでwallへ入ると説明された。
 
-[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析（データ構造だけは1.3.0 codeで判明、§20.7）。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
 
 ---
 
@@ -2446,7 +2498,7 @@ Xiivler:
 
 [Wiki] <https://smo.wiki/Roll_cancel_clip>
 
-[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析（データ構造だけは1.3.0 codeで判明、§20.7）。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
 
 ### 19.1 現行基本model
 
@@ -2505,7 +2557,7 @@ RCCは1.0/1.1より**1.2+でprecise**になったとWikiに整理されている
 
 ## 20. Surface Clip / Rocket Flower Clip / DSWC / Seam / Ledge / Corner
 
-[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析（データ構造だけは1.3.0 codeで判明、§20.7）。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
 
 ### 20.1 まとめて一mechanismにしない
 
@@ -2546,9 +2598,47 @@ slanted surfaceとwallの境界でCTしclipするfamily。**<=1.1**で可能、1
 
 ただし**手元のSMO Wiki abbreviation listにも、このDiscord断片にも`DSWC`の正式な展開形は書かれていない**。したがって「double-sided wall clip」等と推測して定義しない。正式名称が分かるまで`DSWC`のまま保持する。
 
+### 20.6 object由来の見えない壁（Moon Kingdom地下, 1.0.0 code）
+
+地形（KCL）ではなく、objectの当たり判定が見た目と別に残る例。
+
+**最後の部屋の見えない壁（`MoonBasementFinalGate`）** [Game code 1.0.0]（1.3.0も `receiveMsg` / `exeBreak` の構造が同じ）/ 実際に起きることはエミュ未再現
+
+- 門（中心 (-54700, 13400, 58950)）は、透明な当たり判定 `BreakPillar1〜4.kcl` を持つ。4枚とも「門の中心から±2400の四角い壁、高さ0〜4209」で、中央の足場を囲む。ほかに `Break1〜5`（門のすぐまわり、±1000〜±720）があり、全9部品が最初から有効。部品は `CollisionAnimCtrl` が別actor（親の `"Collision"` sensor付き）として作り、外すときは `kill` する。
+- `MoonBasementClimaxWatcher::control` は毎frame、倒れた柱の数を数える。増えたら `FinalGate::startBreakPillar(n)` を呼ぶ。この関数は `BreakPillar1〜(n−1)` を外し（取りこぼしの回収）、BreakPillar nerveへ移る。`exeBreakPillar` は **動き `BreakPillar n` が最後まで再生されたときだけ** n枚目を外す。
+- 門の `receiveMsg` は、**倒れた柱が4本以上なら、どのnerve中でも** `isMsgKoopaHackPunchCollide` / `isMsgExplosionCollide` を受け付けてBreakへ移る（BreakPillarの途中かを見ない）。
+- **条件:** 4本目の柱の後、動き `BreakPillar4` の再生中に門が1発目を受けると、BreakPillarが打ち切られて **`BreakPillar4` の壁が残る**。柱はもう増えないので回収されず、門を完全に壊すまで残る。1〜3本目の間は柱の数が4未満なので起きない。1発目になりうるのは、capture中のKoopaの炎の玉が透明な箱の外壁に当たること（箱は門のsensorにつながる）。パンチが箱の外から届くかは未確認。
+- Breakの動きの途中に次の1発が来ると、前段の `Break k` も残る。5発目のBreak5の途中に6発目が来ると、BreakLastへ移り `Break5` が残る。このとき **`SwitchBreakEndOn` もONにならない**。そのため、これをSwitchStartにする床 `KeyMoveParts024〜026` が下がらず、落石の位置（`FallChangePosition`）も切り替わらない。門はBreak 5発 + BreakLast 12発の計17発で `kill` され、残った部品も全部消える [Game code推定]。
+- 柱（`MoonBasementPillar`）は **Wait中しか攻撃を受け付けない** ので、柱では途中割り込みによる部品の取り残しは起きない。柱のswitch `SwitchFirst〜FifthPillarBreakOn` は、どの柱かではなく何本目かで入る。
+
+**capture中のKoopaの攻撃** [Game code 1.0.0]: 炎の玉は16個のpool（`KoopaFireBall::createForHack`）。appear直後に前方の壁を `getFirstPolyOnArrow` で調べ、当たれば `sendMsgExplosionCollide` を送る。飛行中も `isCollidedWallVelocity` で壁に当たると爆発する。パンチは PunchStart / Punch の **step 3〜12** に、相手1 actorにつき1回 `sendMsgKoopaHackPunchCollide` を送る。この部屋の柱・門・落石は `isMsgKoopaFire` を見ない。
+
+**落石（`MoonBasementFallObj`）** [Game code 1.0.0]: 出し手 `MoonBasementMeteorPointObj` が `DelayStep` / `IntervalStep` ごとに出す。透明でappearし、**毎frame 30の等速落下**（`setVelocityToGravity(30)`）。step 0〜15で不透明になる。接地、`DeathArea`、step 360以上、爆発・パンチ・衝撃波で `kill` される（当たり判定も消える）。**`KoopaHackFunction::isStopKoopaHack` が真の間は、落石と出し手のmovementが丸ごと止まる**（描画と `calcAnim` は止まらない）。
+
+**脱出路の壁（`MoonBasementGate` / `GateParts`）** [Game code 1.0.0]: 当たり判定はinit時に1回だけ作った行列（`createCollisionObjMtx`）に付く。`moveSlideToTarget` でmodelを横へずらしても、**当たり判定は元の位置に残る**。壊れたら `kill` で消える（GatePartsは5 frame後）。
+
+**2DSS（月の国の地下、2D Koopa脱出区間）** [外部記事 + ユーザー記述 / code未確認]: `MoonWorldBasement003Zone` の崩れる壁（可動部品 `MoonWorldBasementKeyMoveParts014〜021`）の切れ目に、見えない床の当たり判定が残る。Marioの位置はおよそ (-10400, 6250, 58831)。どの部品のどの三角形かは未特定。 [未RE]
+
+元ソース: [smo-practice-3 月の国地下・最後の部屋の見えない壁（1.0.0静的解析）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/moon_basement_invisible_wall_opus.md) / [smo-practice-3 Collision View依頼（2DSSの目的と座標）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/collision_view_request.md)
+
+### 20.7 地形collisionのデータ構造（1.3.0 code）
+
+[Game code 1.3.0]（1.0.0 symbolと命令列で対応）
+
+- `al::Scene` → `LiveActorKit` → `CollisionDirector` → root octree（深さ上限8）。節は `octants[8]`、AABB、所属する `CollisionParts` のlistを持つ。球検索は、子の境界箱と検索球が重なる節だけをたどる。
+- `CollisionParts`: world行列（行優先3×4。更新前の行列と比べてから更新する）、`KCollisionServer`、special purpose、境界球半径（= KCL最大頂点距離 × scale）、有効flag 2つ（user側 / system側）、「動く部品」の印。検索はspecial purpose付き・無効な部品を除外し、境界球が遠い部品を飛ばす。
+- **可動部品はoctreeから一時的に外れて再挿入される**: octreeの `movement` は、節の境界を外れた部品を退避listへ移し、rootから入れ直す。再挿入待ちの間に検索から漏れるかは未計測。 [未RE]
+- KCL model: headerの先頭4つのu32が、頂点・法線・prism・内部octreeへのoffset。頂点・法線はfloat×3。prismは20 B（`+0` 長さ L(float)、`+4` 頂点index、`+6` 面法線index、`+8/+10/+12` 辺法線index N1〜N3）。件数は `(octreeOffset − prismOffset)/20`。`checkPoint` はLが正のprismだけを使う。
+- **prismから三角形を戻す式**（`calcPosLocal`）: A = 頂点、F = 面法線とする。
+  `B = A + cross(F, N2) · (L / max(dot(cross(F, N2), N3), 2^-23))`
+  `C = A + cross(N1, F) · (L / max(dot(cross(N1, F), N3), 2^-23))`
+  ゲームは分母に下限 2^-23 を掛ける。LunaKitの `CustomKCollisionServer` はBの外積の順序が逆で、下限が無い（下限が効かない範囲では符号が打ち消し合うので結果は同じ）。
+
+元ソース: [smo-practice-3 Collision View解析A（octree・CollisionParts・KCL）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/collision_view_sol_a.md)
+
 ## 21. Upwarp
 
-[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析（データ構造だけは1.3.0 codeで判明、§20.7）。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
 
 ### 21.1 Movement Data基準表
 
@@ -2777,7 +2867,7 @@ CPUが処理に追いつかなければwall-clock speedは指定倍率未満に�
 
 HakoniwaSequence updateをN回進めても、async file I/O、別thread、GPU、audio、OS/system tick等が必ずN倍進むとは限らない。これによりloading付近でspeedup再生と1x再生がdesyncする可能性はmechanism上あり得る。各subsystemを個別に証明したわけではない。
 
-[Game code 1.0.0] game logicで実時間（`nn::os::GetSystemTick`）を読むのは `KickStone` 初期化、ムーン取得state生成、TimeBalloonの待機、`al::initRandomSeedByTick`、World resource loader、audio level検出だけで、CPU counterの直接読みもない。**hitstop・ポーズ・デモ等のframe単位timerはspeedupでもずれない**。
+[Game code 1.0.0] game logicで実時間（`nn::os::GetSystemTick`）を読むのは `KickStone` 初期化、ムーン取得state生成、TimeBalloonの待機、`al::initRandomSeedByTick`、World resource loader、audio level検出だけで、CPU counterの直接読みもない。**hitstop・ポーズ・デモ等のframe単位timerはspeedupでもずれない**。 system tick以外に、日時（RTC）を読む経路もある（植木鉢、§30.2.2）。
 
 一方、BGMの拍を読む処理（`al::isTriggerBeat` / `isTriggerMeasureTop` / `getCurBeat` / `BgmBeatCounter`）の利用者に、2Dコイン（`Coin2DCityDirector`）、`CandlestandBgmDirector`、`SessionMusicianBgmController`、`RhyhtmInfoWatcher`、`IndicatorDirector`、NPCダンス等のBGM同期animation、Marioの効果音制御がある。[Game code推定] 拍がaudioの実再生位置から来る場合、speedup・slow・コマ送り・処理落ちでgame frameと拍の対応が変わり、拍依存objectの再現性に影響し得る（拍の取得元は未確認）。
 
@@ -2829,6 +2919,15 @@ LunaKitのTP（STAS `TPMARIO`、actor list、scene reload等）は、Marioを一
 | capture中 | capture対象へdemo開始の通知を送る（checkpoint warp中は転送通知）。capture対象側の挙動は未解析 [未RE] |
 
 rotを指定しないTPでは向きがそのまま残る。
+
+**puppetを使わない位置の書き換え** [Game code 1.3.0] / 現象は[実行log 1.3.0]
+
+- 上の表の「衝突結果2回reset・掃引なし」の正体は `rs::resetCollision` → `PlayerCollider::onInvalidate` である。接地・壁・天井までの距離を未接触（−100000）に戻し、**現在の位置と姿勢を「前の位置」にコピー**し、接触cacheを消す。
+- この処理を通さずに `al::setTrans` だけで位置を書き換えると、次の衝突計算が **旧位置から新位置への掃引** になり、間にある壁で止められる（エミュで観測）。汎用の `al::offCollide` / `onCollide` は、MarioのPlayerColliderには実質効かない。
+- [Game code推定] puppetを使わない場合はMarioのstateがそのまま続く。reset直後の1 frameは未接地なので、地面の上でも落下の姿勢になりうる。pole・壁・ledgeにつかまっている最中だと、stateが元の場所へ引き戻しうる。動く足場との接続（`PlayerConnector`）はresetで切れないので、次のframeに足場の移動量で引っ張られうる。いずれも未検証。
+- capture中のactorの速度を外から書き換えても効かない。capture対象は毎frame自分で速度を作り直す（Moon Jump実装時のエミュ観測）。
+
+元ソース: [smo-practice-3 全体レビュー（Fable、resetCollisionの中身）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fable_2026-11-25.md) / [smo-practice-3 全体レビューfix C（S11・G17）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_C_2026-11-25.md) / [smo-practice-3 全体レビュー依頼（壁に止められた件）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/REVIEW_REQUEST_2026-11-25_full.md)
 
 ```cpp
 // PlayerActorHakoniwa::endDemoPuppetable（抜粋）
@@ -3271,7 +3370,7 @@ bool isStop() { return mDelayFrames == 0 && mStopFrames > 0; }
 8. amiibo touch
 
 - 同じframeでstage遷移やデモ開始が成立すると、ポーズ・マップは開かない。
-- ムーン取得デモの終わりからもマップ・ポーズを開ける。
+- ムーン取得デモの終わりからもマップ・ポーズを開ける。（詳細は§29.12）
 - amiiboヘルプモード（十字キー右を8 frame hold）の間はマップとスナップショットを開けない。
 - ポーズ・マップの開始には wipeが開き切っていること、switch-onアニメ中でないこと等も必要。
 - hitstop中はこの判定自体を行わない（スナップショットだけは開ける）。
@@ -3298,6 +3397,16 @@ bool isStop() { return mDelayFrames == 0 && mStopFrames > 0; }
 
 [Game code推定] 「初めてか」はsave dataのdemo skip記録由来。**新規saveと既視saveでskipに必要な入力・frame数が違う**。guideがskip可能になるまでのstep数は未確認。
 
+[Game code 1.3.0] 上の推定を裏付ける。save dataの `SequenceDemoSkipData` は国ごとに11 byte（[0] = `IsFirstWorldIntroCamera`、[1..10] = `IsFirstScenarioStartCamera[0..9]`、true = まだ見ていない）。scenario start cameraの場合、この記録は「cameraを流すか」ではなく **「skip時に確認（`ConfirmSkip`）を出すか」** だけを決める。添字はscenario番号ではなく、現在のquest番号である。書き込みはcameraの開始時。
+
+[実行log 1.3.0] 都市の昼（既視）のscenario cameraはstep 19で確認なしのskip（`StageSceneStateScenarioCamera.Skip` → `StageSceneStateSkipDemo.Skip`）→ `StartStageBgm` → Play になった。夜の初回と滝では、同じ操作でも `ConfirmSkip` を通った。
+
+元ソース: [smo-practice-3 reset stage第2段（A8 demo skip記録）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage2.md) / [smo-practice-3 reset stage第4段（帽子・都市昼のlog）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage4_cap_metroday.md)
+
+[実行log 1.3.0] scenario start cameraのskipは、**A連打中**（log上 `pad down=A`）に確認なし・確認ありのどちらでも成立した。上の表の「+」と食い違う。logではボタンを切り分けていないので、scenario cameraとそれ以外のdemoで受け付けるボタンが違うのか、A・+の両方が有効なのかは未確認。 [要再検証]
+
+元ソース: [smo-practice-3 reset stage第4段（都市昼のskip log）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage4_cap_metroday.md)
+
 - デモ中もhitstop counterは減り、play timeは加算される。
 - TASでの影響: デモ明けのstateが接地判定で決まるため、デモ前のaction・速度は原則引き継がれず、Wait/Fallから再開する。Regaining Control（Appendix D）の数値はこの再開state以降のaction可能frame。
 - 未解明: どのデモがMario込みかの個別一覧、skip可能になるstep数、puppet開始/終了をゲーム側で誰が呼ぶか。 [未RE]
@@ -3321,7 +3430,21 @@ bool isStop() { return mDelayFrames == 0 && mStopFrames > 0; }
 - 国をまたぐ移動では、条件により `DemoChangeWorldScene`（オデッセイ移動演出）/ `WorldWarpHoleScene`（ワープ穴）/ `DemoSceneWithCinemaCaption`（墜落デモ）/ `TitleMenuScene`（演出なしロード画面）のどれかが現在sceneとして毎frame更新され、その裏で次の国のresource読み込みを待つ。**これらの演出sceneが続くframe数も読み込み時間で変わる**。
 - 新stageの最初のframeは、ロード中に固まっていたholdが前frameのholdとして扱われるため、ロード中から押し続けたbuttonはtriggerにならない [Game code推定]。新stageで必要なtriggerは最初の更新以降に押し直す。
 - TASでの影響: 同一stage内・stage間のロードはscene更新が止まるのでgame側のframeはずれないが、ロード時間そのものは一定でない。国移動演出は毎frame更新されるsceneなので、その長さのばらつきが入力位置のずれになる（LunaKitでは §24.8）。
-- 未解明: 210 step待ちになる遷移の条件、国移動演出の長さのばらつき幅。 [未RE]
+
+**scene破棄とresourceの再利用** [Game code 1.3.0]
+
+- `HakoniwaSequence::exeDestroy` は最初のstepでCPU boost（`nn::oe::SetCpuBoostMode(1)`）を入れる。その後 `HakoniwaStateDeleteScene` を Prepare → FinalizeAudio（音を消すframe数は0か75）→ DeleteScene（別thread `DeleteScene` で `StageScene` を破棄し、`al::destroySceneHeap`）の順に進める。DeleteSceneが終わった判定には、**World resource loaderのthreadが止まっていること** も含まれる。
+- **同じstage・同じscenarioへの再loadでは、scene resource（SceneHeapResource）を捨てずに再利用する**。次のstage名またはscenarioが違うとき、または国間移動の依頼があるときは両方を捨てる。[Game code推定] 同じstage・同じscenarioのreload（race retryなど）は、別stageへの遷移よりloadが短くなりうる（未計測）。
+- **国resource（WorldResource）は国番号だけで再読込を決める**。読み込み済みの国と同じなら何もしない（scenarioは比べないので、都市の夜→昼でも読み直さない）。国resourceを捨てるのは国間移動デモへ進む経路だけ。
+- **新規gameの帽子の国（国0・scenario 1）だけの特別経路**: 「ワールド常駐[帽子]」と「ワールド常駐[滝]」の2つのheapを作り、帽子の国にいる間に滝の国のresourceを裏で先に読む。帽子 → 滝の電線遷移（国間移動ではない通常遷移）では、帽子側だけを捨てる。[Game code推定] この経路を通らずに同じ遷移をすると、電線の後に滝を読むのでloadが長くなりうる。
+- exeDestroyの最後で、`isPlayDemoWorldWarp`（国間移動の印）が真なら国間移動デモへ、ワープ穴の印が真なら同じく国間移動デモへ進む。どちらも偽ならLoadStageへ進む。1.3.0には、この判定をせずにLoadStageへ行く別のDestroy経路がある（VR / Labo mode用と推定）。
+- [実行log 1.3.0] 帽子の国の1例では、遷移要求（f=3696）の次のframe（f=3697）に sequence が Destroy へ入った。scene破棄（f=1942）からloadの開始（f=1959）までは17 frameだった。
+
+**210 step待ち（部分回答）** [Game code 1.3.0]: `LoadStage` と `LoadStageAfterOpening` は同じ `exeLoadStage` を実行するが、オープニングムービーの後（`LoadStageAfterOpening`）にだけ、wipe終了待ちの扱いと **step 210までの待機** がある。オープニングのサブ状態が終わると `setRequireSave` を呼んでからここへ進む。ほかの遷移にも210 step待ちがあるかは未網羅。 [未RE]
+
+元ソース: [smo-practice-3 reset stage解析A1/A2/A7/A12（scene破棄）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_analysis_a1_a2_a7_a12.md) / [smo-practice-3 reset stage第3段（WorldResourceとload）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage3.md) / [smo-practice-3 Astra調査（オープニング後のLoadStage）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_astra.md) / [smo-practice-3 reset stageレビュー（Fable、log frame）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_reset_stage_fable_2026-11-24.md)
+
+- 未解明: LoadStageAfterOpening以外で210 step待ちになる遷移、国移動演出の長さのばらつき幅。 [未RE]
 
 元ソース: [LunaKit RE `re-batch/frame-loop/frame-loop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/frame-loop.md) §3.1–§3.2 / [LunaKit RE `re-batch/frame-loop/tas-frame-mapping.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/tas-frame-mapping.md) §2.2
 
@@ -3330,10 +3453,68 @@ bool isStop() { return mDelayFrames == 0 && mStopFrames > 0; }
 [Game code 1.0.0 / 推定部分は個別に明記]
 
 - 遷移要求（扉・pipe・ChangeStageArea等）は、まずsave data上の次stage・入口・scenarioを書き換えてflagを立てるだけで、sceneを止めるのは `StageScene` のPlay nerveや各種demo/talk/race nerveが遷移flagを確認したとき。**Pause・map表示中などは遷移が保留**され、保留中の2回目の要求は無視される。[Game code 1.0.0]（呼び出し元一覧）/ [Game code推定]（保留の挙動）
+
+- [Game code 1.3.0] 上の「2回目の要求は無視」を命令で確認した。`GameDataHolder::changeNextStage` は先頭で「次stage確定済み」flagを読み、立っていれば何もせずに戻る。立っていなければ必ず受理してflagを立てる。つまり遷移要求が拒否されるのは、行き先がすでに決まっているときだけ。Grand Moonの進行先や扉の遷移が先に決まっていれば、menu等からの後の要求は捨てられる。flagを下ろすのは `StageScene` の初期化（とEnding系）。国間移動つきの依頼も同じflagを見て、最後に下ろす。
+
+元ソース: [smo-practice-3 reset stage triage（1.3.0で確かめたこと）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_reset_stage_triage_2026-11-24.md) / [smo-practice-3 全体レビューfix E（S09）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_E_2026-11-25.md)
+
 - 次のscenario: override → 配置で指定されたscenario（checkpoint warp中は使わない）→ 行き先がsub stageなら今のkingdomの進行 → kingdom homeならそのkingdomの進行。City / Lavaが未解放ならscenario 10。scenario未指定（-1）の扉は、Ex / Small / MoonEx / BossRevenge stage → 1、MoonFarSideEx → 2、それ以外（home・MainRoute・Pathway・Shop等）はkingdomの進行に従う。[Game code 1.0.0]
 - **kingdom homeへscenario指定で遷移すると、save data上のkingdom進行が書き換わり、値が変わればautosave要求が立つ**（boss Lv3 data等もreset）。sub stageへのscenario指定はそのloadだけ。[Game code 1.0.0]
+
+**国の番号** [Game code 1.0.0]（`GameDataFunction::getWorldIndex*` と romfs `WorldListFromDb.byml` の並び）: 0 Cap / 1 Cascade / 2 Sand / 3 Wooded / 4 Lake / 5 Cloud / 6 Lost（Clash）/ 7 Metro / **8 Seaside** / **9 Snow** / 10 Luncheon / 11 Ruined（WorldName `Attack`、home `BossRaidWorldHomeStage`）/ 12 Bowser's（Sky）/ 13 Moon / 14 Mushroom（Peach）/ 15 Dark Side / 16 Darker Side。
+
+WorldListの値（ScenarioNum / ClearMain / AfterEnding / MoonRock）: Cap 6/2/3/4、Cascade 7/7/3/4、Sand 7/3/4/5、Wooded 7/3/4/5、Lake 6/2/3/4、Cloud 4/2/3/4、Lost 6/2/3/4、Metro 12/4/5/8、Seaside 6/2/3/4、Snow 6/2/3/4、Luncheon 8/3/7/8、Ruined 4/2/3/4、Bowser's 6/2/3/4、Moon 5/2/2/3、Mushroom 5/1/2/0、Dark/Darker 2/0/0/0。
+
+**scenario番号とquest進行は別の値** [Game code 1.3.0]: `GameDataFile` は国ごとに「scenario番号」（`getScenarioNo`。配置・map・Moon一覧・Moon Rock・クリア判定が読む）と「quest進行」（`getMainScenarioNoCurrent`。`setMainScenarioNo` は大きい方を取る＝上がるだけ）を持つ。scenario番号の大小は物語の進み具合の順と一致しない。
+
+**`GameDataFile::startStage` の自動補正** [Game code 1.3.0]（新しい国のhomeに入るたび）
+
+| 条件 | 書き込み |
+|---|---|
+| 新しい国 ≥ 1 | Capのscenarioを2以上にする |
+| 新しい国 > Cascade かつ Cascadeのscenarioが1か2 | Cascadeを7にする |
+| 新しい国 > Lost かつ Lostのscenarioが1 | Lostを2にする（Jango関係とみられるbyteも0にする [要再検証]） |
+| （ほかに）Cloud ≥2、Moon ≥2 | 同様の下限補正 |
+| 常に | その国のquest進行 = max(今の値, `WorldList::getMainQuestMin(国, 配置scenario)`) |
+
+- Mushroom訪問済みのsaveでは、Odysseyで飛ぶたびに **値が `ClearMain` とちょうど同じ国だけ** `AfterEnding` へ上げる。Sand・Wooded・Lake・Metro・Seaside・Snow・Luncheon・Ruined・Bowser'sは自動では直らない。Moon Rock後の値（`MoonRock`）へは戻らない。
+- [要再検証] Cascadeのscenarioが7の状態でOdysseyでCascadeへ飛ぶと、国間移動の依頼（`changeNextStageWithDemoWorldWarp`）が7を3へ書き換え、Moon Rockが閉じた配置になる（レビューの命令読み。triageは結論だけを採用）。例: Cascade 4 → 1 → 7 → 3。
+- scenario未指定（−1）の遷移は、`calcNextScenarioNo` がこのscenario番号の配列を読む（§29.10の決定則）。値が変わると `resetTempSaveDataInSameScenario`・`BossSaveData::resetLv3Data`・`setRequireSave` が走る（上の箇条の裏付け）。
+- `StageScene::init` は `getMainScenarioNoCurrent` を `QuestInfoHolder::initAfterPlacementQuestObj` に渡す。quest進行が配置と合わないと、進行中questのlistが空になりうる（scenario camera・Cascadeの橋に影響。§29.14）。
+
+[棄却] 「scenario番号は大きい方で戻せば安全」。上の自動補正（Cascadeの7）があるため、triageで否定された。
+
+元ソース: [smo-practice-3 初到着の解析（国番号・WorldList・scenario）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_first_arrivals_fable.md) / [smo-practice-3 reset stage triage（K2 startStageの補正）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_reset_stage_triage_2026-11-24.md) / [smo-practice-3 reset stageレビュー（Gemini、7→3の読み）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_reset_stage_gemini_2026-11-24.md)
+
+**scenario番号の中身**（MonsterDruide1版practice modの記録。1件ずつの検証は無い）[要再検証]
+
+| 国 | scenario 1〜 |
+|---|---|
+| Cap | 1 first visit / 2 plot complete / 3 post-game / 4 moon rock / 5 Balloon / 6 KFR / 7 trailer / 8〜15 common layer |
+| Cascade | 1 first / 2 plot complete / 3 post-game / 4 moon rock / 5 KFR / 6 Balloon / 7 post-game copy / 8 trailer |
+| Sand | 1 first / 2 night / 3 plot complete / 4 post-game / 5 moon rock / 6 Balloon / 7 KFR / 8 E3 demo / 9 trailer / 10 night E3 / 11〜15 crash |
+| Metro | 1 night / 2 day / 3 festival / 4 plot complete / 5 post-game / 6 Balloon / 7 festival revisit / 8 moon rock / 9 KFR / 10 morning / 11 festival 8-bit / 12 morning missing wire / 13 day trailer / 14 festival trailer / 15 night copy |
+| Luncheon | 1 first / 2 evening / 3 plot complete / 4 KFR / 5〜6 incomplete / 7 post-game / 8 moon rock / 9 Balloon / 10 bruncheon |
+| Ruined | 1 first / 2 plot complete / 3 post-game / 4 moon rock / 5〜15 crash |
+| Mushroom | 1 rushroom / 2 first visit / 3 post-game / 4 KFR / 5 Balloon |
+| Moon | 1 first / 2 post-game / 3 moon rock / 4 Balloon / 5 KFR |
+
+Wooded（1 first / 2 night / … / 8 first visit copy）とほかの国（1 first visit / 2 post-game …）は省略形。「crash」は元作者の記録で、個別には未確認。CascadeのClearMain = 7 = 「post-game copy」、AfterEnding = 3 は上のWorldList値と整合する。
+
+元ソース: [smo-practice-3 v0.2 triage（P05-001 scenario表の扱い）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/audit/triage_v0.2_2026-11-27.md) / [smo-practice-3 scenario説明表（MonsterDruide1版由来）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/include/pe/Menu/StageInfo.h)
+
 - `IsReturnPrevStage` 付きの扉で入ったsub areaでは、**次の遷移は行き先に関係なく「前のstageへ戻る」に置き換わる**。戻り先の入口は、明示の入口IDがあればそれ、なければ入ってきた扉。[Game code 1.0.0]
+
+- [Game code 1.0.0 / 1.3.0 offset確認] `GameDataFile::returnPrevStage` は、前のstage名で `changeNextStage` を呼ぶだけで、「今の国番号」は書かない。ゲームが国番号を書くのは、行き先がkingdom homeのときだけ。[Game code推定] sub areaから戻る遷移では、国番号はそのまま残る。
+
+元ソース: [smo-practice-3 reset stageレビュー（Fable 指摘20）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_reset_stage_fable_2026-11-24.md) / [smo-practice-3 reset stage triage（O2）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_reset_stage_triage_2026-11-24.md)
+
 - 入口の決まり方: restart点（checkpoint名）→ 遷移で指定された入口ID（配置の `ChangeStageId` と完全一致）。通常の扉/pipe遷移ではrestart点が消されるので入口IDが使われる。一致する配置がなければ既定のplayer配置に出ると推定。[Game code 1.0.0]（順序）/ [Game code推定]（fallback）
+
+- [Game code 1.3.0] 順序を1.3.0で確認した。`StageScene::init` は再開点（`tryGetRestartPointIdString`。無ければcheckpoint名）→ 入口ID（`getPlayerStartId`）の順に見る。saveの読み込み（`initializeData` → `tryReadByamlData`）は `CheckpointName` を読まないので、**save読み込み直後は再開点もcheckpoint名も空** になる。国間移動の依頼は入口を `""` にする。タイトルの「つづきから」で `PlayerStartIdForSave` が開始入口へ写るかは未確認。 [未RE]
+
+元ソース: [smo-practice-3 reset stage第3段（開始位置とsave読み込み）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage3.md)
+
 - race・風船のretryは `endStage` を経ずに同じstage・同じ入口で再loadする（`GameDataFunction::reenterStage`）。[Game code 1.0.0]
 - sub scenarioの種類によって、stage開始時にHPが通常modeへ戻る（LifeRecover）か、minigame dataがresetされる。sub scenario中は `ChangeStageArea` による遷移が無視される。[Game code 1.0.0]
 - 新sceneのload frame数は固定でない（sceneのkill → 削除 → 別threadでinit → 完了した次のframeから新sceneのmovement）。§29.9参照。
@@ -3352,8 +3533,34 @@ Checkpoint warpは2段階で判定される。
 | warpを決定できるか | 決定入力 / 対象iconがcheckpoint系 / checkpoint warpが有効（GateKeeper系boss戦のstart demoで無効化、end demoで再有効化） / Cappyを奪われていない / flag race開始中でない |
 
 - 決定後、`StageScene` はwarp nerveへ入り、Cappyを放物線で飛ばす演出を出す。**step 60でwipeを閉じ、step 120以降に遷移してsceneを終える**（その後にload）。[Game code 1.0.0]
+
+- [Game code 1.3.0] 1.3.0でも同じ構造を確認した。
+  - 決定すると `WaitWarpToCheckpoint` に入る。step 0でmapの後始末・`DemoWarpStart`・出発位置と目的地を用意し、**Cappyのactionが終わるのを待ってから** `WarpToCheckpoint` へ進む。
+  - `WarpToCheckpoint` はCappyの放物線（`DemoWarpFly`）を毎tick評価する。**step 60** でwipe `中間ワープ` を閉じ始め、**step ≥120** で行き先を設定してsceneをkillする。
+  - 行き先は、飛んでいるCappyの座標ではなく、mapの種類（home = Odysseyか旗か）とcheckpoint番号を読み直して決める。同じmap内・別mapのどちらも、座標の書き込みではなく再loadの経路になる。
+  - 新sceneは `exePlayStage` の最初のtickで `WipeHolder::startOpen(-1)` を呼ぶ。到着は `ArriveAtCheckpoint`（子状態 Fly / Land / FlyToEnd / End の完了待ち）→ `StartStageBgm` → Play。
+- [Game code 1.3.0] **wipeが閉じている間はPauseへ移れない**。`WipeSimple::startClose(frames)` は、framesが正なら速さ = `animationMax / frames`、0以下なら既定の速さになる。`HakoniwaSequence` と `StageScene` はそれぞれ `WipeHolder` を持ち、どちらにも同じ5種類（`WipeCircle` / `FadeBlack` / `FadeWhite` / `WipeMiss` / `WipeSkip`）がある。
+- [Game code 1.3.0] 行き先のsetter（旗用・home用）は「次stage確定済み」flagを立てるが、自身は確定済みかを見ない。通常の `changeNextStage` は確定済みなら何もしない（§29.10）。
+
+元ソース: [smo-practice-3 checkpoint warp短縮の調査（1.3.0の確定事項）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/checkpoint_warp_short_sol.md) / [smo-practice-3 Neon監査の後始末（N17 wipe）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/neon-audit-followup_progress.md)
+
 - 行き先は**常に現在kingdomのhome stage**で、選んだflag（またはOdyssey = `"Home"`）の位置から開始する。sub areaからでも同じ。`IsReturnPrevStage` の状態は解除される。scenarioは配置指定ではなくkingdomの進行で決まる。[Game code 1.0.0]
 - flag indexは「現在scenarioで有効なflagの何番目か」で数えられる（warp処理自体は取得済みかを見ない）。[Game code 1.0.0]
+
+- [Game code 1.3.0] 上の数え方を1.3.0でも確認した。国ごとのcheckpoint表は **17枠** で、今のscenarioで有効な枠（scenario bit）だけを前から数える。範囲外や空き枠なら空文字列を返す。**scenarioが変わると同じ番号が別の旗を指しうる**。
+- [Game code 1.0.0 / 1.3.0] 触れた旗の記録は、**全国共通の1本の配列**（1件 = stage名 + 配置ID文字列）。同じ旗がすでにあれば足さない。最後に触れた旗（復活地点）は毎回書く。この記録を読むのは3か所。
+  - `CheckpointFlag::init`: 取得済みなら旗を立った姿（`After`）で開始する。旗の姿は初期化時に1回だけ決まる。
+  - map: アイコンとwarp先。
+  - 実績の集計。
+  SaveObjInfo（§29.12追記）とは無関係である。
+- [Game code 1.3.0] 配置ID文字列は `al::makeStringPlacementId` の形式で、次のどれかになる。
+  - CommonIdがあればそのまま。
+  - 無くてzoneに置かれていれば `obj1323(LakeWorldTownZone[objNN])` のように「物のId(zoneのUnitConfigName[zoneのId])」。
+  - どちらも無ければIdだけ。
+  zone内に旗がある国は、Lake（`LakeWorldTownZone` に6本、home本体に0本）、Seaside（zone 4本、home 5本）、Bowser's（`SkyWorldCastleZone` 6本・`SkyWorldWallZone` 1本、home 4本）。ほかの国はhome本体に全部ある。
+
+元ソース: [smo-practice-3 初到着の解析（checkpoint flagの記録）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_first_arrivals_fable.md) / [smo-practice-3 reset stage triage（C1 ID文字列）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_reset_stage_triage_2026-11-24.md) / [smo-practice-3 全体レビューfix E（S23 scenarioと旗番号）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_E_2026-11-25.md)
+
 - checkpoint flagに触れると、**60 frame後のautosave要求**が立つ（29.12）。[Game code 1.0.0]
 - 22.2のOCRC（checkpoint warp後のforced return）は、このhome stage + flag開始の再loadの後に起きる。[Game code推定]（OCRC自体はcode未確認） [未RE]
 
@@ -3365,12 +3572,41 @@ Checkpoint warpは2段階で判定される。
 
 **Moon取得**
 
+- [Game code 1.3.0] **Moonのsave dataへの記録（`GameDataFunction::setGotShine`）は、取得デモが始まる前に済む**。呼び出し元は5か所で、すべてShine自身の中にある（`getDirect` / `receiveMsg` / `get` / `getDirectWithDemo` / `exeWaitRequestDemo`）。通常の取得では、`exeWaitRequestDemo` がデモ要求の受理を確かめたその場で記録し、その後でsceneが `DemoShineGet` に入る。したがって取得デモの途中でsceneが終わっても、Moon数とflagは残る。
+
+元ソース: [smo-practice-3 全体レビューfix C（S02 ムーン取得中のReset）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_C_2026-11-25.md)
+
 - 取得済みMoonを取り直した場合、Moon数はshopのMoonだけ加算され、それ以外は増えない。story進行・再開位置も変わらない。[Game code 1.0.0]
 - 新規取得: 通常Moon +1、**Multi Moon（Grand Moon）+3**。Multi Moonの新規取得中は、次のstage開始までautosaveが禁止される。[Game code 1.0.0]
 - **話が進むMoon**（hint表でstory進行を持つMoon）を取ると、そのkingdomのstory進行が更新され、**次の再開位置がそのMoonの位置になる**（Multi Moonの場合は再開位置を空にする）。checkpoint由来のrestart点も消える。[Game code 1.0.0]（記録）/ [Game code推定]（次loadがMoon位置から始まる点）
 - Moonが取得済み（半透明）で出るかはそのMoonのactor初期化時に一度だけ決まる。scene再loadまで表示は変わらない。[Game code 1.0.0]
+
+- [Game code 1.3.0 / 1.0.0] **一般の配置物も同じ型**: 壊した物・開けた扉・押したレバーなどの永続状態は `SaveObjInfo` で持つ。種類は4つ（saveに書く / 同じ国の間だけ / minigameで消える / 同じscenarioの間だけ）。actorは作られたときに値を読み、`isOn` はその1 byteを返す。そのため、**物の姿は `StageScene::init` の中の配置物の初期化で1回だけ決まり**、save側の値が変わっても次のloadまで変わらない。
+  - SaveObjInfoを読む例: `Coin`、`ShineChip`（Moon shard）、`BlockHard`、`BreakablePole`、`BreakMapParts`、`ChurchDoor`、`DoorAreaChange`、`PeachWorldGate`、`QuestObj`、`TreasureBox`、`WaterfallWorldBigBreakableWall`、`SphinxQuiz`、`RiseMapPartsHolder`、`AppearSwitchSave`、`StageEventDemo`、到着時のCappy会話。
+  - SaveObjInfo以外の記録: Moon取得、quest進行、scenario番号、checkpoint（§29.11）、boss記録（`isAlreadyDeadGK` 等）、HomeStatus（§29.13）、国の初訪問byte、`isObjStarted`、扉の錠、数値記録、purple coin、植木鉢の植えた時刻（§30.2.2追記）、`isEnableCap` など。
+- [Game code 1.3.0] **Cascadeの石橋はSaveObjInfoではなくquestで決まる**。`WaterfallWorldHomeStoneBridge`（`obj980`）はscenario 1〜4の配置すべてにある。Moon取得state（`StageSceneStateGetShineMainWaterfallWorld::init`）が、進行中questが0件か、先頭のquest番号が0以外なら橋を落とす。進行中questからは、取得済みMoonのquestがinit時に除かれる。
+- [Game code 1.0.0 / 1.3.0] **Broodalの戦闘のMoon**: `GateKeeperDataHolder` がMoonを作る。**未取得なら `makeActorDead`（撃破まで出ない）、取得済みならscene開始時からその場で `rs::appearWaitShine`** で待たせる。撃破後のMoonは `isGot` を見ずに `appearPopupShineGrandByBoss` で出す。boss撃破で上がる地形（`RiseMapPartsHolder`）は `rs::isAlreadyDeadGK` を見る別経路。
+
+元ソース: [smo-practice-3 初到着の解析（SaveObjInfoの4種と記録一覧、滝の橋）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_first_arrivals_fable.md) / [smo-practice-3 ボスムーンの解析](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/boss_reset_moon_2026-11-24.md) / [smo-practice-3 全体レビューfix C（S07 SaveObjInfoの読む時点）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_C_2026-11-25.md) / smo-practice-3 参照: BTT-Studio TODO（永続状態actorの一覧）（smo-practice-3 のローカル参照資料 `reference/BTT-Studio/TODO.md`、git管理外のためリンクなし）
+
 - 画面のMoon数は `取得数 − Odysseyに納めた数`（0未満は0。クリア後は全kingdomの和）。coin所持数の上限は9999。[Game code 1.0.0]
 - Moon取得デモの終了時にautosave要求（即時）が立つ。デモ中に遷移を要求するMoonは、デモ終了と同時にsceneを終える。[Game code 1.0.0]
+
+**通常Moonの取得デモの流れ** [Game code 1.3.0] / [実行log 1.3.0]
+
+- sceneのnerve `DemoShineGet` は、state `StageSceneStateGetShine` を DemoGetFirst → DemoGet →（DemoLifeRecover）→ DemoShineCount → DemoEndWaitScreenFader → **DemoEnd**（またはDemoEndAndWait）の順に回す。
+- DemoEndの1 frame目に取得デモの実行表を終える。ここでMarioがpuppetから放され、次のframeからFall/Waitで動く（§29.8のデモ明け判定）。
+- **sceneは「stateがDemoEnd かつ step ≥2」の間、毎frame Playと同じ遷移判定（pipe・ミス・ポーズ等）を呼ぶ**。つまりゲーム自身が、DemoEndのstep 2以降をPlay扱いにしている。
+- stateが終わると `StartStageBgm`（1 frame）→ Play。Playへ入るときにMarioのnerveは変えられない。
+- **Multi Moon（`DemoShineMainGet`）とGrand Moon（`DemoShineGrandGet`）には、このPlay扱いの区間が無い**。stateが終わるまで回すだけである。
+
+[実行log 1.3.0] 1例: DemoEnd（f=19854）→ Mario `Fall`（f=19855）→ Marioが自分でJump / Run / WallAirする間もsceneは `DemoShineGet` のまま → `StartStageBgm`（f=20065、prevStep=417）→ Play（f=20066）。**操作が戻ってからPlayまで約210 frameはscene上「取得デモ中」**。この間の挙動は §29.5の「ムーン取得デモ」行（一般actor ×）に当たるかが未確認。 [未RE]
+
+元ソース: [smo-practice-3 ムーン取得後のnoclip調査（DemoEnd step≥2とlog）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/noclip_after_shine_get.md)
+
+- [要再検証] 1.3.0向けのレビュー資料は、取得デモ中にすでにautosave要求（GameDataHolder側）が保留されている前提で書かれている。上の「デモ終了時に立つ」と食い違う可能性がある。この資料は要求を立てる位置を示しておらず、別の契機（stage開始時の即時要求など）の残りという可能性もある。確実なのは、save要求がsceneではなくGameDataHolderにあり、scene killでは消えないことだけ。 [Game code 1.3.0]
+
+元ソース: [smo-practice-3 全体レビュー（Gemini #14）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_gemini_2026-11-25.md) / [smo-practice-3 全体レビューfix C（S02）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_C_2026-11-25.md)
 
 **Autosave**
 
@@ -3384,9 +3620,220 @@ Checkpoint warpは2段階で判定される。
 | 60 frame後 | checkpoint flag、collect coin取得、`setStartedObj`、shop購入、kingdom移動demoのload |
 
 - 60 frameの遅延counterはPlay nerve中だけ減る。pause menuのsaveとoptionのsave/copyはこの経路を通らない。[Game code 1.0.0]
+
+**save fileとload** [Game code 1.3.0]
+
+- `FileN.bin` の構成: 0x00 CRC32（対象は [0x04, size)）/ 0x04 version 1 / 0x08 fileSize 0x20000C / 0x0C BYAML長（0x200000超なら失敗）/ 0x10〜 BYAML（v3）。**読み込み側のCRC検査は実質効いていない**。BYAMLの検証に通ればよく、無いキーは初期値のまま残る。`IsPlayDemoOpening` が真のsaveは、空ファイル扱い（もう一度初期化）になる。
+- 1.3.0で1.0.0から増えたキー: `FootPrintIdx`、`JumpingRopeBestCount2`、`IsExistRecordJumpingRope2`、`FirstBalloonGame`、`BgSpecifyHistory`、`Vr`系、`HuntingBandMan*`。どれもtry系の取得なので、1.0.0のsaveも読める。1.0.0が書く `TimeBalloonSaveData` は1.3.0では読まれない。`IsUnlockAchievement` が真のsaveを読むと、1.3.0だけhint状態を直してから60 frame後のautosaveを予約する。
+- **optionの「ロード」**: sceneをkillし、Destroyの後で **5 file全部を初期化してから読み直す**。その後 `setPlayingFileId` → 即時save要求 → BootLoadData → LoadStage と進む。読み込み後にquest・scenario・HomeStatusを直す専用の処理は無く、stage開始（`startStage`）で作り直される。
+- **`resetTempSaveData(false)`** はsession状態を初期化する。対象はTempSaveData、CapMessageのboss data、地名表示、**scenario start cameraの既再生16個**、`QuestInfoHolder`、Koopa船の有無。呼ばれるのは `setPlayingFileId`、file切り替え、国間移動の依頼の中。
+
+元ソース: [smo-practice-3 1.3.0のsave/load解析](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_save_load_130.md) / [smo-practice-3 reset stage設計（option load経路）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_design_fable.md)
+
+
+- [Game code 1.3.0] 1.3.0でも同じ構造を確認した。`HakoniwaSequence::update` が「要求flagあり かつ 遅延counter 0」→ Destroy系でない → `SaveDataAccessSequence::isEnableSave` → PlayStage中なら `StageScene::isEnableSave` の順に見てから書き込みを始める。
+  - 即時要求 `setRequireSave`: counter 0。呼び出し元35か所。
+  - 遅延要求 `setRequireSaveFrame`: counter 60。呼び出し元15か所。**すでにcounterが動いていれば何もしない**（延長されない）。
+  - 国間移動デモのscene初期化が終わると、遅延要求（60 frame）が立つ（上表の「kingdom移動demoのload」）。
+- [Game code 1.3.0] **`setStartedObj` の表**（「一度始めたobject」の記録）は512件。同じ (stage名, ObjId) があれば何もしない。無ければ先頭から最初の空きに書いて遅延要求を出す。**空きが無ければ黙って捨てる**。読み込み時に件数の上限を確認しないので、513件以上のsaveはheapを壊す。
+- [Game code 1.3.0] **save禁止flag**（`SaveDataAccessSequence` 内）: 起動時の `NoUse.bin`（約10 MB）の試し書きが失敗したときだけ1になり、play中に0へ戻す処理は無い。1の間はautosave・pause save・copy・deleteが要求を下ろして即座に戻る（windowもsave中iconも出ない）。
+- [Game code 1.3.0] 書き込みは「今のfile」と `Common.bin` を積む。playing fileが−1だとCommonが2回積まれ、`FileN.bin` は書かれない。
+
+元ソース: [smo-practice-3 reset stage解析A1/A2/A7/A12（autosave・StartedObj・save禁止）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_analysis_a1_a2_a7_a12.md) / [smo-practice-3 1.3.0のsave/load解析](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_save_load_130.md) / [smo-practice-3 国間移動デモの解析（reset stage第2段）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage2.md)
+
 - autosaveの書き込みがgame frameの進行やRNGに影響するかは未確認。
 
 元ソース: [LunaKit RE `re-batch2/stage-gamedata/shine.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/shine.md) §2–§3 / [LunaKit RE `re-batch2/stage-gamedata/savedata-autosave.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/savedata-autosave.md) §4
+
+### 29.13 国間移動（Odyssey飛行）とHomeStatus（1.3.0 code）
+
+[Game code 1.3.0]（1.0.0名は照合による）
+
+**HomeStatus**（`GameProgressData` のint 1つ。原則上がるだけ）
+
+| 値 | 意味 | 書く場所 |
+|---|---|---|
+| 1 | ActivateHome | Cascadeで起動 |
+| 2 | LaunchHome | Sand以降のhome開始時（`startStage`） |
+| 3 | FindKoopa | world mapでMetroへ向かうときCloudが未解放 |
+| 4 | CrashHome | CloudでKoopa Lv1撃破直後（`HakoniwaSequence::exePlayStage`）。Lostのscenario 1開始時も |
+| 5 | RepairHome | Lostの修理デモ、またはLostのscenario 2開始 |
+| 6 | BossAttackHome | world mapでBowser'sへ向かうときRuinedが未解放 |
+| 7 | RepairHomeByCrashedBoss | Ruinedの修理デモ |
+
+- 書き込み関数は「値が上がるときだけ書く」（例: `crashHome` は3以下のときだけ4にする）。例外として `checkAndChangeCorrectStatus`（`startStage` から）が、**Cloud以外の国で3→2、Ruined以外で6→5に下げる**。つまり3と6は「その国にいる間だけ」の値。
+
+**国間移動の依頼**（`GameDataFile::changeNextStageWithDemoWorldWarp`）は次の順に処理する。
+1. Boss Lv3 dataをresetする。
+2. **HomeStatus 3なら行き先をCloudへ、6ならRuinedへ差し替える**（要求した国と着く国が一致しない）。
+3. Mushroom訪問済みsaveなら、クリア済みの国のscenarioを上げる（§29.10追記）。
+4. 前の国 = 今の国にする。
+5. 入口 `""` で `changeNextStage` を呼ぶ。
+6. 国間移動の印と次の国を書く。
+
+この関数は途中で抜ける道が無い。holder側は、この前に `resetTempSaveData(false)` を呼ぶ。
+
+**移動デモsceneの選択**（`HakoniwaStateDemoWorldWarp::exeLoad`）
+
+| 順 | 条件 | stage |
+|---|---|---|
+| 1 | HomeStatus 4 | `DemoCrashHomeFallStage`（Koopaの攻撃〜墜落） |
+| 2 | ワープ穴からの移動 | `DemoWorldWarpHoleStage` |
+| 3 | WipeSkip中（下記） | 短い `DemoChangeWorldStage` |
+| 4 | HomeStatus 3 | `DemoChangeWorldFindKoopaShipStage` |
+| 5 | HomeStatus 6 | `DemoChangeWorldBossRaidAttackStage` |
+| 6 | それ以外 | `DemoChangeWorldStage` |
+
+- **WipeSkip中の短い飛行**: exePlayStageで次の3条件がそろうと、短い別sceneになる。
+  - 国間移動の依頼がある。
+  - wipeがすでに動いていて、その名前が `WipeSkip`。
+  - Mushroomが解放済みかつ訪問済み。
+  wipeが動いていなければ `FadeBlack` を始めるだけになる。
+- 飛行デモの種類（`DemoChangeWorldScene::init`）: 1 = Sandへの初めての前向き飛行 / 5 = FindKoopa / 4 = BossRaid / 6 = Moon側へ（Moon未訪問）/ 7・8 = Moon側へ（訪問済み。前がMoon側か）/ 10 = Moon側から出る / 2 = それ以外。「前向き」は解放順の表での比較による。
+- 移動デモの最初のstepで最大HP（3/6/9）を書く。全回復かは [Game code推定]。
+- 着いた側の `StageScene` 初期化で `IsPlayAlreadyWorldWarp` が立ち、国間移動の印が下りる。
+
+**飛行中のCappy会話**（`TalkDemoMoveWorld`）: save dataの `WorldWarpTalkData`（Prev[国]・Next[国]・Tips）を読み、前の国の話（未話かつMoon数が条件以上）・次の国の話（初めてか）・豆知識を決める。話した後にPrev/Nextを立て、**Tipsを1増やす（16で止まる）**。Tipsが16のときは豆知識の番号を乱数で引く（乱数の系統は未確認。§30）。会話で次の国の話を出すかは、`isAlreadyGoWorld`（未訪問か）で決まる。LostへのCrash飛行とMoonへの飛行では会話が起きない。国別save（Sand→Lake→Wooded→Cloud→Lost→Metro→Snow→Seaside→Luncheon→Ruined→Bowser's→Moon）でのTipsの値は 1/2/3/4/4/5/6/7/8/9/10/10。
+
+元ソース: [smo-practice-3 初到着の解析（HomeStatus）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_first_arrivals_fable.md) / [smo-practice-3 reset stage解析A1/A2/A7/A12（移動デモsceneと飛行の種類）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_analysis_a1_a2_a7_a12.md) / [smo-practice-3 reset stage第2段（A5 HomeStatus・A6 飛行会話）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage2.md) / [smo-practice-3 reset stage設計（国間移動の依頼）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_design_fable.md) / [smo-practice-3 NPC会話の調査（WorldWarpTalkData）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/npc-talk-refresh-research-2026-11-27.md)
+
+### 29.14 初到着デモ・scenario camera・到着会話（1.3.0 code）
+
+[Game code 1.3.0]（配置はromfs、見た目は個別に明記）
+
+**国の初訪問byte**: `isAlreadyGoWorld` は国ごとのbyteを見る。0を書くのは `GameDataFile::startStage` の中だけなので、**着いた国のbyteは到着sceneの初期化の最初で必ず0になる**。「未訪問」として効くのは、出発から `startStage` まで（飛行デモの間）だけ。Capは新規dataの時点ですでに訪問済み。stage resourceの読み込み（`initAndLoadStageResource`）は `startStage` より前なので、resourceを選ぶ時点ではbyteはまだ立っている。
+
+**到着時の最初のnerve**（`StageScene::init` 末尾。上から順に判定）
+
+1. checkpoint warpで来た → `ArriveAtCheckpoint`
+2. ワープ穴 → `AppearFromWorldWarpHole`
+3. 今の国が未解放 → `StartStageBgm`（演出なし）
+4. Capの起床actorが有効 → `DemoStageStartOpening`
+5. 電線のactorが有効で名前が一致 → `DemoWorldIntroCameraBeforeAppearElectricDemo`
+6. `StageEventDemo` の開始時演出 → `DemoStageStart`
+7. 国間移動の到着（種別1または2）→ `DemoWorldIntroCamera`
+8. `tryChangeDemo`、scenario camera、raceなど
+9. Moon地下の倒れデモの条件 → `DemoPlayerDown`
+10. 到着会話あり → `DemoStageStartCapManHeroTalk`
+
+- `DemoWorldIntroCamera` の後の分岐:
+  - `isCrashHome` 真: Odysseyから降りる演出（`DemoAppearFromHome`）を飛ばす。
+  - それ以外: 降りる演出の後、scenario cameraがあれば `DemoScenarioCamera` → 到着会話。**scenario cameraが無い国では、到着会話を始めずに操作へ直行する**。
+  - 降りる演出は、`ShineTowerRocket::initAfterPlacement` が「国間移動の到着、かつHomeStatusが4でも6でもない」ときだけ登録する。
+
+**国ごとの初到着**（配置と分岐からの読み。Sand・Cascade・Capはlog確認済み）
+
+| 国 | 初到着 |
+|---|---|
+| Cap | 起床デモ（`OpeningStageStartDemo`） |
+| Cascade | 電線 → camera → 会話 `WaterFallStart` |
+| Sand | 飛行 → 降りる → camera 3つ → 会話 `SandStart` |
+| Wooded / Lake | 飛行 → 降りる → camera 2つ / 1つ |
+| Cloud | FindKoopa飛行 → 降りる → Koopa Lv1戦 |
+| Lost | 墜落ムービー → 倒れた会話 `ClashStart` |
+| Metro | 飛行 → 降りる → camera 1つ → 会話 `CityStart` |
+| Seaside / Snow / Bowser's | camera 1つ |
+| Luncheon | camera 3つ |
+| Ruined | BossRaid飛行 → 降りる演出なし → 紹介camera → 操作（推定） |
+| Moon | camera 1つ → 会話 `MoonStart` |
+| Mushroom | 飛行なしで紹介camera → 会話 `PeachSecond`（scenario 2） |
+| Dark / Darker | 飛行 → 降りる |
+
+- **Lostの初回**: CloudでKoopa Lv1を倒すと、`exePlayStage` が `crashHome` → `unlockWorld(Lost)` → Lostへの国間移動を依頼する。到着会話 `ClashStart`（scenario 1だけの配置）は `DemoPlayerDown` イベントを送り、**Marioが倒れたままUIキャンセルボタンを待つ**。墜落中のOdysseyはドアに入れない。
+- **Cloudの初回**: `StageScene::init` は、FindKoopaのときだけ `KoopaLv1` を覚える。`exePlayStage` が毎frame「覚えたKoopaが死んでいるか」を見て、墜落へ進む。FindKoopaの間、Odysseyは出発させない分岐に入る。
+- **Mushroomの初回はscenario 2**: scenario 1の配置にはOdysseyも到着演出も無い。Ending後の `exePlayStage` が `unlockWorld(Mushroom)` を呼び、Mushroomのscenarioを2以上にする。移動デモ種別2（飛行なし・紹介cameraだけ）で着く。MushroomのClearMainは1なので、scenario 1を指定してもすぐ2へ上がる。
+- **Moon地下の倒れデモ**（`StageScene::exeDemoPlayerDown`）: save flag `IsPlayDemoPlayerDownForBattleKoopaAfter` が立っていて、stageが `MoonWorldBasementStage` のときだけ出る。決定かキャンセルの入力で終わり、一度出るとflagが下りる。[Game code 1.0.0]
+
+**scenario start camera**: `exeDemoAppearFromHome`（または電線演出）の後で `StageSceneStateScenarioCamera::tryStart` を試す。候補（配置の `ScenarioStartCameraList`）は毎回先頭から走査し、link先の `QuestInfo` について次をすべて満たせば流す（Metroは追加条件あり）。
+1. sessionの既再生配列（save dataではない。`resetTempSaveData` で消える）でまだ流していない。
+2. 進行中questが1件以上ある。
+3. 配置の `IsMainQuest` が非0。
+4. そのquestがactiveか、進行中listの先頭と同じquest番号。
+
+cameraとquestの対応は、cameraの `NoDelete_Shine` link先の `QuestNo` で決まる（例: Sand `obj1620→QuestNo 0`、`obj1621→1`、`obj1823→2`）。`tryStart` の呼び出し14か所のうち8か所はmain Moon取得後の場面にある。
+
+**到着時のCappy会話**（`StageTalkDemoNpcCap`）: SaveObjInfoを、initのときと開始のときの2回読む。保存済みなら出ない。`isGameClear` かつ配置の `IsSkipAfterEnding` でも出ない。会話を見ると、そのactorが `StartedObj` に記録される（Cascade `obj1721`・`obj3069`、Sand `obj4878`、Lost `obj2594`、Metro夜 `obj13307`、Seaside `obj1388`、Moon `obj1293`。Wooded・Lake・Cloud・Snow・Luncheon・Ruined・Bowser'sは記録なし）。
+
+**Capの起床デモ**（`OpeningStageStartDemo`、scenario 1の `obj327`）の内部進行:
+
+| nerve | 内容 |
+|---|---|
+| `exeCameraAuto` | 500 step |
+| `exeCameraTutorial` | step 180でRStickガイドを出す。**step 360以降、cameraの平面角が60°を超えると次へ**（無入力では進まない場合がある） |
+| `exeWaitStandUp` | 自身のstep 45を超えてから、決定/キャンセルの **新規入力** を受け付ける |
+| `exeStandUp` | step 155で子のCappyが逃げ出す。Marioのaction終了 かつ 子の逃げ出し開始で終了 |
+
+- 子（`OpeningStageStartCapManHero`）は、`isEnableCap` が真なら即座に非活動になる。
+- `IsPlayDemoOpening` byteを読むのは、sequenceの初期化とsave読み込み後の2か所だけ。`startStage` がこのbyteを0にする。
+
+[実行log 1.3.0] 本物の初回のnerve列:
+- Cap → Cascade: `DemoWorldIntroCameraBeforeAppearElectricDemo` → `DemoStageStartElectricDemo` → `DemoScenarioCamera` → `DemoStageStartCapManHeroTalk`
+- Cascade → Sand: `DemoWorldIntroCamera` → `DemoAppearFromHome` → `DemoScenarioCamera` → `DemoStageStartCapManHeroTalk`
+
+[棄却] 「起床デモは親のSaveObjInfoを未保存にすれば流れる」（`DemoStageStartOpening` に入るが進まなかった）、「Sandでcameraが出ないのはsessionの既再生配列だけが原因」。
+
+元ソース: [smo-practice-3 初到着の解析（nerve順・国別一覧・Lost/Ruined/Cloud/Mushroom）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_first_arrivals_fable.md) / [smo-practice-3 Astra調査（scenario camera条件・起床デモ）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_astra.md) / [smo-practice-3 Astra調査依頼（本物の初回のlog）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/astra_reset_stage_request.md) / [smo-practice-3 reset stage第4段（Cap起床・Metro昼）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage4_cap_metroday.md) / [smo-practice-3 reset stage設計（初訪問byte・StartedObj）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_design_fable.md)
+
+### 29.15 落下死（DeathArea）と即死床の処理順（1.3.0 code）
+
+[Game code 1.3.0]（1.0.0名は照合による）
+
+**落下死** は `PlayerActorHakoniwa::movement` → `PlayerActorBase::control` → `checkDeathArea` の順に呼ばれる。
+1. 死亡中・demo・Abyss・captureの除外を見る。
+2. `al::isInDeathArea` が、自分の位置がstage dataの **`DeathArea` グループ** のareaに入っているかを調べる。
+3. capture中なら `PlayerHackKeeper::sendMarioDeathArea` が、まずcapture対象へ `HackDeathAreaSelfCheck` を送る。**受け付けられればMarioは死なない**（例: Goombaの塔は一番下が安全なら死を拒否）。拒否されなければ `HackMarioDead` → 強制解除 → actorのkill。
+4. Mario自身は、**安全地点への復帰が可能で HP が1より大きければ復帰経路**、それ以外は `PlayerDamageKeeper::dead` → 死亡記録 → `Abyss`。復帰経路はAssist modeの非致死救済と推定 [Game code推定]。`ForceRecoveryKidsArea` は別のassist経路。
+- 即死床（毒・2Dの火。§2.10 のbit 6）も、`executePreMovementNerveChange` 側で同じ「復帰可能かつHP>1なら復帰、それ以外は死亡」の分岐を通る。Abyssと一般の死亡処理は、死因を区別しない。
+- **captureが自分でDeathAreaを見て先に死ぬ経路**: Gamane、Goomba（塔の一番下も評価）、Paragoomba（`KuriboWingNrvDie`）、Megane、Tsukkun（`deathAndReset`）、Frog（`NrvDie`）。汎用の `tryKillByDeathArea` は、Koopaの攻撃の玉とLifeUpItemが使う。Koopa（capture）は `HackMarioDead` を受けると、DeathArea内なら `DeadFall`、外なら `Dead` になる。
+- 1.0.0の `ForceAbyss` messageは参照0本で、未使用と推定。
+
+元ソース: [smo-practice-3 落下救済の調査（DeathAreaの処理順・capture側の判定）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/fall_rescue_sol.md) / [smo-practice-3 毒救済の調査（即死bitの消費側）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/poison-rescue_sol.md)
+
+### 29.16 NPCの初回会話と進行flag（1.3.0 code）
+
+[Game code 1.3.0]（EventFlowの中身はromfs未展開）
+
+- **一般NPCの「話しかけ済み」はsaveされない**。普通の `TalkNpc` とminigame受付NPC（`FigureWalkingNpc`、`RaceManStart`、`SnowManRaceNpc`、`JumpingRopeNpc`、`VolleyballNpc`、`RadiconNpc`、`CapSlotNpc` など）は、初回かどうかをactor内のboolでしか持たない。そのため、**stageを読み直すと初回の会話に戻る**。`TalkNpc::init` がsaveから初回flagを読むのは、Toad Brigade（`KinopioBrigade`）のときだけ。
+
+| NPC | flag | 読むタイミング |
+|---|---|---|
+| Toad Brigade | `isOnFlagKinopioBrigadeNpcFirstTalk` | `TalkNpc::init` で1回 |
+| amiiboおじさん（`AmiiboNpc`） | `isTalkFirstAmiiboNpc`（**true = 未会話**） | init で1回 |
+| Glydon（`Kakku`） | `isTalkKakku` | init / `exeWait` ×2 / respawn復帰（1.3.0は4か所、1.0.0は2か所） |
+| Music Toad（`CollectBgmNpc`） | `isTalkCollectBgmNpc` | 話しかけるたび |
+| 旅するPeach | `isTalkWorldTravelingPeach` | 話しかけるたび |
+| Hint Toad（`HintNpc`） | `isOnFlagHintNpcFirstTalk` | `judgeQuery`（ほかの状態より先に判定し、未会話なら必ず `"First"`） |
+| Crazy Cap店員 | `isEnableExplainShopCoin`（国別） | 地域coinの説明は **最大3国まで** |
+| amiiboヘルプ | `isEnableExplainAmiibo`（**saveされずRAMだけ**） | — |
+
+- 会話に見えるが進行状態そのものであるflag:
+  - `isStartWorldTravelingPeach`（旅するPeachの出現条件）
+  - `isPayCoinToSphinx`（Sphinx・taxiへの支払い）
+  - `isTalkedCapNearHomeInWaterfall`（CascadeのOdyssey付近のCappy会話。Cascadeの進行に直結）
+  - Pauline（`TokimekiMayorNpc`）、New Donkのband集め（`SessionEventProgress`）
+- 旅するNPC（`WorldTravelingNpc`）は status `Init` → `CityWorld0` → `WaterfallWorld0` → `LavaWorld0` → `MoonWorld0` → `PeachCastleWorld0` → `Last` → `LastAfter`。今のstatusに対応するEventFlow entryが今の国に無ければ、initで消える（`Init` はSandだけ）。
+- 1.2.0/1.3.0で増えた会話系flagは `FirstBalloonGame`（Balloon Worldの説明）と、Labo VR関係（`IsVrPlayAlready` / `IsVrPlayInvited`）だけ。
+- [Game code推定] Glydonの読み出しが1.3.0で増えた点（respawn復帰state）と、§32.1の Glydon Corner Clip（≤1.1）/ Skew Clip（1.2+）の関係は資料に無い。 [未RE]
+
+元ソース: [smo-practice-3 NPC会話リフレッシュの調査](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/npc-talk-refresh-research-2026-11-27.md) / smo-practice-3 参照: BTT-Studio notes（World Traveling Status）（smo-practice-3 のローカル参照資料 `reference/BTT-Studio/notes.md`、git管理外のためリンクなし）
+
+### 29.17 60 FPS clip timing cue（外部資料）
+
+[要再検証] 外部spreadsheet「60 FPS Clip Adjustment Cues - General Adjustments」の訳から、ゲーム側の間隔として読める値だけを抜き出した。動画retime用の目安で、code確認も実機計測もしていない。値は「Synced（映像とゲーム更新が揃っている）」の列のもの。
+
+| cue | 間隔 |
+|---|---|
+| Pylon（電柱）の発射 | 火花の **30 frame後**。別の測り方: Type 1 cutsceneのcueから **16 frame後**（Desyncedでは15） |
+| sub areaの暗転 | M形wipeが正面を向いた画面の **14 frame後**（最小になった画面の6 frame後）。暗転の最初のframeでMが正面なら **52 frame後** |
+| sub areaの明転 | fadeの最後のframeの **18 frame前** |
+| checkpoint warpの暗転 | マークが消える最初のframeから「2:48」後（単位は原文のまま） |
+| Moon tick | Moonが持ち上がる前に、所持数へ加算される |
+| 国の選択 | 名前の枠が真っ白になった **次のframe** から黒が閉じ始める |
+| KFR | 「GO」のframeでcounterは0.00。timerは1 frameに .01〜.02 進む |
+
+白い暗転・絵画の暗転には確かなcueが無い。Multi Moonの暗転・Mechawiggler・Robobrood・cannon・doorなどは画像前提で、数値が無い。
+
+元ソース: [smo-practice-3 60 FPS clip補正の目安（日本語訳）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/CLIP_TIMING_CUES_ja.md)
 
 ---
 
@@ -3425,6 +3872,11 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 - **土管迷路:** 各階層の正解出口は出口数の一様抽選。最上位の最初の正解はstage init時に決まるが、最初の出口に入るまで毎frameRNGを進める。下の階層は、前の階層で正解に入って出たframeで確定するので、**入るframeを変えると下の階層の正解が変わる**。はずれて最初に戻ると全階層を確定し直し、Moon出現時のbonus item条件も失う。[Game code 1.0.0]（処理）/ [Game code推定]（play上の意味）
 - **Bowser戦の帽子投げ（`KoopaStateThrowCap`）:** 帽子の「種類」をslotへ配るshuffleだけが乱数（damage段階ごとの種類数1/2/3、個数はlevelにより {1,3,5} または {1,2,3}）。**本物の帽子の位置は乱数を使わず**、shuffle結果と「同じdamage段階で何回目か」から決定的に選ばれる（最後の種類の個数が3〜6なら固定pattern表、それ以外は回数のmod）。[Game code 1.0.0]
 - **Mofumofu（壁に沈んで出てくる移動、どのbossかは未確認）:** 次のrailを一様抽選 → 半々でrail逆走 → rail上の開始点を抽選。[Game code 1.0.0]（処理）/ boss名は未確認
+
+- **国間移動中のCappyの豆知識:** 豆知識の番号は通常、save dataのcounter（Tips）順に進む。counterが上限16に達した後は、豆知識を乱数で引く（§29.13）。乱数がGlobalRandomかどうかは未確認。 [Game code 1.3.0] / [未RE]
+
+元ソース: [smo-practice-3 reset stage第2段（A6 飛行会話）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage2.md)
+
 - Mechawiggler・Goomba等、30.1のexampleとcode上の具体的な抽選処理との対応は未整理。
 
 元ソース: [LunaKit RE `re-batch2/rng/03_users.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/03_users.md) §2–§4
@@ -3499,6 +3951,10 @@ u32 h = 0; for (u8 c : stageName) h = h * 31 + c;          // StageScene::init �
 | BGMの複数再生制御、light・noise texture | 音・描画のみ |
 
 > **差異:** [Wiki] <https://smo.wiki/RNG>（rev 12710）は、system clock tickでseedされるlocal `Random` を「fog・環境effect等、**gameplayに影響しない効果**に使う」と説明する。1.0.0 codeでは、tick seedの独立Randomのうち**段ボール箱の飛ぶ方向、雪玉レース相手の移動、`BossMagmaBulletDropper`の弾の順、積みコイン配置**などgameplayに効くものも確認できる（上表）。Wikiの説明は一般論として併記し、TAS再現性の判断ではcode側の表を優先する。
+
+[Game code 1.3.0] system tickとは別に、**日時（RTC）を読むgame logic** がある。`sead::DateTime::diff` の直接の呼び出し元は2つで、どちらも `GrowFlowerPot`（植木鉢）。差は秒で返る。植えた時刻はsave data（`GameDataFile`）に書かれる。したがって **種の成長はgame frameではなく本体の時計の差で進み**、speedupやframe単位の再生とは無関係 [Game code推定]。鉢はID文字列で区別される。
+
+元ソース: [smo-practice-3 全体レビュー（Fable、DateTimeの呼び出し元）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fable_2026-11-25.md) / [smo-practice-3 全体レビューfix C（F12）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_C_2026-11-25.md)
 
 - 雲・雷の描画、描画effectの一部は**固定seed**の自前Randomで、毎回同じ。[Game code 1.0.0]
 - TAS再現性に効きうるのは主に段ボール箱、雪玉レース相手、BossMagmaBulletDropper、積みコイン。Moon取得poseはposeが違うだけで、デモ長が同じなら無害と推定。[Game code推定]
@@ -3644,6 +4100,17 @@ IntralはRCCで「wallから最も離れる/回転が有利になるposition」�
 - **1.4.0 / 1.4.1**: Switch 2向けGameShare / resolution / HDR等。1.4.1は現在最も入手容易で主要speedrunにoptimalなversion群の一つ。
 - `Airswim`（Frog Airswimとは別のrare loading error）は1.0〜1.1でtall variant、1.2+ではshort variant。
 
+- code上で見えた1.0.0 → 1.3.0の差（いずれもgame codeの比較。TASへの影響は個別に未確認）:
+  - PlayerConstに `CollisionResetLimitHigh` が追加されて616項目になった（1.2.0からと推定）。
+  - Glydon（`Kakku`）の初回会話flagの読み出しが2か所から4か所に増え、respawn復帰stateが加わった。
+  - saveのキーに `FirstBalloonGame`・Labo VR関係などが追加され、`TimeBalloonSaveData` は読まれなくなった。
+  - `IsUnlockAchievement` が真のsaveを読むと、60 frame後のautosaveが予約される。
+  - sequenceにVR用と推定されるDestroy経路が追加された。
+  - `GameDataFile` のsizeは0xb68から0xbb0になった。
+  [Game code 1.3.0]
+
+元ソース: [smo-practice-3 speed edit調査](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/speed_edit.md) / [smo-practice-3 NPC会話の調査（Kakku・追加flag）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/npc-talk-refresh-research-2026-11-27.md) / [smo-practice-3 1.3.0のsave/load解析](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_save_load_130.md)
+
 各mechanic本文にも`<=1.1` / `1.2+`等のlocal noteを置き、この章は横断referenceとして使う。
 
 ### 32.2 RCC 1.2差
@@ -3680,7 +4147,7 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Gyro/orientation | injectionは可能。real orientation equation/legality未完成。 **追記:** [Game code 1.0.0] 振りの強さ式・方向式・姿勢の用途（重力補正とロール補正のみ）を確定（25.2.1、28）。残るのは実Joy-Conでの物理的な到達可能性と、STAS中のセンサー個数の扱い。 |
 | RNG/desync | post-init stage-name seed系と複数system-tick instanceが併存。async/outfit/call-orderを含む再現modelは未完成。 game logicの実時間読み出し箇所は限定的（§24.7追記）で、frame単位timerはspeedupでずれない。 |
 | RNG/desync（1.0.0 code解析） | GlobalRandom（xorshift128）1個 + stage名hash再seed（init前半）+ tick seed独立instance群まで判明（30.2.1–30.2.2）。desync候補としてload中のBGM区間抽選（実時間依存）、camera/clipping依存の消費（30.3.1, 30.6）を特定。BGM抽選の実時間依存の裏付け、1 frameあたり・init中の消費回数の実測、outfit依存の経路は未解決。 |
-| Checkpoint warp / autosave timing | warp決定 → wipe close step 60 → 遷移 step ≥120、autosaveはPlay nerve 10f以降/Pause中、flag接触は60f遅延（29.11–29.12）。autosave書き込みがframe進行・RNGへ影響するかは未確認。 |
+| Checkpoint warp / autosave timing | warp決定 → wipe close step 60 → 遷移 step ≥120、autosaveはPlay nerve 10f以降/Pause中、flag接触は60f遅延（29.11–29.12）。autosave書き込みがframe進行・RNGへ影響するかは未確認。 **追記:** 1.3.0でも同じ構造を確認した（§29.11, §29.12追記）。遅延要求はcounterが動いていれば延長されない。Moon取得中のautosave要求がいつ立つかには資料間で差異がある（§29.12、[要再検証]）。 |
 | Roll Skew CT direction | 2024 logsではstick history依存らしいが決定則不明。後続6-channel auditでも一般式未発見。 |
 | Goldfire Detach / Double Goldfire | Discordで応用あり。一般定義/code model未整理。 |
 | RCC version 1.2 | harder/more preciseになる根本差を未特定。 |
@@ -3691,6 +4158,12 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | 国移動演出のframe数 | オデッセイ移動・ワープ穴演出の長さが読み込み時間で変わり、その間TAS frameが進む。ばらつきの大きさは未計測。 |
 | BGM拍依存object | 2Dコイン等が拍を読む。拍が実再生位置由来ならspeedup/処理落ちで再現性が変わる。取得元未確認。 |
 | Stage Pause中のhitstop消費 | code経路上はpause中もhitstop残りが減る。desyncへの実影響は未確認。 |
+| Moon取得デモの「Play扱い」区間 | 通常MoonはDemoEnd step ≥2からPlayと同じ遷移判定。操作が戻ってからPlayまで約210 frameは、sceneが取得デモのまま（§29.12追記、1.3.0）。この区間の一般actorの更新範囲は未確認。 |
+| 月の国地下の見えない壁 | `BreakPillar4` 再生中に門が1発目を受けると壁が残る（§20.6、1.0.0 code）。`BreakPillar4` の長さ（発生の時間窓）、門のsensorの大きさ、炎の玉の壁判定の角度条件は未解析。エミュ未再現。 |
+| DamageSwimの着水硬直 | 空中のDamage → 着水で硬直nerveに入る（§2.8追記）。長さは未計測。 |
+| 210 step待ち | `LoadStageAfterOpening` にあることは確認（§29.9）。ほかの遷移は未網羅。 |
+| scenario start camera / skip | 流す条件はcodeで確定（§29.14）。skipのボタン（A / +）は資料間で差異（§29.8）。 |
+| 国間移動の行き先差し替え | HomeStatus 3 / 6でCloud / Ruinedへ差し替え（§29.13）。Cascadeの7→3変換は命令読みが1件だけ [要再検証]。 |
 
 ---
 
@@ -3780,6 +4253,13 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
 ## B-2. PlayerConst既定値とMovement Data / Wikiの照合
 
 [Game code 1.0.0] PlayerConst（615項目）の**コード上の既定値**。実際のゲームはromfs BYML `PlayerConst`（Moonステージは`PlayerConstMoon`）を読み、BYMLにあるキーは上書きされる。BYML実値は未確認。下表の「一致」は既定値が観測値を再現することを示し、その項目はBYMLでも同値と推定できる [Game code推定]。
+
+[Game code 1.3.0] 1.3.0のPlayerConstは **616項目**。`CollisionResetLimitHigh`（slot 25）が追加され、それより後ろのfieldは1.0.0から4 byteずれる（例: `NormalMaxSpeed` 0xEC → 0xF0）。LunaKitも1.2.0で同じ1 float分のずれを入れているので、追加は1.2.0からと推定 [Game code推定]。追加項目の意味は未調査 [未RE]。既定値は1.3.0でも `NormalMaxSpeed` 14 / `JumpBaseSpeedMax` 24 / `JumpMoveSpeedMax` 30 / `SquatWalkSpeed` 3.5 で、下表と一致する（BYML実値は未確認）。
+
+[Game code 1.3.0] PlayerConstは共有の定数表ではない。`PlayerActorHakoniwa::initPlayer` が `PlayerFunction::createMarioConst` でsceneごと・playerごとにheapへ作る（Yoshiは `createYoshiConst` で別に作る）。2Dの最高速は別項目 `NormalMaxSpeed2D`。毎frame getterで読むかは推定（LunaKitが値を書き換えると効くことからの推定）。
+
+元ソース: [smo-practice-3 speed edit調査（PlayerConstの1.3.0 layout）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/speed_edit.md)
+
 延長0のjumpでは初frameから重力が掛かるため、Movement Dataの「Initial vY」= 跳躍力 − 重力。
 
 ### Vertical
@@ -3908,6 +4388,12 @@ Condition: maximum CT speed7 u/fr、no skew、not against wall、no vectoring、
 [Game code 1.0.0] cutscene/NPC等のdemo puppet終了時、Marioは接地判定でWait（`EDemoEndTrigger`付き）かFall、またはSwim/Bindから再開する（§29.8）。表の各frame値とこのtriggerの対応は未照合。
 
 [Game code 1.0.0] Marioの入力判定には1f単位の入力無効タイマーがあり、Marioのstate処理（Jump・Fall・WallAir・Slope・Rolling・空中からのnerve変更・capture終了・Bind・配置直後・特定のcollision message）がこれを1にする。フレームFで1にされると**F+1の間はPlayerInputの全判定（ボタン・振り・スティック）が無効**、F+2で解除。Fの判定には影響しない。各stateが1にする条件は未解析なので、上表の1f差との対応は未確認。
+
+[Game code 1.3.0] この入力停止（`PlayerInput::update` がcounterを見て立てる印）は、capture解除の入力 `PlayerInput::isTriggerHackEnd`（`HackFunction::isTriggerHackEnd` から呼ばれる）の先頭でも見られる。したがってMario操作だけでなく、**capture解除（ZL/ZR）にも同じ1f無効が効く**。capture中のstick読みも同じ経路を通るかは [Game code推定]。
+
+[Game code 1.3.0] 一方、**ゲームのcameraは右stickを `PlayerInput` を通さずに読む**（`al::SimpleCameraInput::calcInputStick` が `al::getRightStick` を直接読む。`ProjectCameraInput` は `PlayerCameraFunction::calcCameraMoveInput` を使う）。ほかにgyroとreset入力の経路がある。入力無効timerやMarioが止まる場面（menu以外）でもcameraは右stickで回り、cameraの向きはclippingを通してRNGとactorの動作に効く（§30.6）。
+
+元ソース: [smo-practice-3 全体レビュー（Fable、入力停止とcamera入力）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fable_2026-11-25.md) / [smo-practice-3 全体レビューfix A（1.3.0で確かめたcamera入力経路）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/re_review_full_fix_A_2026-11-25.md)
 
 元ソース: [LunaKit RE `re-batch2/scene-stop/demo.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/demo.md) §4 / [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) §3 / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §1「入力無効タイマー」
 
