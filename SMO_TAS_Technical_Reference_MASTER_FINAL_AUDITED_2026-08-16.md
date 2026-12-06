@@ -205,6 +205,8 @@ QT Roll、RCV、Moving Pivot、TJ direction condition、RCCはいずれもこの
 - TASでの影響: 1 frameの入力遅延を見たら、frame loopではなくaction側の判定・buffer・遷移順で説明する必要がある。
 - 未解明: Mario内部の判定順（入力 → 先行入力judge → 割り込み遷移 → exe → collision）はplayer側の節を参照（本節の範囲外）。
 
+元ソース: [LunaKit RE `re-batch/frame-loop/frame-loop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/frame-loop.md) §1（全体の呼び出し順）・§1.1（ControllerMgr::calc がscene更新より前）・§2.1（`al::Scene::movement`）・§4（描画とcalcの比率） / [LunaKit RE `re-batch/frame-loop/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/README.md) 「結論の要約」
+
 ### 2.5 1 frame内のactor更新順とsensor判定（1.0.0 code）
 
 [Game code 1.0.0 / 推定部分は個別に明記]
@@ -241,6 +243,8 @@ actorの更新は固定の実行表の順で行われる（`ExecuteDirector`）�
 
 **clipping:** 30.6参照。clip中のactorはmovement・sensor・音が止まる。
 
+元ソース: [LunaKit RE `re-batch2/actor-system/02_execute.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/02_execute.md) §2–§3（実行表・予約反映）・§5（クリッピング） / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §1 `LiveActor::movement`・§4「当たりの流れ」 / [LunaKit RE `re-batch2/actor-system/execute_tables.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/execute_tables.tsv) （更新表の順序）
+
 ### 2.6 1 frame内のMarioの処理順と位置の積分
 
 [Game code 1.0.0]（`PlayerActorHakoniwa::movement`）
@@ -263,6 +267,17 @@ Marioの1 frameは次の順で進む。
 - 衝突処理は**velocityを書き換えない**（移動量だけを返す）。壁・天井・地面に当たった後の速度の切り捨ては、次frame以降に各stateが行う [Game code推定]。
 - 移動量には外力（platform慣性等）と押し出しが加算されるが、内部velocityには含まれない。したがって**表示velocityと`Position[n]-Position[n-1]`は、外力・押し出し・衝突による移動量補正がある frame では一致しない**。§2.2のObserved/Internal差の原因候補の一つ [Game code推定]（全観測例をこれで説明できるかは未確認）。
 
+```cpp
+// PlayerActorHakoniwa::updateCollider（抜粋・変数名は意味で置換）
+sead::Vector3f move = al::getVelocity(this);                  // exe（State）が決めた速度
+sead::Vector3f moveExt = move + externalVelocity;              // PlayerExternalVelocity（動く床の慣性など）
+mPushReceiver->calcPushedVelocityWithCollide(&move, moveExt, mCollider, mConst->getCollisionRadius());
+move += worldEndPushBack;                                      // PlayerWorldEndBorderKeeper の押し戻し
+*al::getTransPtr(this) += mCollider->updateCollider(move);     // 衝突後の移動量を位置にだけ足す（velocityは書き換えない）
+```
+
+元ソース: [LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md) §2.1（`movement` の呼び出し順）・§2.2（NerveKeeper::update と appear の位置）・§2.4（`updateCollider`）・§3（まとめ）
+
 ### 2.7 接地・着地・坂角度のcode上の定義
 
 [Game code 1.0.0]（`PlayerCollider` / `rs::isOnGround` ほか）
@@ -279,6 +294,16 @@ Marioの1 frameは次の順で進む。
 **走れる/立てる坂の角度は速度依存**: 法線に垂直な速度成分 `|v|` について
 `r = easeIn(clamp((|v|-21)/(26-21), 0, 1))`、`maxAngle = lerp(60°, 70°, r)`。
 `|v| ≤ 21` なら60°まで、`|v| ≥ 26` なら70°までを床として扱い、それより急な面は接地していてもRun/Waitにならない（Slope / Fall側）。21 / 26 / 60 / 70 は PlayerConst `HillAngleSpeedMin/Max`・`StandAngleMin/Max` の既定値（BYML実値は未確認）。
+
+```cpp
+// 坂角度判定の本体（rs::isOnGroundRunAngle / isCollidedGroundRunAngle / isLandGroundRunAngle が呼ぶ無名関数）
+v   = verticalizeVec(velocity, up);                                     // 地面法線に垂直な速度成分
+r   = easeIn(calcRate01(|v|, HillAngleSpeedMin, HillAngleSpeedMax));    // 21 / 26
+deg = lerpValue(StandAngleMin, StandAngleMax, r);                       // 60 / 70
+return al::isFloorPolygonCos(groundNormal, gravity, cos(deg * π / 180));
+```
+
+元ソース: [LunaKit RE `re-batch2/player-physics/collision.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/collision.md) §1.2（連続接地frame数・平均法線）・§2（`rs::isOnGround` / `isJustLand` の実体）・§3（立てる坂の角度）
 
 ### 2.8 Marioのcode上のstate名と通称
 
@@ -308,6 +333,8 @@ Marioの1 frameは次の順で進む。
 
 Dive = `HeadSliding`、LJ = `LongJump` で、どちらも `Jump` stateを使わない。Wall JumpもWallAir内の処理で `Jump` stateを使わない。
 
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §1（nerve 31個とState）・§3.2（Jump種別）
+
 ### 2.9 1フレーム内の入力処理順
 
 [Game code 1.0.0]
@@ -324,6 +351,8 @@ Marioの更新（`PlayerActorHakoniwa::movement`）の中の順序:
 フレームFのexeで新しいstateへ移ると、新stateの`appear()`（Jump初速の設定など）は**同じF**の最後に走り、新stateのexeの1フレーム目（step 0）は**F+1**になる。
 
 `PlayerInput::update`の中で振り判定を読む処理（2D用のJump hold等）は振り解析器の更新より前なので**前フレームの振り**を読み、update後に呼ばれる判定（Cap Throw等）は**今フレームの振り**を読む。
+
+元ソース: [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §0（1 frame内の順序） / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §3（`PlayerInput::update` とanalyzer更新の位置） / [LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md) §2.1
 
 ---
 
@@ -342,6 +371,8 @@ Marioの更新（`PlayerActorHakoniwa::movement`）の中の順序:
 - iceでは通常と違い、Facingに関係なくacceleration **0.233 u/fr²**。brakeはせずrunning decel 0.1167も同時にかかり得るため、横入力等で14を超えられる。
 - Run開始frameとJump/Crouchが同時の場合、action priorityによりJump/Crouchが1f遅れる。CTはRunningを上書きする。
 
+RE裏付け: 一致（定数のみ）— running cap `11r + 3` の端点 3 / 14 は `NormalMinSpeed` / `NormalMaxSpeed`、RunAfterTurn 17 は `RunAfterTurnSpeedMax`、ice 0.233 は 14 / `IceAccelFrame` 60 の既定値と一致（Appendix B-2）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
+
 #### Running中のrotation
 
 現行WikiではFacing rotationもかなり定量化されている。
@@ -356,6 +387,8 @@ Marioの更新（`PlayerActorHakoniwa::movement`）の中の順序:
 
 > Wikiのangular-speed capの境界記述には値の並びが直感的でない箇所があるため、厳密なsimulator実装ではdecomp/codeも確認する。
 
+[未RE] 走行中の加減速・rotation・Velocity Angle追従の式は、RE資料では未解析（`PlayerStateRunHakoniwa` / `PlayerActionGroundMoveControl::updateNormalMove`）。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」
+
 ### 3.2 Walking accelerationの厳密式
 
 [User-supplied formula / 要code確認]
@@ -367,6 +400,8 @@ Marioがbrakeして逆方向へ入り始める場合を除き、walking accelera
 - `v_(t-1)` = 直前frameのMario velocity。
 - 例: `v=0 -> a≈0.18375`、`v=7 -> a≈0.400062`、`v=14 -> a≈0.53375`。
 - TASで毎回式を手計算する必要は薄いが、physics simulator / brute force / exact walking setupには重要。
+
+[未RE] この式はRE資料では未確認（地上の加減速 `PlayerActionGroundMoveControl` は未解析）。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」
 
 ### 3.3 Crouching
 
@@ -407,6 +442,10 @@ Marioがbrakeして逆方向へ入り始める場合を除き、walking accelera
 
 Movement Dataの単純な「Crouching cap 3.5 / 5% decay」はscalar summaryであり、**QT Roll等では上記のforward/sideways別処理を使う**。
 
+RE裏付け: 一致（定数）— +20% = `SquatAccelRate` 1.2、5% decay = `SquatBrakeRate` 0.95、3.5 = `SquatBrakeEndSpeed` / `SquatWalkSpeed` の既定値（Appendix B-2）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.1（Squat の判定順、`isEnableLongJump`） / [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §3.3（Squat経由でchainがclearされる）
+
 ### 3.4 Running Coyote
 
 [Wiki/VCで確認したworking model]
@@ -415,6 +454,8 @@ Movement Dataの単純な「Crouching cap 3.5 / 5% decay」はscalar summaryで�
 - Running coyote中のverticalは **-7 u/fr一定**としてVCで扱われる。
 - speedが14超ならcoyote中にもrunning decelが関係する。
 - VC表示では最初のcoyote frameが元speedを保つため、`n` frame表示に対してdecay適用回数が`n-1`になる形に注意。
+
+[未RE] coyote中の −7 u/fr 定速・decayの扱いはRun / Wait stateの中身が未解析でRE資料では確認できない（値の一致は §3.7）。
 
 ### 3.5 Crouch Coyote / Long Jump前の猶予
 
@@ -461,7 +502,9 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 
 通常の「Running Coyote」と別stateとして扱う。VCの`Moonwalk` optionとも同一とは断定しない。
 
-[Game code推定] PlayerConstの既定値には `GravityMove = 7`（地上移動中に重力方向へ押し付ける量）と `Gravity = 3` がある。Running Coyoteの定速 **-7 u/fr** は `GravityMove`、Waiting / Moonwalk側の **-3 u/fr²** は `Gravity` と値が一致する。ただしcoyote中の各stateがどの定数を読むか（Run / Wait stateの中身）は未解析で、対応は値の一致からの推定にとどまる。
+[Game code推定] PlayerConstの既定値には `GravityMove = 7`（地上移動中に重力方向へ押し付ける量）と `Gravity = 3` がある。Running Coyoteの定速 **-7 u/fr** は `GravityMove`、Waiting / Moonwalk側の **-3 u/fr²** は `Gravity` と値が一致する。ただしcoyote中の各stateがどの定数を読むか（Run / Wait stateの中身）は未解析で、対応は値の一致からの推定にとどまる。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) （`GravityMove` 7 / `Gravity` 3） / [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) §3（`GravityMove` を使う唯一の確認例: puppet終了時の接地判定）
 
 ### 3.8 First Grounded Frameの特殊性
 
@@ -480,7 +523,9 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 
 [Game code 1.0.0] 着地判定（`isJustLand`）は前frameの衝突結果を今frameのexeが読むので、「位置が地面に触れたframe」と「着地処理が走るframe」は1f ずれる（§2.6参照）。
 
-buffered JumpでCB refreshが起きない点については、refresh flag（CapActionHistory）をどのstateで戻すかが未解析で、まだcodeで説明していない。
+buffered JumpでCB refreshが起きない点については、refresh flag（CapActionHistory）をどのstateで戻すかが未解析で、まだcodeで説明していない。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.3（`setNerveOnGround` の順序） / [LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md) §3（exeは前frameの衝突結果を読む） / [LunaKit RE `re-batch2/player-physics/collision.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/collision.md) §2（`isJustLand`）
 
 ### 3.9 先行入力・入力無効・state遷移の優先順
 
@@ -500,7 +545,9 @@ buffered JumpでCB refreshが起きない点については、refresh flag（Cap
 - **Jump中**: 着地 → … → CT → 強制slope → GP開始 → pole → 天井grab → ledge grab → wall slide → cap catch pop → 水面走り → 入水 → 激突bonk → 運搬物投げ。
 - **着地時の行き先**: §3.8参照（先行入力JumpがRun/Waitより先）。
 
-未解明: Run / Wait / Fall / SpinCap / WallCatch stateの内部処理（加減速式、coyote、ledge grab判定の細部）はコード解析資料に無い。
+未解明: Run / Wait / Fall / SpinCap / WallCatch stateの内部処理（加減速式、coyote、ledge grab判定の細部）はコード解析資料に無い。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.1–§2.2（各exeの判定順）・§4（先行入力など） / [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §1（CT先行入力） / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §1「入力無効タイマー」
 
 ### 3.10 Long Jump（LJ）
 
@@ -521,11 +568,22 @@ buffered JumpでCB refreshが起きない点については、refresh flag（Cap
 
 - **LJ中はGP不可**。
 - **LJ中に壁へ当たるとWallHitDown（激突bonk）**判定が入る。
+
+> **差異:** [Wiki] <https://smo.wiki/Wall_sliding>（rev 11054）は「**Long JumpでもMarioが壁に約55°で当たるとwall slideを始められる**」と書く（出典はtetraxileのtweet）。1.0.0 codeではLJ中の壁接触にWallHitDown判定が入ることまでは確認済みだが、WallHitDownとwall slideの分岐条件（角度等）は未RE。両記述を併記し、角度条件はRE時に確認する。
+
 - 着地時、速度 ≥ **14.5**（`DashJudgeSpeed`）などの条件で着地から直接Roll（DirectRolling）、そうでなければ通常の着地遷移。
 - Roll中のJumpもLJ系定数（`LongJumpJumpPow` 等）を使う。
-- 連続LJ用の定数（`ContinuousLongJumpCount` 3 / `Timer` 15）が存在し、毎frame更新されるが、何に効くかは未解明。
+- 連続LJ用の定数（`ContinuousLongJumpCount` 3 / `Timer` 15）が存在し、毎frame更新されるが、何に効くかは未解明。 [未RE]
 
-**未解明**: DirectRollingの全条件、連続LJ counterの効果、LJ前coyote（§3.5）のcode上の扱い。
+[Wiki] <https://smo.wiki/Long_jump>（rev 10852）: 走りながらcrouch → jump。Backflipと同じ入力で、**移動しているかどうかだけ**で区別される。**Roll中のJumpでもLJ**になる。高さ **144u**（Movement Data出典、一致）。
+- 一致: Roll中JumpがLJ系定数を使う点、Backflipとの分岐（code: Squat内部state `Brake` と前方velocity > 0）。
+- 差異（表現レベル）: WikiはLJが「**固定速度で始まる**」と書き、静止からの加速手段として有用とする。Movement Data / code既定値は horizontal初速 `min(v1+4, 14)` で、v1 ≥ 10 なら14固定、v1 < 10 では v1 依存。Wikiの「固定速度」は前者の簡略表現の可能性があるが、Wikiに式は無いので両方併記する。
+
+[Wiki] <https://smo.wiki/Ground_pound>（rev 10898）: **LJ中はGP不可**（一致）。ただし**LJ中にCap Throwすると Falling に戻るのでGPが可能になる**。
+
+**未解明**: DirectRollingの全条件、連続LJ counterの効果、LJ前coyote（§3.5）のcode上の扱い。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.1（Squat → LongJump）・§2.2（LongJump / `tryChangeNerveFromAir`）・§4 / [LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md) §2.1（ContinuousLongJump の毎frame update） / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 ### 3.11 Backflip / Sideflip
 
@@ -539,7 +597,22 @@ buffered JumpでCB refreshが起きない点については、refresh flag（Cap
 | PlayerConst既定 | `SquatJumpPower` 32、`SquatJumpGravity` 1、`SquatJumpBackPower` 5、`SquatJumpMoveSpeedMax` 9、`SquatJumpMovePowerFront/Side` 0.2 | `TurnJumpPower` 32、`TurnJumpGravity` 1、`TurnJumpVelH` 9、`TurnJumpAccel/Brake/SideAccel` 0.25 / 0.5 / 0.075 |
 | TJ chain | Squat経由でchainが0にclearされた後、1段目として数えられる → **Single枠に入る**（Double枠には入らない） | **数えないjump**。踏み切りでchainをclear → Single枠にも入らない |
 
-数値は既定値とMovement Dataが一致（Appendix B-2）。Sideflipになる切り返しの角度・速度条件はコード解析資料に無く未解明。
+数値は既定値とMovement Dataが一致（Appendix B-2）。Sideflipになる切り返しの角度・速度条件はコード解析資料に無く未解明。 [未RE]
+
+[Wiki] <https://smo.wiki/Backflip>（rev 10846）: 静止してcrouch中にJump（移動中ならLJ）。高さ**496u固定**（Sideflip・Vaultと同じ、hold無関係）。少し後ろへ動き、stickで水平移動量を変えられる。→ 高さ496・初速32/重力1.0・延長なしと一致。Wikiの用途: 頭上の張り出しを越える、壁から距離を取る。静止からはBackflip、移動中はSideflipが向く。
+
+[Wiki] Braking <https://smo.wiki/Braking>（rev 12806, 2026-10-06）/ Sideflip <https://smo.wiki/Sideflip>（rev 10848）:
+- Run中に**stickを離す**か、**stickをFacingから95°以上**離すと即座にbrakeが始まる（減速 **1.4 u/fr²**、brake animationは1f後から）。95°はvelocityではなく**Facing基準**。
+- 序盤でstickを離した場合: **11f** brakeした後、残りの速度を一気に失う。
+- stickを95°以上に保った場合: Marioは即座に180°向きを変え（内部名 **"Turn"**）、**13f後**に逆方向へ走り出す。
+- **brake中にstickを後ろへ入れたままJump → Sideflip**。brakeの途中で一度後ろを入れていれば、Jump時点で後ろを入れていなくてもSideflipになる「らしい（apparently）」とWikiは書く。brake中ずっとneutralなら通常Jump。
+- brakeはcoyote time中にも起こる。**iceではbrakeしない**（通常のrunning減速 0.1167 のみ）。
+- sharp RCのhook時、通常は14 u/fr失うが、そのframeにbrakeすると1.4 u/frしか失わない。
+- Sideflipの横移動は直前に入れたstick反転方向へ少し動く。高さは固定496（hold無関係）。
+
+codeの「Run中の切り返し（turn）中にJump」とWikiの「brake（Turn）中にJump」は一致。Sideflipになる**最低速度、Turn中の受付frame範囲、"apparently"部分の条件は未RE・Wiki記載なし**。
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.2（種別14 = Backflip、16 = Sideflip）・§4 / [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §3.3「使えないもの」 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 ---
 
@@ -561,6 +634,18 @@ Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）�
 
 [Game code推定] 延長0のjumpでは初frameから重力が掛かるため、Movement Dataの「Initial vY」はPlayerConstの跳躍力から重力を1回引いた値になる（例: Backflip 32−1 = **31**、GPJ 40−1.5 = **38.5**、Spin Jump 20−0.4 = **19.6**、Dive 28−2 = **26**、LJ 12−0.48 = **11.52**）。延長ありのjump（Single/Double/Triple/CRJ/RF）はPlayerConst値がそのままInitial vYになる。対応表はAppendix B-2。
 
+```cpp
+// PlayerActionAirMoveControl::update（Jump stateの縦方向）
+counter = min(counter + 1, extendFrame + 1);           // extendFrame = PlayerConst ExtendFrame（既定10、特殊jumpは0）
+if (holding && counter <= extendFrame) {
+    holding = forceHold || (hack ? rs::isHoldHackJump() : mInput->isHoldJump());  // このframeは重力を足さない
+} else {
+    al::addVelocityToGravity(actor, gravity);           // 離した次のframe / 延長切れから重力
+}
+```
+
+RE裏付け: 一致（[Movement Data] の「holdしている間（最大10f）はvY一定、release後から重力」）。可変Jumpはreleaseではなくhold判定。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.5 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §3（release判定の全リスト） / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
+
 ### 4.2 Single Jump
 
 `v`はjump開始時にMarioがFacingしている方向へのhorizontal velocity成分で、total horizontal speedではない。
@@ -568,6 +653,8 @@ Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）�
 - `v > 14`: initial vY **19.5**、height max312 / min136.5。
 - `3 < v < 14`: `vY = 17 + 5/22(v-3)`、height max258〜312 / min105〜136.5。
 - `v < 3`: initial vY **17**、height max258 / min105。
+
+RE裏付け: 一致（`17 + 5/22(v−3)` = `calcJumpSpeed(v, 3, 14, JumpPowerMin 17, JumpPowerMax 19.5)`）。v の定義は §4.3 のRE裏付けを参照。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.3
 
 ### 4.3 Double Jump
 
@@ -595,6 +682,10 @@ Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）�
 - 段数を使うjump種別はSingle/Double/Triple系（通常jump、高速dash中jump、2D crouch jump）だけ。Backflip（32/1.0）、Sideflip（32/1.0）、GPJ（40/1.5）、Spin Jump（20/0.4）、Cap jump等は種別ごとの固定値。
 - Mini（8bit等の小型model）は段数を数えない。
 
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.3（通常jumpの力と重力）・§3.5（CRJ判定が先） / [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §3.2（RF中の `JumpPowerForceRun` 優先）
+
+RE裏付け: 差異（v の定義）— RE資料は踏み切り時の速度を「`PlayerActionVelocityControl` が作る水平速度（重力方向を除いた成分）」[推定] と書いており、本節の「Facing軸projection `mVelocityFront` の長さ」はRE資料では確認できない（§4.8のDiscord + decomp由来）。
+
 ### 4.4 Triple Jump
 
 [Movement Data]
@@ -613,6 +704,8 @@ Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）�
 
 [Game code推定] Movement Dataの「TJ上昇中のenemy bounceでもう一度TJ扱い、vYは19.5まで落ち得る」は、この上昇中踏みつけ経路（horizontal ×0.3 → TJ初速が下限19.5側へ寄る）で説明できる。
 
+RE裏付け: 一致（25 / 重力1.0 = `JumpPowerMax3rd` / `JumpGravity3rd`、延長10）。上昇中踏みつけの経路も一致。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.2–§3.3 / [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §4.2（踏みつけ経路）
+
 ### 4.5 Triple Jump成立条件
 
 [Wiki] <https://smo.wiki/Triple_jump>
@@ -629,6 +722,8 @@ Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）�
 - 地上で動く/待つ時間が長すぎる（代表的に9f超）とchainが切れる。
 
 TJ chainのSingle枠には通常SJのほかVault、CRJ、CB、GPJ、Backflip、Spin Jump、entity bounce等が入り得る。Double枠にもVault、CRJ、Spin Jump等が入る。
+
+RE裏付け: 一致（45°×2段階、9f超でclear、False Tripleでもchain消費）— §4.5.1。差異: 速度閾値はRE上 `NormalMaxSpeed × 0.99` = 13.86（Wiki 13.84）。3段目の向きの比較対象はRE上「踏み切り時の水平速度の向き」で、Facingとの関係（`mVelocityFront`）はRE資料では未確認。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.3–§3.4
 
 #### 4.5.1 連続Jumpのcode model
 
@@ -670,7 +765,35 @@ codeで新たに分かった条件:
 - Backflip / GPJは直前のSquat / HipDrop stateでchainが0にclearされた後に`count == 0`の1段目として数えられるので、**Single枠には入るがDouble枠には入らない**。Sideflipは数えないjumpなのでSingle枠にも入らない。
 - Jump stateに入った最初のframeで先行入力Jumpをresetするので、踏み切り前の押下は次のjumpへ持ち越されない。
 
+[Wiki] <https://smo.wiki/Triple_jump>（rev 12975）との一致点:
+- Wikiの**Double枠は「通常Double / Vault / CRJ / Spin Jump」だけで、Backflip・GPJを含まない**。Single枠にはBackflip・GPJを含む。→ codeの「Backflip / GPJはSingle枠に入るがDouble枠に入らない」と一致。
+- 「Cappyが直前にreturnしているとCRJになる」「Sideflip条件を満たすとSideflipになる」→ codeの判定順（CRJ優先、Sideflipは数えないjump）と一致。
+- 「9 frameを超えて地上で動く/待つとchainが切れる」→ `ContinuousJumpTimer` 10（Run/Waitで進む）と一致。
+
 **13.84 / 13.86 について**: 1.0.0 codeの比較式は `NormalMaxSpeed × 0.99`（≥ で成立）で確定。`NormalMaxSpeed` のBYML実値は未確認だが、Wikiのrunning cap `11r + 3`（full radius 14）は `NormalMinSpeed + (NormalMaxSpeed − NormalMinSpeed)·r` の形で 3 / 14 と一致するので、BYML値も14 → 閾値 **13.86** と推定される [Game code推定]。Wikiの13.84との差は残るが、code側の根拠は13.86。
+
+[Wiki] <https://smo.wiki/Triple_jump>（rev 12975, 2026-10-14 時点）も依然として **13.84 u/fr** と記載。Wiki側に13.84の導出根拠は書かれていない。差異（Wiki 13.84 / 1.0.0 code `NormalMaxSpeed×0.99` = 13.86）はそのまま併記を維持する。Moon上の条件（6.93 / 90°）と Rocket Flower 中の挙動は**Wiki記載なし**。
+
+```cpp
+// 着地時: PlayerStateJump::tryCountUpContinuousJump（exeJump で State が kill されたときだけ呼ばれる）
+if (!mCountable || is2DModel()) { cj->clear(); return; }
+dir = normalize(verticalize(vel, gravity));                  // 着地時の水平速度の向き
+if (cj->mCount == 0) { cj->countUp(dir); return; }           // 0→1 は無条件
+if (mJumpPower >= JumpPowerMax * 0.99f                       // 19.305
+    && dot(dir, cj->mLastJumpDir) >= (mIsMoon ? cos90° : cos45°))
+    cj->countUp(dir);                                        // count = (count+1) % ContinuousJumpCount(3)、timer = 0
+else cj->clear();
+
+// 踏み切り時: PlayerStateJump::appear（count を参照するだけで消費しない）
+if (cj->mCount < 2) idx = cj->mCount;
+else if (hSpeed >= NormalMaxSpeed * (IsMoon ? 0.5 : 1.0) * 0.99
+         && dot(normalize(hVel), cj->mLastJumpDir) >= (IsMoon ? cos90° : cos45°)) idx = 2;
+// 地上猶予（movement後処理）: Jump中は何もしない / Run・Wait なら update(true)（timer++、ContinuousJumpTimer 10 でclear）/ それ以外はclear
+```
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.3–§3.4 / [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §3.1–§3.2
+
+RE裏付け: 差異（表記）— RE資料の踏み切り判定は `hSpeed` / `normalize(hVel)`（水平速度、[推定]）で書かれており、本節の `|mVelocityFront|`・「±Facing の向き」はRE資料では確認できない。
 
 ### 4.6 TJはSingle方向から約90°まで曲げられる
 
@@ -685,6 +808,8 @@ codeで新たに分かった条件:
 - TJ時Facing 90°
 
 なら45°判定を2段階とも満たすため、Single末尾からほぼ直角方向へTJできる。Xiivlerの「direction you double jump doesn't matter」は、Double開始時Facing/入力自体が直接criterionではない、という意味に読む。
+
+RE裏付け: 一致（45°判定が「2段目着地 vs 1段目着地」「3段目踏み切り vs 2段目着地」の2段階なので最大約90°）。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.4
 
 ### 4.7 Moon上のTriple Jump条件
 
@@ -706,9 +831,13 @@ MonsterDruideが提示した修正版codeでは:
 
 現行Wikiの通常値は **13.84** なので0.02差がある。実用上は小さいが、referenceでは **Wiki 13.84 / decomp式 13.86** と分けて残す。Moon例外は現行Wikiに整理されていないため、final化時にcurrent decompで再確認する。
 
+RE裏付け: 一致（Moonでは速度×0.5・cos90°、`IsMoon` は配置引数。Moonステージは別BYML `PlayerConstMoon` を読む）。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.3 / [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §3.2 / [LunaKit RE `re-batch2/player-physics/PlayerConst.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst.md) §2
+
 ### 4.8 Backwards TJと`mVelocityFront`
 
 decompの`parallelizeVec`はFacing軸へのprojectionであり、Facingと逆向きのvelocityもsigned projectionとして残り、`length()`では正の量として扱える。これによりBackwards TJが「Facing軸speed条件」と矛盾しないと考えられる。
+
+[未RE] `parallelizeVec` / `mVelocityFront` による踏み切り速度の作り方はRE資料では未確認（RE資料の `hSpeed` は [推定]、`PlayerActionVelocityControl` は未解析）。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.3
 
 ### 4.9 Dive vertical timingの実用目安
 
@@ -723,6 +852,15 @@ decompの`parallelizeVec`はFacing軸へのprojectionであり、Facingと逆向
 これは2024の実用Q&A値。exact vertical table / state constantが必要な場合はMovement Data・decompを優先する。
 
 [Game code 1.0.0] Diveのcode stateは `HeadSliding`。初速vY 28・重力2（観測26、peak13、max182）、horizontal 20（min 2.5、brake 0.5、side 0.125）でMovement Dataと既定値が一致（`HeadSlidingJump` / `HeadSlidingGravityAir` / `HeadSlidingSpeed` 等）。Dive中の遷移: 着地時に速度条件でRoll（DirectRolling、§3.10）、強制slope / 強制Roll、砂、着地して立てるならSquat、入水、pole、天井grab、**壁への激突bonk**、空中時間満了でFall。GPからのDiveは§7.6。
+
+[Wiki] Dive <https://smo.wiki/Dive>（rev 10902）/ Rolling <https://smo.wiki/Rolling>（rev 12734）/ Cap bounce <https://smo.wiki/Cap_bounce>:
+- DiveはGPの空中animation中にX/Y（**GPを経由しないと出せない**）。高さ **+182u**（一致）。momentumを**固定値へreset**する（code既定 horizontal 20と一致）。
+- Dive animationは着地までcancel不可。壁に当たるとbonk（一致）。
+- **着地時にZL/ZRをholdしていればRoll**になる。ただし**十分な前方速度がある場合だけ**（Rollingページ。閾値の数値はWiki記載なし）。code側の「速度 ≥ 14.5（`DashJudgeSpeed`）などの条件でDirectRolling」とcrouch holdの関係は未RE。
+- **長い落下の後、前方momentumが足りないとfall stun**になる。
+- Dive CB: 高さ **231u**、**21f**、horizontal cap **16 u/fr**（Dive比4遅い）。
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.2（HeadSliding の遷移） / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 ### 4.10 Rocket Flower中の連続Triple Jump
 
@@ -741,6 +879,8 @@ decompの`parallelizeVec`はFacing軸へのprojectionであり、Facingと逆向
 | RF取得前に通常2段目まで済ませる | 19.5〜21 | 通常2段目の滞空中にRFを取るか、2段目着地後10f未満でRFを取る（RF取得はjump初速を変えない） |
 
 Jump-code床・Sideflip等は数えないjumpなのでchainがclearされる。Backflip・GPJ・地上CTは直前stateでclearされるので2段目に使えない。
+
+[Wiki] <https://smo.wiki/Cap_return_jump>（rev 10842）: 「**Rocket Flower中は通常Triple Jumpが出ない**。DoubleをCRJでoverrideするとTripleが出せ、RFの速度でTJできる」。→ RF中の通常jump初速18が2段目着地条件（≥ 19.305）を満たさず、CRJ（22）は満たす、というcode modelと一致。水面走り経由・空中踏みつけ経由の連続TJ（経路A/B）は**Wiki記載なし**。
 
 **経路A: 水面走り経由（最大10連続）**
 `count == 2` のJump中に水面へ下降し、水底に接地する前に水面走り開始判定（RF中、水面を検出、水面からの距離 ≥ −0.001、下降中）が成立すると、着地処理を通らずJump → Runへ移る。`count == 2` と`lastDir`は維持され、Runにいたframe数だけ`timer`が進む（最短1f/回）。水面Runから再Jumpすると3段目条件（`|mVelocityFront| ≥ 13.86`、`lastDir`と45°以内）を満たす限り再び3段目になる。
@@ -762,7 +902,25 @@ Jump-code床・Sideflip等は数えないjumpなのでchainがclearされる。B
 
 RF自体: 装備中は毎frame強制dash（speed **38**）が設定される。1本 **240f**、最大3本、damageで解除。RF中もCTは可能だが、投げるとchainはclearされる。
 
+[Wiki] <https://smo.wiki/Rocket_Flower>（rev 13299, 2026-12-02、stub）: 最大3本。所持中に追加で取ると本数が増え、**timerは完全にresetされる**。**3本所持中に取ると本数は1へ戻る**。spinthrow直後のGP/bonk、またはcap throw直後のMoon取得でpickupへ戻らずtimerをresetできる（RF refresh）。1本のframe数・速度はWiki記載なし（240f / 38 はcode既定値側のみ）。
+
 実機/emulatorでの上限回数・frame境界の実測は未実施。PlayerConst値（18 / 19.5 / 10 等）は既定値で、BYMLで変わっていれば閾値の大小関係と上限回数が変わり得る。
+
+```cpp
+// PlayerActorHakoniwa::exeJump（抜粋）
+if (al::updateNerveState(this)) {                            // PlayerStateJump が kill() = 固体地面に着地
+    mStateJump->tryCountUpContinuousJump(mContinuousJump);   // count を進める唯一の呼び出し
+    setNerveOnGround();
+    return;
+}
+// …（SpinCap / Slope / HipDrop / PoleClimb / GrabCeil / WallCatch / WallAir / CapCatchPop）…
+if (rs::updateJudgeAndResult(mJudgeStartWaterSurfaceRun)) {  // 着地処理を通らずにRunへ（経路A）
+    al::setNerve(this, &NrvRun);
+    return;
+}
+```
+
+元ソース: [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §1–§5 / [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.4
 
 ---
 
@@ -779,6 +937,10 @@ Action開始時のInitial Directionを基準に、horizontal velocityをForward�
 - max sideways accel **0.3 u/fr²**
 
 Sideflipなど例外あり。
+
+RE裏付け: 一致（定数のみ）— Jump系 accel 0.5 / 1.0 / 0.3 と cap 24 は `JumpAccelFront/Back/Turn`・`JumpBaseSpeedMax` の既定値（Appendix B-2）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
+
+[未RE] 空中の水平方向の処理（`PlayerActionAirMoveControl` の水平部分、Initial Directionの保持・reset）はRE資料では未解析（縦方向の延長と重力のみ解析済み）。
 
 ### 5.2 一般acceleration式
 
@@ -826,7 +988,11 @@ ForwardとSidewaysが同じcapまで上がると:
 moving platformと**同じ方向へJump**するtestで、Marioがplatform speedの約 **0.7倍**を引き継ぐと報告された。platform種類・jump state・逆方向/横方向componentへの一般化は未確認なので、`0.7×`を全moving-platform actionの固定式にはしない。
 
 [Game code 1.0.0] PlayerConstに `JumpInertiaRate`（既定値 **0.7**）があり、Jump stateのexe、地上Spin中jump、Long Jumpの初速設定、砂からのjump、および足場を失ったWait → Fallで読まれる。外力（platform慣性等）は別に毎frame更新され、移動量にだけ加算される（velocityには入らない、§2.6）。
-[Game code推定] 観測された約0.7×はこの `JumpInertiaRate` と値が一致する。どの成分（同方向のみか、横・逆方向も含むか）に掛かるかは、Jump stateの該当処理が未解析のため未確定。
+[Game code推定] 観測された約0.7×はこの `JumpInertiaRate` と値が一致する。どの成分（同方向のみか、横・逆方向も含むか）に掛かるかは、Jump stateの該当処理が未解析のため未確定。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/player-physics/state_const_usage.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/state_const_usage.tsv) （`JumpInertiaRate` を読む State） / [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.1（Wait → Fall） / [LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md) §2.4（外力は移動量にだけ加算）
+
+注: Long Jump初速設定で読む点はRE資料には無く、OdysseyDecomp `PlayerStateLongJump.cpp`（Matching）由来。
 
 ### 5.5.3 Low-speedからのVectoring最適化
 
@@ -856,6 +1022,8 @@ Sideflipはsideways accel **0.075** と小さいが、Sideways Velocityが**unca
 ---
 
 ## 6. Facing / Pivot / Quickturn / Rotation
+
+[未RE] 本章（Pivot・Moving Pivot・Quickturn・Angular Velocity Storage）のrotation処理はRE資料では未解析（`PlayerStateRunHakoniwa` / `PlayerActionGroundMoveControl`）。
 
 ### 6.1 Pivot
 
@@ -941,6 +1109,8 @@ Validation後は**30f buffer**。このwindow内でMarioが通常Run / Brake / T
 - それ以外は `v_t = 0.95 v_(t-1) + 0.5j`（`j`=stick radius）、cap **8 u/fr**。
 - Spin中Facingは毎frameVelocity Angleへsnapする。
 
+[未RE] スティック回し判定 `al::SpinInputAnalyzer`（`PlayerInput::isSpinInput` 系）の中身はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §5.1
+
 ### 7.2 Spin Jump
 
 [Movement Data]
@@ -951,6 +1121,8 @@ Validation後は**30f buffer**。このwindow内でMarioが通常Run / Brake / T
 - fully vectorまで27f。
 - TJ chainでJump1またはJump2になり得る。
 - vertical: vY **19.6**、gravity **0.4**、height **490u**、peak49f。
+
+RE裏付け: 一致（Jump種別12、`SpinJumpPower` 20 / `SpinJumpGravity` 0.4 / `SpinJumpMoveSpeedMax` 8）。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.2 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 ### 7.3 Spindrill
 
@@ -1001,7 +1173,19 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 - **GPJ後のTJ chain**: HipDrop stateを通るとchainは0にclearされ、GPJは1段目として数えられる（Single枠）。
 - Wait中に「GP着地cancel中」の状態ならGPJ / GP Rollが通常Jumpより先に判定される。
 
-**未解明**: GP入力から空中停止開始までのframe（§8.5の「GPはinput後さらに1f」説）、25fの空中停止のcode定数、GP Rollの厳密条件。
+[Wiki] Ground pound <https://smo.wiki/Ground_pound>（rev 10898）/ Ground pound jump <https://smo.wiki/Ground_pound_jump>（rev 11543）/ Cap bounce <https://smo.wiki/Cap_bounce>（rev 12808）:
+- GPは**Dive中・LJ中・bonk直後は不可**。**Spin Jump中はGPではなくSpinpound**になる。LJ中でもCap ThrowでFallingに戻せばGP可能。
+- GPの空中停止はSpinpoundには無い（Spinpoundは即降下するのでspeedrunで好まれる）。
+- **GPJはSpinpound着地後にも出せる**（Spinpound jump）。高さ **513u**、hold無関係。真上へ動き始め、stickで軌道を曲げられる。GP / SPがmomentumを消すので長距離には向かない。
+- GP Cap Bounce: 高さ **390.5u**、**22f**、horizontal cap **14 u/fr**。GP CBにはFoot/Catch条件（§10.2）が必要で、満たさないと通常CB（低い）になる。RF中にGP CBするとRFのfull speedへ即到達する。
+- 一致: GP中Dive（空中GP animation中にX/Y）、LJ中GP不可、GP Roll（着地後crouch hold + X/Y）、GPJ / GP CB の高さ（513 / 390.5）。
+- GPJの受付frame（code: Land step 5〜30）、着地硬直（code: step 24）、空中停止25fは**Wiki記載なし**。
+
+補足（Wiki内部の小差）: Triple jumpページは「full TJはGPJより **36.5u** 高い」と書き（550 − 36.5 = 513.5）、GPJページは **513u** と書く。どちらが正確かはWikiから判断できない。
+
+**未解明**: GP入力から空中停止開始までのframe（§8.5の「GPはinput後さらに1f」説）、25fの空中停止のcode定数、GP Rollの厳密条件。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.1（Wait中のGP着地cancel）・§2.2（HipDrop / `tryChangeNerveFromAir`）・§4 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 ### 7.7 Wall Slide / Wall Jump / Ledge Grab
 
@@ -1019,7 +1203,20 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 | Wall slide中CT | 専用のslide中Spin attackへ |
 | LJ中の壁 | wall slideではなく激突bonk（§3.10） |
 
-**未解明**: ledge grab判定の全条件（Waiting coyoteでの「Facingが向きすぎるとledge grab」§3.7の閾値を含む）、WJ制限の具体的回数・条件。
+[Wiki] Wall jump <https://smo.wiki/Wall_jump>（rev 10912, stub）/ Wall sliding <https://smo.wiki/Wall_sliding>（rev 11054）:
+- wall slideは空中で壁へ押し付けると始まる（**Roll中・Dive中を除く**）。slide中はstickで左右へ少し動ける。A/BでWall Jump。終了: WJ、CT、着地、object/敵でのbounce、壁から滑り落ちる。
+- **WJは壁から直角に固定速度で離れる**。空中ではほぼ一方向に固定されるが、stick左右で少し動ける。
+- CB ability: **WJまたは壁から離れる向きのCTでCB abilityを失う**。壁から滑り落ちた場合は残る。WJ側flagのreset条件は§10.3.1（ledgeではresetされない等）と一致。
+- **wall slide tracking**（Wiki上も「仕組みはよく分かっていない」と明記された観測則）: slideからWJした位置と角度が記録され、接地せずに次にどこでslideできるかが決まる。
+  - 前回とほぼ同じ角度の壁: 前回WJより高い位置ではslideできない。最大高さは前回WJからの距離で減衰し、平行な壁では水平距離と同じだけ減衰する。
+  - 約90°の壁: 前回の高さは超えられないが、元のWJから遠すぎなければ少し下ではslideできる。
+  - 90°より明確に大きい壁: 向かい合う壁なら常にslide可能。背中合わせの壁でも離れすぎていなければ可能。非常に遠いと最大高さが減衰する。
+- WJ前のCT: 壁へ着く前にCTしてからWJすると高さを稼げる（trickjumpの定石）。
+- slide速度・重力の数値、slide開始の角度・frame、WJ後入力無効frame、連続WJ制限の回数は**Wiki記載なし**（code既定値 60° / 3f / 25f はcode側のみ）。
+
+**未解明**: ledge grab判定の全条件（Waiting coyoteでの「Facingが向きすぎるとledge grab」§3.7の閾値を含む）、WJ制限の具体的回数・条件。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.2（WallAir）・§4 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) / [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) §1（`PlayerWallActionHistory::reset`）
 
 ---
 
@@ -1031,6 +1228,8 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 
 Cap Throwは**入力**（ボタン or 振り、片手 or 両手、振りの向き）で種類が決まり、SpinCap stateに入った瞬間に種類・向き・カーブ角が確定する。以後の振りでは変わらない。ボタンと振りが同じフレームなら**振り扱い**。
 
+元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §1–§3 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1
+
 #### 種類の決まり方（共通）
 
 [Game code 1.0.0]
@@ -1039,6 +1238,25 @@ Cap Throwは**入力**（ボタン or 振り、片手 or 両手、振りの向�
 - 両手判定には加速度センサーが**2個**必要（Joy-Con 2本）。**1個（Pro Controller等）のときは、片手の振りのうち「横優位」または「上向き」の振りを両手扱いへ格上げ**し、「下向き縦振り」は片手のまま。
 - 両手が同時に振れても向きのなす角が90°以上なら「同方向」にならず、片手の振り（右手扱い、向きは左手）になる。両手逆方向専用の投げは無い（逆方向判定はMarioのCap Throwでは使われない）。
 - 先行入力10f（PlayerConst既定値）。両手振りの後10fは片手振りで種類を上書きしない。
+
+```cpp
+// PlayerJudgePreInputCapThrow::update（抜粋）
+if (mInput->isTriggerSpinCap()) {                          // Y/X trigger または 振り
+    if (mInput->isTriggerCapDoubleHandThrow()) {           // 両手同方向（加速度センサー2個以上のときだけ成立）
+        mType = 4; mDirDouble = mInput->getCapThrowDir();
+        mRemain = mSingleGuard = PreInputFrameCapThrow;    // 10
+    } else if (mInput->isTriggerCapSingleHandThrow()) {    // 片手の振り
+        if (mSingleGuard > 0) goto tail;                   // 両手振り直後は片手振りで上書きしない
+        mType = mInput->isTriggerSwingRightHand() ? 3 : 2;
+        mDirSingle = mInput->getCapThrowDir();             // 左手の向きが優先
+        if (mInput->isEnableConsiderCapThrowDoubleSwing()  // 加速度センサーが1個
+            && (|d.x| > |d.y| || d.y > 0)) { mType = 4; mDirDouble = d; }  // 横・上の片手振りを両手扱いへ
+    } else mType = 1;                                      // ボタン
+    // （各分岐で mRemain = PreInputFrameCapThrow）
+}
+```
+
+元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §1 / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §6（`getCapThrowDir`・`isEnableConsiderCapThrowDoubleSwing`） / [LunaKit RE `JoyPadAccelPoseAnalyzer.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/JoyPadAccelPoseAnalyzer.md) §2.4–§2.5（向き＝角速度、両手判定は `+4 >= 2`）
 
 #### 種類一覧
 
@@ -1054,7 +1272,9 @@ Cap Throwは**入力**（ボタン or 振り、片手 or 両手、振りの向�
 | Double（2投目） | Cappyキャッチ直後の2投目（ボタンでも） | `SpinCapStart2…` | 7（F+8） | 可 |
 | Triple（3投目） | キャッチ直後の3投目 | 連続投げ / `SpinCapStart3…` | **2**（F+3） | 可 |
 
-[Game code推定] Up/Down/Spin throwとアニメ名 DoubleUp/DoubleDown/DoubleRight・Left の対応はアニメ名と型ベクトルからの推定（軌道は未解析）。
+[Game code推定] Up/Down/Spin throwとアニメ名 DoubleUp/DoubleDown/DoubleRight・Left の対応はアニメ名と型ベクトルからの推定（軌道は未解析）。 [未RE]
+
+元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.2（アニメ名）・§2.3（投げフレーム）・§3（まとめ） / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1
 
 #### 片手の振り（MCCT）の左右とカーブ角
 
@@ -1067,11 +1287,27 @@ Cap Throwは**入力**（ボタン or 振り、片手 or 両手、振りの向�
   - |a| ≲ 5° : t = 0 でカーブなし。
   - |a| ≥ 約58.3°（|a|·1.2 ≥ 70）: 最大 **±70°**。真上・真下（|a| = 90°）も最大。
   - その間（斜め振り）: 6〜70°の間を easeOut で補間。
-- [Game code推定] カーブ角と左右の値はCappyの発射処理へ渡されるが、軌道への効き方（Cappyが何u横へずれるか等）はコード未解析。
+- [Game code推定] カーブ角と左右の値はCappyの発射処理へ渡されるが、軌道への効き方（Cappyが何u横へずれるか等）はコード未解析。 [未RE]
+
+[Wiki] <https://smo.wiki/Forward_motion_throw>（rev 11820, 2026-08-14）: Forward motion throwは**コントローラー（2本持ちなら片方のJoy-Con）を下へ振る**投げ。通常のCap Throwと同様にMarioの前方へ飛ぶが、**わずかにカーブ（slight curve）する**。このカーブはCappyが壁に当たると途切れる。communityの「MCCT」（motion-controlled cap throw）はほぼこのforward motion throwだけを指す。ページはstubで、カーブの大きさ・向き・距離の数値は記載なし。
+
+コードとの対応: 片手の下向き縦振りは方向 x = 0（|a| = 90°）なので、コード上は**カーブ角が最大の ±70°**、アニメは Left になる（上記）。Wikiの「slight curve」とコードの「カーブ角 70°」がどう対応するか（70°が軌道の曲がり角そのものか、別のparameterか）は**未RE・Wiki記載なし**。斜め振り（6〜70°の中間値）の軌道差もWiki記載なし。
 
 [Discord観測 2025-12-24 Xiivler] 片手の上下MCCTは**左右どちらかへ約10.332uずれる**。Practice Mod（nx-TAS）では上下MCCTが常にleft-handed（左へ10.332u）、わずかに右成分があるとright-handed（右へ10.332u）。中間方向の投げも存在。直後にsknollが「どちらのJoy-Conを振ったかでも変わる」と指摘しており、決着していない。→ コード上の「x = 0 はLeft、x > 0 でRight」と一致する（Appendix E）。
 
 [Discord観測 2024-05-23 / 2024-07-29 Xiivler] 横MCCTも振る角度で結果（Cappyの位置）が少しずつ変わる。down扱いになる許容範囲は広い。壁でのCap Bounce最適化では、壁で止まるCappyの高さを調整するために中間方向の投げが有用（cone判定、§10.2）。
+
+```cpp
+// PlayerSpinCapAttack::setupAttackInfo（カーブ角の部分）
+if (isThrowTypeLeftRight(dirSingle)) {                     // 片手の振りで向きがある
+    Vec2 ref = (dirSingle.x >= 0) ? Vec2::ex : -Vec2::ex;  // 横基準
+    float a = calcAngleDegree(ref, dirSingle);
+    float t = calcRate01(|a| * 1.2f, 6.0f, 70.0f);
+    if (t > 0) mCurve = sign(a) * lerpValue(6.0f, 70.0f, easeOut(t));
+}
+```
+
+元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.1–§2.2・§2.4（`HackCap::startThrow` へ渡す値）
 
 #### 効果（距離・時間・用途）
 
@@ -1085,11 +1321,37 @@ Cap Throwは**入力**（ボタン or 振り、片手 or 両手、振りの向�
 | Double（2投目） | Fully Thrown 29、Jump/GP 8、Floatiness 1034.5 | [Discord観測 PlacidMink 2026-07-28] MCCTと同じタイミングで出るがfloatinessが大きく、MCCTでは不可能なRCB等ができる。2P Fakethrowに近い。 |
 | Triple（3投目） | Fully Thrown 16、Home-able 6、Jump/GP 3 | 最速で次の行動へ移れる。RF中はFully Thrown 3f（§8.3）。 |
 
+[Wiki] Upthrow <https://smo.wiki/Upthrow>（rev 10856）/ Cap return jump <https://smo.wiki/Cap_return_jump>（rev 10842）/ Cap bounce <https://smo.wiki/Cap_bounce>（rev 12808）/ Roll cancel <https://smo.wiki/Roll_cancel>（rev 10864）/ Grounded cap throw <https://smo.wiki/Grounded_cap_throw>（rev 11068）:
+- **Upthrowは戻りが速い（faster return time）が、高さは増えない**。Left Side（Cap Kingdom）で使われる理由はこれ。Dram Strat、up-down vault（trickjump）でも使う。
+- 壁で止めた直後のinstant CRJはupthrowの後でもでき、**そのtimingは少し早い**（frame数は記載なし）。
+- **天井へupthrowしてからDiveすると、Diveの頂点付近でCap Bounce**できるsetupになる。
+- **Upthrow RC**はCappyと周囲objectの不要なinteractionを避けたいときに有用（§12.5のUTRC）。
+- Grounded cap throwのmomentum redirectはmotion throwにも同じ規則が適用され、upthrowも含む。ただし**upthrowは特定の方向を持たないように見える**（Wiki表現）。
+
+[Wiki] Downthrow <https://smo.wiki/Downthrow>（rev 10944）/ Ground pound <https://smo.wiki/Ground_pound>（rev 10898）/ Rolling <https://smo.wiki/Rolling>（rev 12734）:
+- Cappyが**fully extendedになる前に地面へ当たると、地面に沿って前進を続ける**。**先に壁へ当たるとMarioへ戻る**。
+- 出し方は2つ: ①**GP着地後、GP buttonを離してから投げる**（離していないとRollになる）。②空中で2本のJoy-Conを同時に下へ振る（**空中downthrowはこれだけ**）。
+- GP着地後に**crouch buttonを押さずに**X/Yを押すとdownthrow。**着地から早すぎるX/Yは、crouch入力に関係なくdownthrow**になる（GP Rollを狙って早押しするとdownthrowになる、とRollingページも記載）。早すぎる範囲のframe数は記載なし。
+- downthrow後に再投げできない期間はWiki記載なし（§8.0「未解明」のまま）。
+
+[Super Mario Wiki] <https://www.mariowiki.com/Cap_Throw>: 水中ではGP後にX/Yで投げても通常のCap Throwになり、downthrowにはmotion入力が必要。Spin Throwも水中ではSpinを始められないのでmotion入力が必要。Hat Trampolineで回転している間はSpin Throwにならない。（SMO speedrun wikiには記載なし。採用するかは任意。code側で水中のGP cancel投げの扱いは未RE。）
+
+[Wiki] Spinthrow <https://smo.wiki/Spinthrow>（rev 13300, 2026-12-03）/ Spinning <https://smo.wiki/Spinning>（rev 12807）/ Rocket Flower <https://smo.wiki/Rocket_Flower>（rev 13299）:
+- SpinthrowのCappyは**Marioの周りをおおむね楕円軌道で1周した後、半径が徐々に広がる円軌道**を描く。**home不可**（§8.7と一致）。
+- 出し方は「Spinしてから投げる」か「controllerを左右に振る」。Spinを使えばmotionなしでspinthrowできる。
+- **Rocket Flower refresh**: spinthrowしてすぐGPする、または壁にbonkすると、pickup地点へ戻らずにRF timerをresetできる（Moonをcap throw直後に取っても可）。これでRFを無期限に使える。
+- 速度損失・半径・周回frameの数値はWiki記載なし。
+
 [Discord観測 2026-07-26 ajcmzlx_ / Intral] 同じ入力で直前のMCCTを m-u から m-d に変えると、m-uではCappyが壁を越え、後のRCでDouble throw扱いになった（m-dでは通常MCCT）。投げの向きは後続のキャッチ（=連続カウント）にも影響する。
 
 #### Pro Controller（加速度センサー1個）
 
 [Game code 1.0.0 + Discord観測] 「Pro ControllerではDown throwができない」（Discord質問 2026-06-08、sknollの回答「Joy-Conは2個のgyro、Pro Controllerは1個」）はコードで説明できる: センサー1個では両手判定が不可能で、横・上の片手振りだけがSpin throw / Up throwへ格上げされ、下向きの振りは片手MCCT（down）のまま。エミュレーターでcontrollerをJoy-Conに設定するとPro Controllerでもdownthrowできた（Intral 2026-07-08、MrKatzenGamingの助言）のも、ゲームがセンサー2個と認識するためと整合する [Game code推定]。
+
+[Wiki] <https://smo.wiki/Cap_throw>（rev 13237, 2026-10-27）/ <https://smo.wiki/Downthrow>（rev 10944）: motion throwは**forward motion throw / upthrow / downthrow / spinthrow の4種**。**motionでのdownthrowは2本持ちJoy-Conのときだけ**可能で、forward motion・up・spinは「motion対応ならどのcontrollerでも」可能。1本のcontrollerで下へ振るとdownthrowではなく**forward motion throwになる**。downthrowとspinthrowはmotionなしでも（不便な方法で）出せる。
+→ コード（センサー1個では横・上の片手振りだけが両手扱いへ格上げ、下向き縦振りは片手のまま／GP着地後の投げ = 型 (0,−1) `DoubleDown`／Spin後の投げ = `DoubleRight/Left`）と**一致**。
+
+元ソース: [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §6 / [LunaKit RE `JoyPadAccelPoseAnalyzer.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/JoyPadAccelPoseAnalyzer.md) §2.5 / [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §1
 
 #### 未解明
 
@@ -1097,6 +1359,8 @@ Cap Throwは**入力**（ボタン or 振り、片手 or 両手、振りの向�
 - Spin throwでHCTできない理由、HCT可能期間。
 - Down throw後に再投げできない期間の長さ。
 - STAS中にゲームが加速度センサーを何個と認識するか。[Discord観測 Xiivler 2026-07-24] 「STAS LunaKitで右投げになったりm-u/m-dが入れ替わることがある」は未解決。
+
+[未RE] 上の項目はいずれもRE資料で未解析: Cappy軌道の生成（`HackCap::exeThrowSpiral` ほか投げnerve）、HCT可能期間（`HackCapStateThrowStay::isEnableAppendAttack`）、再投げ（`PlayerStateSpinCap::isEnableReThrowCap`）、Spin後投げ・GP cancel投げを立てる側（`PlayerTrigger`）、STAS中のセンサー個数の扱い。`re-batch2/hackcap/` は作業途中で [未検証]。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.4・§4 / [LunaKit RE `re-batch2/hackcap/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/README.md)
 
 ### 8.1 `home-able` と `fully thrown`を分ける
 
@@ -1109,6 +1373,8 @@ Cap Throwは**入力**（ボタン or 振り、片手 or 両手、振りの向�
 Discordのstate対応ではhome-able付近を`ThrowBrake`、fully-thrown/max stayを`ThrowStay`と見る説明があるが、**state名は要current code確認**。
 
 Downthrowはhome-ableがfully thrownよりかなり早い。capture等では早homingせず、Cappyをさらに遠くへ伸ばしてからhomingした方が有利な場合がある。
+
+RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerve名として存在（作業途中の抽出データで [未検証]）。各nerveとhome-able / fully thrownの対応は [未RE]。— 元ソース: [LunaKit RE `re-batch2/hackcap/hackcap_nerve_refs.txt`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/hackcap_nerve_refs.txt) / [LunaKit RE `re-batch2/hackcap/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/README.md)
 
 ### 8.2 Cap Throw frame table
 
@@ -1125,6 +1391,8 @@ Downthrowはhome-ableがfully thrownよりかなり早い。capture等では早h
 | 2P Fakethrow | N/A | N/A | N/A | 11 | 34 | 19 | 1034.5 | -2.2167 |
 
 `Floatiness`は同じ時間Rollを続ける場合とのvertical/position差を距離として比較するためのMovement Data側指標。
+
+RE裏付け: 一致（Jump/GP可能列 = 投げフレーム + 1: Single 12+1、Single(air) 8+1、振り・Double 7+1、Triple 2+1。§8.2.1）。2P Fakethrow 11 と他の列（Fully Thrown・Home-able・Floatiness等）は [未RE]。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.3 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1
 
 #### 8.2.1 投げフレーム・種類・先行入力（game code）
 
@@ -1162,7 +1430,17 @@ SpinCap stateのstep 0は入力フレームFの次なので、Cappy発射は **�
 
 - 2投目以降は `SpinCapStart2…` / `SpinCapStart3…` + Right/Left。連続カウントは「Cappyキャッチ直後に投げるたび+1」、3以上で連続投げ（3投目）になりカウントを0に戻す。
 - 片手の振りで向きがある場合、横基準（±x）からの角度 a に対し **カーブ角 = sign(a)·lerp(6°, 70°, easeOut(clamp((|a|·1.2 − 6)/(70 − 6))))**。純粋な上下の振り（x=0）は |a|=90° で最大の **±70°**。
-- [Game code推定] DoubleUp = 上投げ、DoubleDown = 下投げ、DoubleRight/Left = 回転投げ（Spiral）という対応はアニメ名と型ベクトルからの推定。軌道側（HackCapの投げnerve）は未解析。
+- [Game code推定] DoubleUp = 上投げ、DoubleDown = 下投げ、DoubleRight/Left = 回転投げ（Spiral）という対応はアニメ名と型ベクトルからの推定。軌道側（HackCapの投げnerve）は未解析。 [未RE]
+
+```cpp
+// PlayerSpinCapAttack::getThrowFrameGround / Air / Swim の選択順
+if (mContinuous)                                          return SpinCapThrowFrameContinuous; // 2（水中なし）
+if (leftHand || rightHand || extDir != 0 || mCount == 2)  return SpinCapThrowFrameSwing;      // 7（水中は手のフラグのときだけ）
+return SpinCapThrowFrame /*地上*/;  // 空中 SpinCapThrowFrameAir / 水中 SpinCapThrowFrameSwim  // 12 / 8 / 12
+// PlayerStateSpinCap::exeSpinGround: isFirstStep でアニメ開始、al::isStep(this, getThrowFrameGround()) で startCapThrow
+```
+
+元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §1（先行入力）・§2.1（連続カウント）・§2.3（投げフレーム） / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1・§4
 
 ### 8.3 Rocket Flower中のCap Throw
 
@@ -1177,11 +1455,15 @@ SpinCap stateのstep 0は入力フレームFの次なので、Cappy発射は **�
 
 通常状態と大きく違う。特にTTが3fでfully thrownになる。
 
+[未RE] RF中の投げ値はHackCap側（投げnerve・速度）の未解析部分。
+
 ### 8.4 Wallでの早期stop
 
 [Wiki] <https://smo.wiki/Cap_bounce>
 
 Cappyをwallへ**perpendicularから30°以内**で当てるとwallにstopし、通常より早くfully-extended / bounce可能状態へ入れる。fully extendedはCappyが視覚的に大きくなることで確認できる。2026 Discordの「30°だと思う」という観測は、現在はWiki側で確立事項として整理されている。
+
+[未RE] Cappyの壁停止（30°）はHackCapの衝突処理で、RE資料では未解析。
 
 ### 8.5 Edge CT / Ground Pound timing
 
@@ -1190,6 +1472,8 @@ Cappyをwallへ**perpendicularから30°以内**で当てるとwallにstopし、
 旧Movement Dataにある「Edge CT / Edge RC後のGP/Dive可能frame」がCrouch/Spinより1f遅い理由について、PlacidMinkは**GPはinput後にさらに1fかかる**こと、かつ**throw animation終了まではGP input自体を受け付けない一方、Crouch/Spinはanimation中からholdできる**ことを説明している。これはtiming差の有力説明。
 
 Xiivlerは続けて「GP前に **Fallingを1f**踏む必要があると思う」と述べたが、表現自体が`I think`でありcurrent code照合も未完。したがって**Falling 1f必須は確定条件にしない**。
+
+[未RE] CT中のGP受付（`PlayerStateSpinCap::isEnableCancelHipDrop`）とGP開始までのframeはRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.2（SpinCapの区切り関数名のみ）
 
 ### 8.6 Cap Throw -> Dive -> CBのhorizontal optimization
 
@@ -1211,11 +1495,18 @@ Target selectionは概ね:
 
 target無しmidair HCTはCappyを早くreturnさせ、**Cap Return Spinへ繋いで追加distance**を得る代表用途。Capture Warpでも重要。
 
+[Wiki] <https://smo.wiki/Homing_cap_throw>（rev 10860）: midair HCT → Cap Return Spinは**midair CBの前でも後でも同じ距離**を得られ、CB後に単純にCap Return Spinするより**追加のCap Throwを1回使える分よい**。homing方向はup/down/left/rightの4つで、**斜め方向のhomingについてはWiki記載なし**。HCT可能期間のframe・Cappyの移動距離もWiki記載なし。
+
 [Game code 1.0.0]
 
 - HCTの入力は**振りのみ**。Y/Xボタンでは発生しない（呼び戻し・stay維持・Dive・Roll等はボタンでも振りでも可）。
+
+（[Wiki] <https://smo.wiki/Homing_cap_throw> も「Cappyがextended中にcontrollerを振る」のみで、button入力の記載なし → 一致。）
+
 - homing方向は振り方向で決まり、両手同方向の向き → 左手の向き → 右手の向き の優先順で選ぶ。振り方向は加速度ではなく**角速度（gyro）の6f平均**から作る（§25.2.1）。
-- HCTが可能な期間（Cappyのstay状態の追加攻撃可否）の条件は未解析。
+- HCTが可能な期間（Cappyのstay状態の追加攻撃可否）の条件は未解析。 [未RE]
+
+元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §4 / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §5.1・§6（`getCapThrowDir` の優先順）
 
 ### 8.8 Cap Return Spin
 
@@ -1228,6 +1519,8 @@ midairでCappyがMarioへreturnする瞬間にA/B。fall speedをresetして短�
 - target無しHCT -> Cappy return -> Cap Return Spinを挟むと、単純なCB後Return Spinより追加distanceを得られる。
 - 通常gravityではわずかにheightを失うが、moon gravityではごく小さくheight gainする。
 - Vectoring上は**Initial Angle reset action**の一つ（CT / CB / Cap Return Spin）。CRJと混同しない。
+
+[未RE] Cap Return Spin（`tryActionCapReturn` 後のMario側の処理）はRE資料では未解析。呼び戻し入力（Y/X trigger または振り）のみ確認済み。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §4
 
 ### 8.9 Cap Return Jump (CRJ)
 
@@ -1242,6 +1535,10 @@ CappyがMarioへreturnするtimingでJumpを成立させるjump。heightはhold�
 
 [Game code 1.0.0] CRJは通常jump（Single/Double/Triple/高速dash jump）の初期化で**段数判定・RF判定より先に**「cap catch直後」かどうかを見て、成立すれば初速 **22**・重力 **1.3**・hold延長10f（`JumpPowerCapCatch` / `JumpGravityCapCatch` 既定値）にする。Movement DataのCRJ（22、0 then 1.3、peak 16+x）と一致する。catch後の有効frameは `EnableActionFrameCapCatch` 既定 **10f** と推定 [Game code推定]。
 CRJの初速22は「2段目→3段目」の条件（初速 ≥ 19.305）を満たすので、DoubleをCRJで置き換えてもTJへ繋がる。RF中でもCRJは18で上書きされないので、RF中にDoubleをCRJでoverrideした後Tripleへ繋がるというWiki記述と整合する（§4.10）。
+
+元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.5（帽子キャッチ直後のjump） / [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §2（`PlayerJudgeCapCatch::judge`）・§3.3（CRJはForceRunより先） / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
+
+RE裏付け: 一致（catch後の有効frame）— [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §2 の関数表は `PlayerJudgeCapCatch::judge` = `PlayerCounterAfterCapCatch::isCapCatch()`（`EnableActionFrameCapCatch` 10 以内）かつ `rs::isEquipCapCatched` と記載。[LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.5 は同じ点を [推定] のまま残しており、RE資料内で確度の表記が分かれている。
 
 ### 8.10 振り（motion）とボタンの受け付け一覧
 
@@ -1264,6 +1561,8 @@ CRJの初速22は「2段目→3段目」の条件（初速 ≥ 19.305）を満�
 
 ゲーム側の振り判定には**trigger化もcooldownも無い**。振り解析器が2f続けて真を返すと、HCT・Dive・呼び戻し・Roll等は2回反応しうる。Cap Throwだけは先行入力のガードと投げ開始時のresetで二重投げを抑えている。
 
+元ソース: [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §5.1 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §2–§4
+
 ### 8.11 Cappy（HackCap）の内部state名（1.0.0 code）
 
 [Game code 1.0.0]（state名）/ [Game code推定]（各stateの意味は名前と参照箇所からの推定）
@@ -1272,13 +1571,19 @@ Cappy本体（`HackCap`）は次のnerve stateを持つ: `Throw`（投げ）、`
 
 - 飛行中として扱われ、最大飛行速度が切り替わるのは `Return` / `Rebound` 中（`HackCap::getFlyingSpeedMax`, `isFlying`）。[Game code推定]
 - capture中の入力は、jump/action/swingとも**Mario用の判定関数をそのまま呼ぶ**wrapper（`rs::isTriggerHackJump` 等）。capture中の「振り」は `PlayerInput::isTriggerSwingActionMario` と同じ判定。[Game code 1.0.0]
-- 各stateの持続frame・速度・軌道の数値はcode未確認。8.2以降のframe tableはWiki/Discord由来のまま扱う。
+- 各stateの持続frame・速度・軌道の数値はcode未確認。8.2以降のframe tableはWiki/Discord由来のまま扱う。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/hackcap/hackcap_nerve_refs.txt`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/hackcap_nerve_refs.txt) / [LunaKit RE `re-batch2/hackcap/hack_input_map.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/hack_input_map.tsv) / [LunaKit RE `re-batch2/hackcap/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/README.md) / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §5.2（capture中の入力wrapper）
+
+注（RE資料の状態）: HackCapのnerve名は作業途中の `re-batch2/hackcap/` の抽出データで、検証ラベルが無い [未検証]。抽出データ上、`isFlying` が参照するのは `Return` だけで、`Return` / `Rebound` の両方を見るのは `getFlyingSpeedMax`。
 
 ---
 
 ## 9. Grounded Cap Throw / Cap Throw Redirect
 
 [Wiki] <https://smo.wiki/Grounded_cap_throw>
+
+[未RE] Grounded CT中のvelocity redirect・15fの5% decay（`PlayerStateSpinCap` の地上処理）はRE資料では未解析。
 
 ### 9.1 RCだけの性質ではない
 
@@ -1303,6 +1608,8 @@ Grounded CT直後にJumpすると、CTで変えたFacingに対してではなく
 
 Motion CTは同じredirect ruleを使う。現行Wikiでは**motion throw後のRCJはstandard throwより5f早くJump可能**と整理されている。
 
+RE裏付け: 一致（motion throw後のRCJが5f早い = 投げフレーム 12 − 7）。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.3
+
 ### 9.4 Ice
 
 Iceではredirect規則が異なる。backward / near-backwardを除いて入力方向へより直接redirectしやすく、angled Grounded CT後のJumpもredirect後方向を持つ。このため通常groundと同じRCJ setupをそのまま使わない。
@@ -1312,6 +1619,8 @@ Iceではredirect規則が異なる。backward / near-backwardを除いて入力
 ## 10. Cap Bounce
 
 [Wiki] <https://smo.wiki/Cap_bounce>
+
+[未RE] Cap Bounceの判定（Cappy側のsensor・踏み判定・cone）とCB後の初速の対応はRE資料では未解析（数値の一致は Appendix B-2 のみ）。
 
 ### 10.1 基本requirements / fully extended
 
@@ -1358,6 +1667,8 @@ CB成立は次のいずれか。
 - 通常CB/capture側: landing/ground movement、ledge、pole等でrefresh。buffered immediate Jumpではrefreshされない。Slope Vaultはfirst possible frameを避ければrefresh可能。GPからground接触直前last-frame Diveでもrefresh。
 - WJ側flag: landing/ground movement/poleではresetされるが**ledgeではresetされない**。一方、trampoline/taxi/umbrella等のvery bouncy objectでresetされる。
 
+RE裏付け: 一致（別flagであること）— CB / Cap jump側は `PlayerCapActionHistory`、wall jump側は `PlayerWallActionHistory` という別オブジェクト。各flagを戻す条件（landing・ledge・pole等）は [未RE]（puppet時の `clearLandLimit` / `reset` のみ確認）。— 元ソース: [LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md) §1.2 / [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) §1・§3
+
 ### 10.4 偽シラネ（仮称）
 
 [Discord 2024-06-21〜23]
@@ -1395,6 +1706,8 @@ CB成立は次のいずれか。
 - peak約42u / 7f。
 - Roll Boost可能になるまで代表的に16f。
 
+RE裏付け: 一致（定数）— 初速20 = `SlopeRollingSpeedStart`、+10.5 = `SlopeRollingStartJumpPower` 12 − 重力1.5。Roll 1f目の処理は [未RE]。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
+
 ### 11.2 GP / SP Roll
 
 - initial horizontal **30 u/fr**。
@@ -1405,6 +1718,8 @@ CB成立は次のいずれか。
 - flatでspeed <17程度になるとRoll終了。
 - downhillでは現行Wiki上、加速度は **`0.02 * slopeAngle` u/fr²**、上限 **0.6 u/fr²**。ただしvery shallow slopeは挙動が異なる可能性が明記されている。
 - uphillのexact deceleration式は現行Wikiでもunknown。joystickをslope方向へholdするとspeedをより保持できる。
+
+RE裏付け: 一致（定数）— 30 = `SlopeRollingSpeedBoost`、35 = `SlopeRollingMaxSpeed`、0.2% / 0.1% = `SlopeRollingBrake` 0.998 / `BrakeOnSkate` 0.999、17 = `SlopeRollingSpeedEnd`、0.6 = `SlopeRollingAccel`。坂の加速式は [未RE]（`PlayerStateRolling` は未解析）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 ### 11.3 Roll Boost floors
 
@@ -1423,6 +1738,8 @@ CB成立は次のいずれか。
 
 Unboosted以降の一般ground capは35（特殊slope transition等は別扱い）。
 
+RE裏付け: 一致（20 + 段×`SlopeRollingReStartMaxAdd` 3、判定間隔 `SlopeRollingReStartInterval` 15f）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §2（ローリング再加速）
+
 ### 11.4 Roll 1f目の特殊性
 
 [Discord観測 2025-11-30]
@@ -1435,6 +1752,8 @@ Xiivlerの重要観測:
 - Bowser’sの一例: frame1 total **38.735 u/fr**、direction **26.55° downward**。frame2でもtotal38.735のままhorizontal化し、そこから**10.5 vertical**が入る。
 - fixed 30° slopeでもXiivlerは当時exact first-frame roll-boost equationを特定できなかった。
 
+[未RE] Roll 1f目の処理（`PlayerStateRolling`）はRE資料では未解析。
+
 ### 11.5 Slope中のRoll tilt interpolation
 
 [Discord観測]
@@ -1442,6 +1761,8 @@ Xiivlerの重要観測:
 Rollで新しいslopeへlandしてもMario rotationは即surfaceへsnapしない。観測modelでは、**毎frame surfaceとの差の約15%だけ近づく**。
 
 30° slopeなら1f目のtiltは約4.5°。これはRCC/Slope Skew理解に重要。
+
+[未RE] tilt補間の定数はRE資料では未解析。
 
 ### 11.6 Consecutive Roll restartのdecomp model
 
@@ -1475,9 +1796,11 @@ newSpeedH = clamp(speedH + multiplier * accel,
 
 Roll再加速の判定はRoll開始からの経過が `SlopeRollingReStartInterval` = **15f** 以上で行う。強さの区分には、振りなら `SlopeRollingReStartSwing` = **0**、ボタンなら `SlopeRollingReStartForce` = **60** / `SlopeRollingReStartCharge` = **40** を閾値として使う。`SlopeRollingReStartAccel` = 6.0、`SlopeRollingReStartMaxAdd` = 3.0。
 
-[Game code推定] 閾値0の振りは常に「charged」側に分類される。比較対象のカウンタの意味は未解析だが、§11.9「Motion Roll Boostはfailed boostにならない」・上の「third consecutive roll かつ motion-triggered」と整合する。
+[Game code推定] 閾値0の振りは常に「charged」側に分類される。比較対象のカウンタの意味は未解析だが、§11.9「Motion Roll Boostはfailed boostにならない」・上の「third consecutive roll かつ motion-triggered」と整合する。 [未RE]
 
 重要なのは、**この式だけがSlope Roll全体ではない**こと。ground判定、surface normal、`PlayerActionSlopeSlideControl`、first-roll frame、landing時のtilt interpolation等が別に作用する。旧簡易式は本文のcurrent formulaとして使わない。
+
+元ソース: [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §2（ローリング再加速 `0x47bafc` 付近の比較） / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) / [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」
 
 ### 11.7 Sand Effect / Grounded QT-like Roll
 
@@ -1563,6 +1886,10 @@ Motion ThrowもGrounded CT redirect ruleを使い、redirect physics自体はsta
 - motion inputの「small input delay」は振り判定の仕組みで説明できる: ゲームは加速度の大きさの**6f移動平均がピークに達したフレーム**を振りとするため、加速度を入れたフレームでは成立せず、上昇が止まった次以降のフレームで成立する（§25.2.1）。現行TSV-TAS-2のmotion macroを1fだけ入れた場合は**ちょうど1f後**。
 - 5f早いJumpは、振りの投げフレーム7とボタンの投げフレーム12の差（PlayerConst既定値）。
 
+[Wiki] Roll cancel <https://smo.wiki/Roll_cancel>（rev 10864）/ Grounded cap throw <https://smo.wiki/Grounded_cap_throw>（rev 11068）: 「motion inputにはslight delayがある」「motion throw後は通常CTより**5f早くJump**できる」の2点のみ記載。delayのframe数・振り判定の仕組みは**Wiki記載なし**。→ code（6f移動平均のpeakで成立、macro 1f入力なら1f後／投げframe 7 vs 12）と矛盾なし。
+
+元ソース: [LunaKit RE `JoyPadAccelPoseAnalyzer.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/JoyPadAccelPoseAnalyzer.md) §2.5 / [LunaKit RE `re-batch/analyzer/sim_result_default.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/sim_result_default.md) （1fだけ入れたmotionが1f後に成立） / [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.3 / [LunaKit RE `README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/README.md) §7
+
 ### 12.6 Long-fallでのoptimal RC
 
 [Movement Data]
@@ -1590,6 +1917,8 @@ GP Roll後、falling distanceによってoptimal CT typeが変わる。
 ## 13. Quickturn Roll
 
 [Wiki] <https://smo.wiki/Quickturn_roll>
+
+[未RE] 本章のQT Roll（Rolling開始時の向き・速度処理）はRE資料では未解析。
 
 ### 13.1 原理
 
@@ -1645,6 +1974,8 @@ Visualizerの「velocity before Mario crouches」は**TurnPoint中のvelocity**�
 
 ## 14. RCB / Shirane Bounce
 
+[未RE] 本章（RCB・Shirane・偽シラネ）はCap Bounce / HackCap側の処理で、RE資料では未解析。
+
 ### 14.1 Roll Cancel Bounce
 
 [Wiki] <https://smo.wiki/Roll_cancel_bounce>
@@ -1673,6 +2004,8 @@ GPJ/SPから高さを作るsetupが代表的。MoonではDiveせずfallしてCB�
 ---
 
 ## 15. Slope Movement / Jumpfire / Divefire
+
+[未RE] 本章（slope上の速度・Jumpfire / Divefire）の処理はRE資料では未解析（坂の「立てる角度」だけ §2.7 で確認済み）。
 
 ### 15.1 slopeでは速度とrotationを分ける
 
@@ -1751,6 +2084,8 @@ Rocket Flower中はforward speedを保持しやすいが、あるtestではslope
 - underwater Double/Triple Throwは不可だが、throw chainのcountには入る。
 - water landing後 **9f**で可能。
 
+RE裏付け: cap 13 は `SwimSurfaceSpinCapSpeedMaxH` と一致。差異: effect 46f に対し `SwimSurfaceSpinCapFrame` 既定値は 45（1f差、数え方の差か未確認）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
+
 ### 16.2 Surface Swimming
 
 - soft cap **9**。
@@ -1758,6 +2093,8 @@ Rocket Flower中はforward speedを保持しやすいが、あるtestではslope
 - decay2.5%/fr。
 
 Neutralでsurface swimから離れるとFalling from Surface Swimmingへ。
+
+RE裏付け: 一致（定数）— `SwimSurfaceSpeedMaxH` 9、`SwimSurfaceAccelH` 0.25、`SwimBrakeRateH` 0.975（Appendix B-2）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 ### 16.3 Swimming (A/B)
 
@@ -1882,6 +2219,8 @@ GPJ:
 - direction stickをholdするとJumpが**1f遅れる**。
 
 [Game code 1.0.0]（`PlayerJudgeStartWaterSurfaceRun`）RF等の強制dash中に水面へ下降すると、**強制dash中、水面を検出、水面からの距離 ≥ −0.001、velocityが重力方向（下降中）** の全条件で水面走り（Run state）へ入る。Jump中に成立した場合は着地処理を通らないので連続Jump chainが進まない（§4.10）。水面として検出されるのは `WaterArea` と自然水面（`Water` / `IceWater`）だけ。
+
+元ソース: [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §2（`PlayerJudgeStartWaterSurfaceRun::judge`）・§5.1（水面検出の対象） / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 ### 16.14 underwater turn
 
@@ -2016,6 +2355,17 @@ Hover中にblock breakへ入ると「fallが遅くなる」例があり、sknoll
 
 [Game code推定] したがって2Dでは1回の振りで、A/Bを最大16f押したのと同等の可変Jumpになりうる。
 
+```cpp
+// PlayerInput::updateInput2D（振り解析器の update より前に呼ばれる = 前フレームの振りを読む）
+if (is2D(dim) && isIn2DArea(dim)) {
+    if (!mIsDisableInput && mPose1->isSwingAnyHand()) m2DSwingJumpHold = 15;
+    else m2DSwingJumpHold = al::converge(m2DSwingJumpHold, 0, 1);
+} else m2DSwingJumpHold = 0;
+// isHoldJump(): 2Dエリア内なら m2DSwingJumpHold > 0 でも true / isTriggerJump(): 2Dエリア内なら振りでも true
+```
+
+元ソース: [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §3「updateInput2D の振り→ジャンプ保持」・§5.1 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §2
+
 ---
 
 # IV. Glitch / Collision / Skew
@@ -2023,6 +2373,8 @@ Hover中にblock breakへ入ると「fallが遅くなる」例があり、sknoll
 ## 17. Classic Skew
 
 [Wiki] <https://smo.wiki/Skew>
+
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
 
 ### 17.1 定義
 
@@ -2086,11 +2438,15 @@ Xiivler:
 - slope landing直後のSpindrillではspindrill skewが残る例。
 - Spinthrow clipではSpinでupright -> CTでdownward slopeへsnap、というskew changeでwallへ入ると説明された。
 
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+
 ---
 
 ## 19. RCC
 
 [Wiki] <https://smo.wiki/Roll_cancel_clip>
+
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
 
 ### 19.1 現行基本model
 
@@ -2149,6 +2505,8 @@ RCCは1.0/1.1より**1.2+でprecise**になったとWikiに整理されている
 
 ## 20. Surface Clip / Rocket Flower Clip / DSWC / Seam / Ledge / Corner
 
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+
 ### 20.1 まとめて一mechanismにしない
 
 2026-07のPlacid/Intral議論では、RCC・Rocket Flower clip・Surface ClipなどをSlope Skewの広い観点で関連付けつつも、**speedが効く理由は同じではない**と整理された。
@@ -2190,6 +2548,8 @@ slanted surfaceとwallの境界でCTしclipするfamily。**<=1.1**で可能、1
 
 ## 21. Upwarp
 
+[未RE] 本章の現象（collisionの押し戻し・skew・clip）に関わる `PlayerCollider::collide` / `calcResultVec*`、地形collision（`CollisionParts` / Octree）はRE資料では未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+
 ### 21.1 Movement Data基準表
 
 Condition: **Dive / horizontal 20 u/fr**。
@@ -2227,6 +2587,8 @@ Xiivlerのledge test:
 ## 22. 2P Cappy / CRC
 
 [Wiki] <https://smo.wiki/Cappy_return_cancel>
+
+[未RE] 2P Cappy（おすそわけ）側の帽子処理はRE資料では未解析（2P入力関数の一覧のみ）。— 元ソース: [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §5.3
 
 ### 22.1 CRCの概念
 
@@ -2375,6 +2737,8 @@ Speedupはgame内delta timeを変更していない。`HakoniwaSequence::update(
 
 [Game code 1.0.0] 1 host frameで1回しか走らず、倍率回数走らないもの: HID入力更新（hold/trigger/release以外のrepeat・押し続けframe数・stick由来button bitを含む）、motion addonの更新、`GameSystem` のaudio system更新、描画。倍率回数走るもの: scene更新全体（hitstop counter、actor、`control()`、play time）、Sequence更新、振動pattern。STASはscene更新ごとにhold/trigger/releaseを書くのでbutton入力自体は1 frameずつ正しく入る。[Game code推定] menuのrepeat操作などrepeat値に依存する処理はspeedup中に1xと異なり得る。
 
+元ソース: [LunaKit RE `re-batch2/scene-stop/lunakit-frame-control.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/lunakit-frame-control.md) §3（1 frameに1回だけ走るもの / orig ごとに走るもの） / [LunaKit RE `re-batch/frame-loop/frame-loop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/frame-loop.md) §1–§2 / [LunaKit RE `re-batch/frame-loop/tas-frame-mapping.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/tas-frame-mapping.md) §2.2
+
 ### 24.3 TAS frameも倍率分進む
 
 LunaKitは`al::Scene::movement()`にもhookし、`runTas(scene)`からSTAS `updateNerve()`を呼ぶ。`STAS::exeUpdate()`は最後に`mCurFrame++`するので、active Stage Sceneで`Scene::movement()`が通常どおり呼ばれる限り、追加game updateごとに**STASも1 logical frame進む**。
@@ -2405,6 +2769,8 @@ CPUが処理に追いつかなければwall-clock speedは指定倍率未満に�
 
 [Current code + Game code 1.0.0、影響は推定・実機未確認] Stage Pauseはscene更新を止めずsceneのnerveだけを差し替える方式で、コマ送り1回 = scene更新1回。一方hitstop counterはnerveと無関係にscene更新ごとに減る（§29.6）。そのため**hitstop中に手動pause・コマ送り・Speed Until Frameの自動pauseをかけると、pause中にhitstopの残りが消費され、pauseなしの再生とactor更新timingがずれ得る**。編集地点をhitstop中に置かない、またはhitstop区間は通し再生で確認する方が安全。Stage Pause中もplay timeは加算され、「Camera during Stage pause」を有効にするとpause中にカメラが動き、解除後のカメラ基準stick入力が変わり得る。
 
+元ソース: [LunaKit RE `re-batch2/scene-stop/lunakit-frame-control.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/lunakit-frame-control.md) §2.1–§2.3 / [LunaKit RE `re-batch2/scene-stop/hitstop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/hitstop.md) §1.1
+
 ### 24.7 Speedupとdesyncの可能性
 
 [実装からの推定]
@@ -2414,6 +2780,8 @@ HakoniwaSequence updateをN回進めても、async file I/O、別thread、GPU、
 [Game code 1.0.0] game logicで実時間（`nn::os::GetSystemTick`）を読むのは `KickStone` 初期化、ムーン取得state生成、TimeBalloonの待機、`al::initRandomSeedByTick`、World resource loader、audio level検出だけで、CPU counterの直接読みもない。**hitstop・ポーズ・デモ等のframe単位timerはspeedupでもずれない**。
 
 一方、BGMの拍を読む処理（`al::isTriggerBeat` / `isTriggerMeasureTop` / `getCurBeat` / `BgmBeatCounter`）の利用者に、2Dコイン（`Coin2DCityDirector`）、`CandlestandBgmDirector`、`SessionMusicianBgmController`、`RhyhtmInfoWatcher`、`IndicatorDirector`、NPCダンス等のBGM同期animation、Marioの効果音制御がある。[Game code推定] 拍がaudioの実再生位置から来る場合、speedup・slow・コマ送り・処理落ちでgame frameと拍の対応が変わり、拍依存objectの再現性に影響し得る（拍の取得元は未確認）。
+
+元ソース: [LunaKit RE `re-batch2/scene-stop/lunakit-frame-control.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/lunakit-frame-control.md) §3（注意点3・4） / [LunaKit RE `re-batch2/scene-stop/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/README.md) 「LunaKit で使うときの要点」10
 
 ### 24.8 TAS frameとgame更新回数の対応
 
@@ -2433,6 +2801,8 @@ HakoniwaSequence updateをN回進めても、async file I/O、別thread、GPU、
 - `GO` を `FRAME G` に置くと、旧stageは FRAME G の入力で最後のactor更新をして遷移し、**新stageの最初のactor更新に FRAME G+1** が使われる。同一stage内のロードはcounterが止まるのでずれない。
 - **国移動演出の間はcounterが進み、その長さは読み込み時間で変わる**（§29.9）ので、国をまたぐ区間は入力位置がずれ得る。
 - hitstop中もTAS frameは進むが、その入力はMarioに読まれない（§29.6）。
+
+元ソース: [LunaKit RE `re-batch/frame-loop/tas-frame-mapping.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/tas-frame-mapping.md) §2.1–§2.3 / [LunaKit RE `re-batch/frame-loop/frame-loop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/frame-loop.md) §3
 
 ### 24.9 TP後のMarioの状態
 
@@ -2456,9 +2826,23 @@ LunaKitのTP（STAS `TPMARIO`、actor list、scene reload等）は、Marioを一
 | Combo counter | 0 |
 | 連続Jump chain | 直接は触らない。Waitなら猶予が進み10fで消える、Fallなら次frameでclear [Game code推定] |
 | camera | puppet処理はcameraを触らない。通常の追従で新位置へ動く |
-| capture中 | capture対象へdemo開始の通知を送る（checkpoint warp中は転送通知）。capture対象側の挙動は未解析 |
+| capture中 | capture対象へdemo開始の通知を送る（checkpoint warp中は転送通知）。capture対象側の挙動は未解析 [未RE] |
 
 rotを指定しないTPでは向きがそのまま残る。
+
+```cpp
+// PlayerActorHakoniwa::endDemoPuppetable（抜粋）
+endPlayerPuppet();                                         // PlayerCapActionHistory::clearLandLimit など
+if (bind中) { /* sendMsgBindKeepDemoEnd */ al::setNerve(this, &NrvBind); return; }
+if (rs::updateJudgeAndResult(mJudgeInWater[0])) { al::setNerve(this, &NrvSwim); return; }
+rs::resetCollision(mCollider);                             // 接触なし・前回位置 = 現在位置（旧位置からのsweepなし）
+mCollider->updateCollider(gravity * GravityMove);          // 重力方向へ 7 だけ試しに衝突計算（移動量は捨てる）
+if (rs::isCollidedGround(mCollider)) { al::setNerve(this, &NrvWait); /* EDemoEndTrigger */ }
+else                                 { al::setNerve(this, &NrvFall); }
+rs::resetCollision(mCollider);
+```
+
+元ソース: [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) §1–§4 / [LunaKit RE `re-batch2/scene-stop/demo.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/demo.md) §4
 
 ---
 
@@ -2502,11 +2886,15 @@ STAS実行中はhookした`NpadController::calcImpl_()`のoriginalをskipする�
 - STASでY/Xをholdし続けると、Chain Chomp待機中は「Y/X release」が毎フレーム成立する。実機と逆に近い挙動なので、Chain Chomp/Bowser captureのrelease依存の入力はSTASと実機で結果が変わりうる。Marioのmovementには影響しない。
 - 斜め最大入力（√2）は実機で到達できない。PlayerInput側で再clampされるかは未確認なので、§25.3のlegality議論では「STAS integer pairは長さ1以下に収める」ことを前提にする。
 
+元ソース: [LunaKit RE `re-batch/input/02_NpadController_calcImpl.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/input/02_NpadController_calcImpl.md) 「スティック変換」・「ボタン対応表」・「ctor で設定するスティック閾値」 / [LunaKit RE `re-batch/input/03_Controller_calc.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/input/03_Controller_calc.md) 「updateDerivativeParams_」・「getStickHold_」 / [LunaKit RE `re-batch/input/05_al_input_functions.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/input/05_al_input_functions.md) / [LunaKit RE `re-batch/input/06_tas_injection_comparison.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/input/06_tas_injection_comparison.md) 「比較表」 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §3（releaseを使う判定）
+
 ### 25.2 Motion
 
 STAS `MOTION` commandはcurrent hakkunでaccelerometer valueとgyro angular velocityを書き、**gyro directionは任意orientationをscriptから注入せず`Matrix33f::ident`へ強制**している。したがってcurrent STAS motionを「実Joy-Conのorientation matrixまで完全再生」と解釈しない。
 
 `JoyPadAccelerometerAddon::calc()` / `PadGyroAddon::calc()`もSTAS running中はoriginalをskip。
+
+RE裏付け: 一致（STAS実行中は姿勢 = 単位行列、addonの `calc()` をskip）。— 元ソース: [LunaKit RE `JoyPadAccelPoseAnalyzer.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/JoyPadAccelPoseAnalyzer.md) §3 / [LunaKit RE `README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/README.md) §7
 
 #### Motion macroとraw STAS MOTIONを分ける
 
@@ -2573,6 +2961,19 @@ dir = normalize(−gy, −gx)          // gは角速度、x>0 = 右, y>0 = 上
 - **macroを入れた1f後に1fだけ成立**する。
 - 連続2fのmacroは1回扱い（後のフレームの1f後に成立）。1f空けると2回成立。
 - センサー1個扱いなら片手macroでも左右両方が立ち、Cap Throwでは片手の横振り・上振りが両手扱いへ格上げされる（8.2.1）。STAS中にゲームが何個と認識するかは未確認。
+
+```cpp
+// JoyPadAccelPoseAnalyzer::update 冒頭（立ち上がりフラグ。mHist1 は前フレームの calcHistory の結果）
+thrL = mIsSwingLeft ? 0 : mSwingBorder.y;          // rise 0.2。立った後は 0（d > 0 の間維持）
+mIsSwingLeft = thrL < histL.mHist1;                // mHist1 = 2·(avgM − 前のavgM)
+// 判定（右手も同形）
+bool isSwingLeftHand() const {
+    return mIsSwingLeft && histL.mHist1 <= 0       // 上昇が止まった = avgMのピーク
+        && histL.mHist0 >= mSwingBorder.x;         // peak 1.3（PlayerInput ctor の setSwingBorder(1.3, 0.2)）
+}
+```
+
+元ソース: [LunaKit RE `JoyPadAccelPoseAnalyzer.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/JoyPadAccelPoseAnalyzer.md) §1.1・§2.1–§2.6 / [LunaKit RE `re-batch/analyzer/queries.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/queries.md) / [LunaKit RE `re-batch/analyzer/sim_result_default.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/sim_result_default.md) （macro表の再現） / [LunaKit RE `re-batch/analyzer/sim_result_dev1.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/sim_result_dev1.md) （センサー1個） / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §2
 
 ### 25.3 物理Joy-Con legality
 
@@ -2686,6 +3087,8 @@ Cascadeのようにreload -> TP start -> demo -> B直前解除、というsync w
 - puppet開始で持ち物は離される。puppet終了で `CapActionHistory::clearLandLimit` が呼ばれる。
 - commandはそのframeのactor更新の前に適用されるので、state変更はそのframeのMario更新から反映される。[Game code推定]
 
+元ソース: [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) §1–§4 / [LunaKit RE `re-batch2/scene-stop/demo.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/demo.md) §4 / [LunaKit RE `re-batch/frame-loop/tas-frame-mapping.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/tas-frame-mapping.md) §2.1
+
 ### 27.4 2P switching
 
 [Current code]
@@ -2744,6 +3147,8 @@ current STAS injectionはgyro angular velocityとaccelを直接書き、directio
 
 [Game code 1.0.0] capture側の振り利用: 左右方向（振り方向のx符号）を読むのはTsukkun・Hosui・Yukimaru等、左右の手を区別するのはKoopaCapのパンチ・Sphinx ride・Bros・Pukupuku・CornBoy（右のみ）・IceClimber。一般のcapture中の振りは左右どちらの手でも同じ判定。
 
+元ソース: [LunaKit RE `JoyPadAccelPoseAnalyzer.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/JoyPadAccelPoseAnalyzer.md) §1.1・§2.4（ロール角と方向） / [LunaKit RE `re-batch/input/04_addons.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/input/04_addons.md) 「JoyPadAccelerometerAddon::calc」・「PadGyroAddon::calc」（座標変換 C(v)） / [LunaKit RE `re-batch/analyzer/users.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/users.md) §2（capture側の利用者） / [LunaKit RE `re-batch/analyzer/PoseAxisDir.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/PoseAxisDir.md) （PlayerInputでは無効）
+
 ---
 
 ## 29. 実際のTAS workflow
@@ -2794,11 +3199,19 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 | ロード中 | **×** | × | × | × | 止まる | 止まる |
 
 - 「つづける」後のポーズ解除は WaitDraw 3 step → menu終了アニメ完了まで End、その後Playへ戻る。
+
+[Wiki] Pause buffering <https://smo.wiki/Pause_buffering>（rev 10958）/ Snapshot buffering <https://smo.wiki/Snapshot_buffering>: ポーズを閉じるときには**解除の遅れ（unpause delay）**があり、button入力がまだ解除中に入ってしまうことがある。**スナップショットモードの終了には遅れがない**ので、button入力のbufferにはsnapshot buffering、button無しの精密なstick操作（capless trickjump等）には遅れを準備時間に使えるpause bufferingが向く。→ code（ポーズ解除は WaitDraw 3 step + End）と一致。スナップショット終了のstep数、解除までの正確なframe数は**Wiki記載なし**。
+
 - スナップショット中は表示が30fps（VBlank間隔2）になるが、logic 1回 : draw 1回は変わらない。frameの数え方は同じで、実時間あたりのframe数が半分になる（`setVBlankWaitInterval`）。
 - **デモ・ポーズ中にもhitstopの残りが消費される**（hitstop counterはscene更新ごとに減り、sceneのstateと無関係なため）。
 - ポーズ・マップ・スナップショット中はMarioが更新されないので、Marioの入力読み取り・速度・timer・buffer・Cappyはすべて止まる。HIDの入力更新だけは毎frame走るが、Marioには読まれない。
 - TASでの影響: ポーズを挟んでもMarioのstateは進まないが、ゲーム側のhitstop残りとplay timeの扱いは状況で違う。ロード中のframeはscene側に存在しない。
-- 未解明: 会話デモ（DemoTalk）の更新範囲、amiibo touch・skip guideのstep数。
+
+[Wiki] <https://smo.wiki/Moon_animation_skip>（rev 11016, stub）: **Moon animation skip（MAS）**は、Moonを出すcutsceneを起こし、frame timeが再開する瞬間にcapture中のactorが死ぬ（例: Lava Bubbleが地面に当たる、Cheep Cheepが水外に長くいる）ことで、そのcaptureがMoonに触れているとMoon取得cutscene中にMarioが放り出され、**通常playのように操作できる**glitch。cutsceneは通常の長さから30秒以上まで延びる。cutsceneを継続させる条件は不明。code側のMoon取得デモ中の更新範囲（上表: Marioは○、一般actorは×）との関係は未RE。
+
+- 未解明: 会話デモ（DemoTalk）の更新範囲、amiibo touch・skip guideのstep数。 [未RE]
+
+元ソース: [LunaKit RE `re-batch/frame-loop/frame-loop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/frame-loop.md) §2.2–§2.3 / [LunaKit RE `re-batch2/scene-stop/pause-menus.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/pause-menus.md) §2 / [LunaKit RE `re-batch2/scene-stop/lunakit-frame-control.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/lunakit-frame-control.md) §2.1 / [LunaKit RE `re-batch2/scene-stop/hitstop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/hitstop.md) §3
 
 ### 29.6 ヒットストップ（scene stop）
 
@@ -2827,7 +3240,22 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 - [Game code推定] **hitstop中のframeに入れたtriggerはMarioに読まれずに失われる**。holdは解除後にholdとして読まれる。TASではhitstop中のframeの入力は無駄になる前提で組む。
 - 実際にactorが止まるのはStageSceneが通常プレイ（またはミス・ワープ終端など通常更新を使うstate）のときだけ。デモ・ポーズ中はcounterが減るだけで止まらない。
 - TASでの影響: hitstop中もゲームのframeは進むので、LunaKitのTAS frameも1ずつ進む。hitstop明けに必要なtriggerは、解除後の最初の通常更新frameに置く。LunaKitのStage Pause・コマ送りはhitstop counterを止めないため、hitstop中にpauseすると再生とずれ得る（§24.6追記）。
-- 未解明: 停止frame数の実機計測、どの攻撃・reactionが何frame止めるか（romfsの `StopSceneFrame`）。
+- 未解明: 停止frame数の実機計測、どの攻撃・reactionが何frame止めるか（romfsの `StopSceneFrame`）。 [未RE]
+
+```cpp
+// al::SceneStopCtrl（decomp Matching、バイナリと一致）。update は al::Scene::movement の先頭で毎回1回
+void SceneStopCtrl::reqeustStopScene(s32 stop, s32 delay) {   // 綴りは原文のまま
+    if (mStopFrames <= 0 && mDelayFrames <= 0) mDelayFrames = delay;  // delay = IsStopSceneForHitEffect ? 2 : 0
+    if (mStopFrames < stop) mStopFrames = stop;                       // 加算せず max へ延長
+}
+void SceneStopCtrl::update() {
+    if (mDelayFrames >= 1)      mDelayFrames--;
+    else if (mStopFrames >= 1)  mStopFrames--;
+}
+bool isStop() { return mDelayFrames == 0 && mStopFrames > 0; }
+```
+
+元ソース: [LunaKit RE `re-batch2/scene-stop/hitstop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/hitstop.md) §1–§4 / [LunaKit RE `re-batch2/scene-stop/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/README.md)
 
 ### 29.7 メニュー / スナップショット / デモの開始判定順
 
@@ -2848,6 +3276,8 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 - ポーズ・マップの開始には wipeが開き切っていること、switch-onアニメ中でないこと等も必要。
 - hitstop中はこの判定自体を行わない（スナップショットだけは開ける）。
 - TASでの影響: menu用buttonを押したframeのMarioは通常どおり動く。押下frameにMarioがstage遷移・デモ開始を起こすとmenuは開かない。
+
+元ソース: [LunaKit RE `re-batch2/scene-stop/pause-menus.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/pause-menus.md) §1（1.1–1.4）
 
 ### 29.8 デモ（cutscene）の仕組み
 
@@ -2870,7 +3300,9 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 
 - デモ中もhitstop counterは減り、play timeは加算される。
 - TASでの影響: デモ明けのstateが接地判定で決まるため、デモ前のaction・速度は原則引き継がれず、Wait/Fallから再開する。Regaining Control（Appendix D）の数値はこの再開state以降のaction可能frame。
-- 未解明: どのデモがMario込みかの個別一覧、skip可能になるstep数、puppet開始/終了をゲーム側で誰が呼ぶか。
+- 未解明: どのデモがMario込みかの個別一覧、skip可能になるstep数、puppet開始/終了をゲーム側で誰が呼ぶか。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/scene-stop/demo.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/demo.md) §1–§4 / [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) §1・§3
 
 ### 29.9 stage遷移とロードのframe構造
 
@@ -2882,11 +3314,16 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 4. その次のframeで新sceneの最初のscene更新。
 
 - **ロードのframe数は固定ではない**（file I/Oとthread timing依存）。ロード中はscene更新もscene描画も呼ばれないが、HID入力更新は毎frame走る。
+
+[Wiki] <https://smo.wiki/List_of_notable_version_differences>（rev 12960）: **1.3.0以降はloading timeが速い**。本節のframe構造は1.0.0 codeのものなので、1.3.0+でロードの段数・待ちが変わっているかは未RE（§32.1の「1.3.0+: loading time改善」と同じ事実）。
+
 - 旧sceneがデモ・ポーズ等の通常プレイ以外にいると、遷移判定は通常プレイに戻るまで評価されない。
 - 国をまたぐ移動では、条件により `DemoChangeWorldScene`（オデッセイ移動演出）/ `WorldWarpHoleScene`（ワープ穴）/ `DemoSceneWithCinemaCaption`（墜落デモ）/ `TitleMenuScene`（演出なしロード画面）のどれかが現在sceneとして毎frame更新され、その裏で次の国のresource読み込みを待つ。**これらの演出sceneが続くframe数も読み込み時間で変わる**。
 - 新stageの最初のframeは、ロード中に固まっていたholdが前frameのholdとして扱われるため、ロード中から押し続けたbuttonはtriggerにならない [Game code推定]。新stageで必要なtriggerは最初の更新以降に押し直す。
 - TASでの影響: 同一stage内・stage間のロードはscene更新が止まるのでgame側のframeはずれないが、ロード時間そのものは一定でない。国移動演出は毎frame更新されるsceneなので、その長さのばらつきが入力位置のずれになる（LunaKitでは §24.8）。
-- 未解明: 210 step待ちになる遷移の条件、国移動演出の長さのばらつき幅。
+- 未解明: 210 step待ちになる遷移の条件、国移動演出の長さのばらつき幅。 [未RE]
+
+元ソース: [LunaKit RE `re-batch/frame-loop/frame-loop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/frame-loop.md) §3.1–§3.2 / [LunaKit RE `re-batch/frame-loop/tas-frame-mapping.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/tas-frame-mapping.md) §2.2
 
 ### 29.10 Stage遷移・scenarioの挙動（1.0.0 code）
 
@@ -2900,6 +3337,8 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 - race・風船のretryは `endStage` を経ずに同じstage・同じ入口で再loadする（`GameDataFunction::reenterStage`）。[Game code 1.0.0]
 - sub scenarioの種類によって、stage開始時にHPが通常modeへ戻る（LifeRecover）か、minigame dataがresetされる。sub scenario中は `ChangeStageArea` による遷移が無視される。[Game code 1.0.0]
 - 新sceneのload frame数は固定でない（sceneのkill → 削除 → 別threadでinit → 完了した次のframeから新sceneのmovement）。§29.9参照。
+
+元ソース: [LunaKit RE `re-batch2/stage-gamedata/stage-transition.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/stage-transition.md) §1.3–§1.5・§2–§5
 
 ### 29.11 Checkpoint warpの条件とframe（1.0.0 code）
 
@@ -2916,7 +3355,9 @@ Checkpoint warpは2段階で判定される。
 - 行き先は**常に現在kingdomのhome stage**で、選んだflag（またはOdyssey = `"Home"`）の位置から開始する。sub areaからでも同じ。`IsReturnPrevStage` の状態は解除される。scenarioは配置指定ではなくkingdomの進行で決まる。[Game code 1.0.0]
 - flag indexは「現在scenarioで有効なflagの何番目か」で数えられる（warp処理自体は取得済みかを見ない）。[Game code 1.0.0]
 - checkpoint flagに触れると、**60 frame後のautosave要求**が立つ（29.12）。[Game code 1.0.0]
-- 22.2のOCRC（checkpoint warp後のforced return）は、このhome stage + flag開始の再loadの後に起きる。[Game code推定]（OCRC自体はcode未確認）
+- 22.2のOCRC（checkpoint warp後のforced return）は、このhome stage + flag開始の再loadの後に起きる。[Game code推定]（OCRC自体はcode未確認） [未RE]
+
+元ソース: [LunaKit RE `re-batch2/stage-gamedata/checkpoint.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/checkpoint.md) §1–§3 / [LunaKit RE `re-batch2/stage-gamedata/savedata-autosave.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/savedata-autosave.md) §4.1
 
 ### 29.12 Moon取得の記録とautosave（1.0.0 code）
 
@@ -2945,6 +3386,8 @@ Checkpoint warpは2段階で判定される。
 - 60 frameの遅延counterはPlay nerve中だけ減る。pause menuのsaveとoptionのsave/copyはこの経路を通らない。[Game code 1.0.0]
 - autosaveの書き込みがgame frameの進行やRNGに影響するかは未確認。
 
+元ソース: [LunaKit RE `re-batch2/stage-gamedata/shine.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/shine.md) §2–§3 / [LunaKit RE `re-batch2/stage-gamedata/savedata-autosave.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/savedata-autosave.md) §4
+
 ---
 
 ## 30. RNG / Desync
@@ -2955,6 +3398,8 @@ Checkpoint warpは2段階で判定される。
 - Mechawiggler:比較的controllable。
 - Seaside tide。
 - Lost Kingdom tree bob等。
+
+[未RE] 上のexample（Goomba・Mechawiggler・tide・tree bob）と具体的な抽選処理の対応はRE資料では未整理。— 元ソース: [LunaKit RE `re-batch2/rng/03_users.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/03_users.md) §1.1・§5
 
 #### 30.1.1 RNGを進める処理（1.0.0 code）
 
@@ -2973,12 +3418,16 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 | 回転補間（`al::turnQuat` 系） | 今の向きと目標が**ほぼ真逆**のときだけ、微小な乱数摂動で3回消費 |
 | 待機animの開始frame（`al::startActionAtRandomFrame`）、破片の回転、コインの飛び出し速度 | actor出現時など |
 
+元ソース: [LunaKit RE `re-batch2/rng/02_timing.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/02_timing.md) §3 / [LunaKit RE `re-batch2/rng/03_users.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/03_users.md) §1–§1.1 / [LunaKit RE `re-batch2/rng/01_rng_core.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/01_rng_core.md) §3（`turnQuat` 系）
+
 #### 30.1.2 個別の抽選（1.0.0 code）
 
 - **土管迷路:** 各階層の正解出口は出口数の一様抽選。最上位の最初の正解はstage init時に決まるが、最初の出口に入るまで毎frameRNGを進める。下の階層は、前の階層で正解に入って出たframeで確定するので、**入るframeを変えると下の階層の正解が変わる**。はずれて最初に戻ると全階層を確定し直し、Moon出現時のbonus item条件も失う。[Game code 1.0.0]（処理）/ [Game code推定]（play上の意味）
 - **Bowser戦の帽子投げ（`KoopaStateThrowCap`）:** 帽子の「種類」をslotへ配るshuffleだけが乱数（damage段階ごとの種類数1/2/3、個数はlevelにより {1,3,5} または {1,2,3}）。**本物の帽子の位置は乱数を使わず**、shuffle結果と「同じdamage段階で何回目か」から決定的に選ばれる（最後の種類の個数が3〜6なら固定pattern表、それ以外は回数のmod）。[Game code 1.0.0]
 - **Mofumofu（壁に沈んで出てくる移動、どのbossかは未確認）:** 次のrailを一様抽選 → 半々でrail逆走 → rail上の開始点を抽選。[Game code 1.0.0]（処理）/ boss名は未確認
 - Mechawiggler・Goomba等、30.1のexampleとcode上の具体的な抽選処理との対応は未整理。
+
+元ソース: [LunaKit RE `re-batch2/rng/03_users.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/03_users.md) §2–§4
 
 ### 30.2 RNG initializationは一系統ではない
 
@@ -2992,6 +3441,8 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 - realisticな再現には「run startのtick」だけでなく、**各instanceがtickを取得する時点の相対時間**も整合させる必要がある可能性。
 
 したがって`same stage name => RNG完全固定`とは書かない。
+
+RE裏付け: 一部一致 — tick seedの独立instanceが複数あることは一致。差異: 再seedの位置はRE上 `StageScene::init` の前半（actor生成より前）で、「fully initializedした後」ではない（§30.2.1の差異注記）。— 元ソース: [LunaKit RE `re-batch2/rng/01_rng_core.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/01_rng_core.md) §4 / [LunaKit RE `re-batch2/rng/02_timing.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/02_timing.md) §1
 
 #### 30.2.1 1.0.0 codeで見たGlobalRandomとstage-name seed
 
@@ -3008,6 +3459,8 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 | seedに入るもの | **stage名だけ**。scenario番号・save data・時刻・outfitは入らない |
 | 例 | `CapWorldHomeStage` → seed `0xb1396e3f` |
 
+[Wiki] <https://smo.wiki/RNG>（rev 12710, 2026-10-03）: gameplayに効く処理の大半は**`GlobalRandom`（同時に1個だけ）**を使い、**stage load時にstageの内部名をhashした値でseed**される。そのため同じgameplayなら同じ敵挙動になり、TASが成立する。→ code（`al::initRandomSeedByString`、seedはstage名のみ）と一致。Wikiはalgorithm・hash式・seed値を記載していない。
+
 - 再seedの位置はStageScene initの**前半**（actor・layout生成より前）。その後のinit中にactorがRNGを消費する（例: 土管迷路の正解決定）。したがって**gameplay最初のframeのRNG状態 = stage名hashの状態 + init中の消費回数**で、actor構成が同じなら消費回数も同じになる。[Game code 1.0.0]（再seed位置）/ [Game code推定]（消費回数が一定であること）
 - StageSceneはstage入場・ミス後の再開・別stageへの移動のたびに作り直されるので、そのたびに再seedされる。[Game code推定]（ミス再開も新StageSceneである点）
 - **StageScene以外のscene（title、kingdom移動デモscene等）は再seedしない**。boot時のtick seedからの続きで動く。[Game code 1.0.0]
@@ -3017,6 +3470,16 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 > **差異:** 30.2のDiscord + RE（tetra）は「stageが**fully initializedした後**にstage name由来でseedし直す」と書く。1.0.0 code解析では、再seedはStageScene initの**前半（actor生成より前）**にあり、その後のactor initがRNGを消費する。「init完了後に再seed」と読むとinit中の消費を見落とすので、両記述を併記して、どちらの時点のことかはsourceごとに確認する。[Game code 1.0.0]
 >
 > 30.2の「1つのIL内でも複数RNG instanceがsystem tickからinitializeされる（Seaside TASが例示）」は、code側でもtick seedの独立instanceが複数確認できた（30.2.2）。ただしSeaside Kingdomの具体例にあたるinstanceはこの解析では特定していない。
+
+```cpp
+// sead::Random::init(u32)（seed展開）と al::calcHashCode（stage名hash）
+const u32 C = 0x6C078965;                                  // MT19937 の初期化定数
+mX = C * (seed ^ (seed >> 30)) + 1;   mY = C * (mX ^ (mX >> 30)) + 2;
+mZ = C * (mY ^ (mY >> 30)) + 3;       mW = C * (mZ ^ (mZ >> 30)) + 4;
+u32 h = 0; for (u8 c : stageName) h = h * 31 + c;          // StageScene::init → al::initRandomSeedByString(stageName)
+```
+
+元ソース: [LunaKit RE `re-batch2/rng/01_rng_core.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/01_rng_core.md) §1–§3 / [LunaKit RE `re-batch2/rng/02_timing.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/02_timing.md) §1 / [LunaKit RE `re-batch2/rng/03_users.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/03_users.md) §1.1（Player側の使い手）
 
 #### 30.2.2 GlobalRandomとは別のtick seed Random
 
@@ -3035,8 +3498,12 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 | Moon取得デモ（`StageSceneStateGetShine`） | グー/パー/チョキのposeを3択で選ぶ。条件によっては固定pose |
 | BGMの複数再生制御、light・noise texture | 音・描画のみ |
 
+> **差異:** [Wiki] <https://smo.wiki/RNG>（rev 12710）は、system clock tickでseedされるlocal `Random` を「fog・環境effect等、**gameplayに影響しない効果**に使う」と説明する。1.0.0 codeでは、tick seedの独立Randomのうち**段ボール箱の飛ぶ方向、雪玉レース相手の移動、`BossMagmaBulletDropper`の弾の順、積みコイン配置**などgameplayに効くものも確認できる（上表）。Wikiの説明は一般論として併記し、TAS再現性の判断ではcode側の表を優先する。
+
 - 雲・雷の描画、描画effectの一部は**固定seed**の自前Randomで、毎回同じ。[Game code 1.0.0]
 - TAS再現性に効きうるのは主に段ボール箱、雪玉レース相手、BossMagmaBulletDropper、積みコイン。Moon取得poseはposeが違うだけで、デモ長が同じなら無害と推定。[Game code推定]
+
+元ソース: [LunaKit RE `re-batch2/rng/01_rng_core.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/01_rng_core.md) §4
 
 ### 30.3 Async call order / Outfit influence
 
@@ -3051,13 +3518,19 @@ stage-name seedで同じstateへ入った系統でも、async loading / resource
 
 どのoutfit caseがどの原因かは未確定。
 
+RE裏付け: 一部一致 — load中のinit threadとmain threadの競合、BGM区間抽選によるずれはRE資料にある（§30.3.1）。outfit依存の経路は [未RE]。— 元ソース: [LunaKit RE `re-batch2/rng/02_timing.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/02_timing.md) §2・§4
+
 #### 30.3.1 Load中の競合とBGM区間抽選（1.0.0 code）
+
+[Wiki] <https://smo.wiki/RNG>: 同じ入力でもGlobalRandomの呼び出し回数が変わることがあり、原因はよく分かっていない。仮説として「さらに呼ぶかどうかを決める呼び出し」と**thread間のrace condition**が挙げられている。→ 下の1.0.0 code所見（init threadとmain threadがlockなしで同じ乱数を引く、BGM区間抽選が実時間依存）はこのrace condition仮説の具体的な経路候補にあたる。
 
 - StageSceneのinitは**別thread（init thread）**で走り、その間もmain threadは毎frame sequence・audio・load layoutを回す。乱数にはlockがないので、init threadの消費とmain threadの消費の順番はloadごとに入れ替わりうる。[Game code 1.0.0]（構造）/ [Game code推定]（実際の入れ替わり）
 - load中にmain thread側でGlobalRandomを引く経路として確認できたのは**BGM区間の重み付き抽選**（`al::BgmLine::update`）。sequence側のaudio更新はload中も動き、抽選は「再生中のBGM区間が終わったとき」に起きる。区間の終わりはaudio側の再生位置で決まるので、**このRNG消費はgame frame数ではなく実時間に依存する**。[Game code 1.0.0]（経路・条件）/ [Game code推定]（実時間依存）
 - したがって、random継続付きBGMが流れたままloadすると、GlobalRandomが1回ずれる可能性がある。ずれると以後の全抽選がずれる。[Game code推定]
 - load画面のlayoutはRNGを使わない。[Game code 1.0.0]
 - outfitについて: GlobalRandomのseedにoutfitは入らない（30.2.1）。outfitがRNGを動かす直接の経路として確認できたのはrandom着せ替えmode（`GameDataFunction::wearCostumeRandom`、ミス時にも呼ばれる）だけで、通常playでのoutfit依存desyncの原因は未特定。mesh/resource loadの時間差がload中の消費順に効く、という30.3の候補mechanismとは矛盾しない。[Game code推定]
+
+元ソース: [LunaKit RE `re-batch2/rng/02_timing.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/02_timing.md) §2 / [LunaKit RE `re-batch2/rng/03_users.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/03_users.md) §1.1（`wearCostumeRandom`）
 
 ### 30.4 System Tick control
 
@@ -3066,6 +3539,8 @@ stage-name seedで同じstateへ入った系統でも、async loading / resource
 tetraはboot後system tickが0起点に見える箇所を調査し、TASでrealistic RNGを扱う案として**初期tickを実機であり得るrangeから選び、その後のtick取得も経過時間に合わせる**modelを提案した。
 
 これはRNGを「好きなseedに直接固定」するより実機再現性を意識したarchitecture idea。まだ一般TAS workflowとして完成していない。
+
+RE裏付け: 一致（boot時のGlobalRandomと複数のRandomがsystem tickでseedされる）。tick固定のhook位置はRE資料にある。— 元ソース: [LunaKit RE `re-batch2/rng/01_rng_core.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/01_rng_core.md) §2・§4 / [LunaKit RE `re-batch2/rng/04_lunakit_hooks.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/04_lunakit_hooks.md) §4
 
 ### 30.5 Speedupとの関係
 
@@ -3076,6 +3551,8 @@ LunaKit speedupはlogical updatesを多重実行する一方、async systemsがw
 - **描画（draw）でGlobalRandomを消費する処理は通常playでは見つからなかった**（描画側の乱数使用はdebug camera用や自前Randomのみ）。speedupで描画を飛ばすこと自体ではRNGはずれないと考えられる。[Game code 1.0.0]（条件）/ [Game code推定]（全関数の網羅証明ではない）
 - 一方、BGM区間抽選は実時間（音声再生位置）で起きる（30.3.1）。speedupでは実時間あたりのgame frame数が変わるので、**BGM区間が切り替わるframeが1xと変わり、その時点からGlobalRandomがずれる**。speedup起因RNG desyncの具体的なmechanism候補。[Game code推定]
 
+元ソース: [LunaKit RE `re-batch2/rng/02_timing.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/02_timing.md) §3–§4
+
 ### 30.6 Camera / clipping依存の消費
 
 [Game code 1.0.0 / 推定部分は個別に明記]
@@ -3084,6 +3561,8 @@ LunaKit speedupはlogical updatesを多重実行する一方、async systemsがw
 - clipされている間はそのactorの乱数消費も止まるので、**camera位置・向きが変わると、同じ入力でもGlobalRandomの消費回数と敵の挙動が変わりうる**。[Game code推定]
 - 鳥の集まる場所の処理（`BirdGatheringSpotDirector`）は、明示的にcamera位置でclipping判定し、見えている場所の数だけ乱数を引く。[Game code 1.0.0]
 - 実用上: TAS中にcamera入力を変えるとRNG desyncの原因になりうる。Camera入力を変えた後に敵/bossの挙動が変わった場合はこの経路を疑う。[Game code推定]
+
+元ソース: [LunaKit RE `re-batch2/rng/02_timing.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/02_timing.md) §3 / [LunaKit RE `re-batch2/actor-system/02_execute.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/02_execute.md) §5
 
 ### 30.7 乱数値の変換式（予測用）
 
@@ -3104,6 +3583,8 @@ alの乱数APIは、どれも基本1回だけ乱数を進めて変換する。�
 
 - 整数の範囲抽選はfloat経由の切り捨てで、seadの `(u*max)>>32` 方式とは結果が一致しない場合がある。予測計算にsead側の式を使わない。
 - decompソースの `getRandomRadian` は定数 `6.2832f` と書かれているが、1.0.0の実際の定数は2π（`6.2831855`）。
+
+元ソース: [LunaKit RE `re-batch2/rng/01_rng_core.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/01_rng_core.md) §3・§5
 
 ---
 
@@ -3287,6 +3768,8 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Ledge Release |54| |12|1.5|8|ledge topから160u下開始、first9f accel不可 |
 | Roll Boost |42| |10.5|1.5|7| |
 
+RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − 重力、延長ありはPlayerConst値そのもの。§4.1、Appendix B-2）。B-2に対応する定数が無い行（Uncapture、Rainbow Spin、Ledge Release）と、GPの25f空中停止は [未RE]。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) / [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.2・§3.5
+
 ### Downward actions
 
 - Falling: `vY_new = previous -1.5`、gravity1.5、cap **-35**。
@@ -3332,6 +3815,8 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Underwater GP | `SwimDiveStartSpeed` 26.5、`SwimDiveBrake` 0.875 | | −26.5、0.875 decel（§16.6） | 値一致（対応は名前からの推定） |
 | Underwater GPJ | `SwimJumpHipDropSpeed` 27、`BrakeV` 0.98、`Gravity` 0.2、`MoveSpeedH` 3、`AccelH` 0.25、`PopJumpAdd` 7 | 27×0.98−0.2 = 26.26 | 26.26、2% decay後0.2、cap3 / .25、水面で+7（§16.6） | 値一致（対応は名前からの推定） |
 
+元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst.md) §1–§2 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) / [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.2–§3.5
+
 ### Horizontal / ground
 
 | Action | PlayerConst（既定値） | Movement Data / Wiki | 照合 |
@@ -3358,7 +3843,9 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Running coyote | `GravityMove` 7 | −7定速 | 値一致（対応は推定、§3.7） |
 | Waiting / Moonwalk coyote | `Gravity` 3 | −3 u/fr² | 値一致（対応は推定） |
 
-既定値のまま観測値を再現しない項目は今回の照合範囲では見つからなかった（Surface CTの1f差、WJのMoon値を除く）。走行加速（§3.2の式）、地上rotation、Roll first frame・tilt補間（§11.4/11.5）は、使うstate（Run / GroundMoveControl / Rolling）の中身が未解析で照合していない。
+既定値のまま観測値を再現しない項目は今回の照合範囲では見つからなかった（Surface CTの1f差、WJのMoon値を除く）。走行加速（§3.2の式）、地上rotation、Roll first frame・tilt補間（§11.4/11.5）は、使うstate（Run / GroundMoveControl / Rolling）の中身が未解析で照合していない。 [未RE]
+
+元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) / [LunaKit RE `re-batch2/player-physics/state_const_usage.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/state_const_usage.tsv)
 
 ---
 
@@ -3422,6 +3909,10 @@ Condition: maximum CT speed7 u/fr、no skew、not against wall、no vectoring、
 
 [Game code 1.0.0] Marioの入力判定には1f単位の入力無効タイマーがあり、Marioのstate処理（Jump・Fall・WallAir・Slope・Rolling・空中からのnerve変更・capture終了・Bind・配置直後・特定のcollision message）がこれを1にする。フレームFで1にされると**F+1の間はPlayerInputの全判定（ボタン・振り・スティック）が無効**、F+2で解除。Fの判定には影響しない。各stateが1にする条件は未解析なので、上表の1f差との対応は未確認。
 
+元ソース: [LunaKit RE `re-batch2/scene-stop/demo.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/demo.md) §4 / [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) §3 / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §1「入力無効タイマー」
+
+[未RE] 表の各frame値とデモ明けstate・入力無効タイマーの対応は未照合（各stateが入力無効タイマーを1にする条件は未解析）。
+
 ---
 
 # Appendix E. Motion Throw Handedness
@@ -3442,6 +3933,10 @@ Current STASのmotion format/macro syntaxへそのまま移植できるとは限
 [Game code 1.0.0] 1投目の片手motion throwのアニメ（`SpinCapStartLeft` / `Right`）は、**振り方向（gyro角速度の6f平均から作る2D方向）のx成分が正ならRight、それ以外はLeft**で決まる。純粋な上下の振り（x = 0）は**Left**になり、x成分がわずかでも正ならRightになる。投げの種類（左手/右手）は振った手で決まり、アニメの左右とは別。片手の振りではさらに横からの角度に応じたカーブ角（最大±70°、純粋な上下で最大）が付く（8.2.1）。
 
 [Game code推定] 観測の「direct up/downはleft-handed」「tiny rightward componentでright」はこの規則と一致する。ゲームコード上はjoystickではなく**gyro角速度**が左右を決めるので、観測時のjoystick依存はPractice Mod側のmotion入力の作り方（joystickからgyro値を作っていた可能性）による [要再検証]。現行TSV-TAS-2の `m-u` / `m-d` は角速度 x 成分のみ（方向 x = 0）なので、どちらもLeftになる。
+
+[Wiki] <https://smo.wiki/Forward_motion_throw>: forward motion throwは「下へ振る」投げで、わずかにカーブする（§8.0 A-1）。左右（handedness）、10.332uの横ずれ、中間方向の投げについては**Wiki記載なし**。
+
+元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.2（アニメ名の左右）・§2.1（カーブ角） / [LunaKit RE `JoyPadAccelPoseAnalyzer.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/JoyPadAccelPoseAnalyzer.md) §2.4（向き = 角速度） / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §6
 
 ---
 
@@ -3550,6 +4045,33 @@ Sheets:
 旧ローカル`discord_messages.json`, `discord_messages(1).json`, `discord_messages(2).json`, `discord_messages(3).json`（4 channelの旧短期export）は各名前付き更新exportに完全包含されているためprimary重複検索から外す。一方、**channel `829262320114466816` の追加uploadは独立sourceであり保持する**。
 
 High-trust referenceとしてXiivler、Intral、PlacidMinkを優先しつつ、decomp/code提示ではMonsterDruide1、tetra、MrKatzenGaming等も重要。`smo-related-help`は質問者側の推測も多いため、回答者・後続検証・Wiki/code corroborationを確認してから本文へ昇格する。
+
+## LunaKit RE（SMO 1.0.0 game code）
+
+本文の `[Game code 1.0.0]` / `[Game code推定]`、各節末尾の「元ソース」「RE裏付け」の根拠資料。LunaKit private repo の `research/re/`（以下のリンクは commit 固定）。
+
+- 対象バイナリ: SMO **1.0.0** `main-100`（NSO、build ID `3ca12dfaaf9c82da064d1698df79cda1`）。他versionで同じとは限らない。
+- decomp: OdysseyDecomp `696db2f`（Matching関数はdecomp source、NotDecompiled関数は逆アセンブルから起こした疑似C++）。
+- LunaKit commit: `0d3eb30`（private repo。リンクは閲覧権限が必要）。
+- **PlayerConst値はコード上の既定値（`PlayerConst::PlayerConst()`）で、romfs BYML（`PlayerConst` / Moonステージは `PlayerConstMoon`）の実値ではない。** BYMLにあるキーは上書きされる。本文の「一致」は既定値が観測値を再現することを示すだけ。
+- RE資料のラベル: [検証済み]（逆アセンブルかMatching decompで確認）/ [推定] / [未検証]。`re-batch2/hackcap/` は作業途中で検証ラベルが無い（[未検証] 扱い）。
+
+| 領域 | 資料（リンク） | 対応するMASTER節 |
+|---|---|---|
+| RE全体の索引・照合 | [LunaKit RE `README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/README.md)、[LunaKit RE `decomp-diff.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/decomp-diff.md) | Appendix H |
+| フレームループ・TAS frame対応 | [LunaKit RE `re-batch/frame-loop/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/README.md)、[LunaKit RE `re-batch/frame-loop/frame-loop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/frame-loop.md)、[LunaKit RE `re-batch/frame-loop/tas-frame-mapping.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/frame-loop/tas-frame-mapping.md) | §2.4、§24.2、§24.8、§29.5、§29.9 |
+| controller入力パイプライン | [LunaKit RE `re-batch/input/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/input/README.md)（`01`〜`06`） | §25.1.1、§28 |
+| 振り判定（JoyPadAccelPoseAnalyzer） | [LunaKit RE `JoyPadAccelPoseAnalyzer.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/JoyPadAccelPoseAnalyzer.md)、[LunaKit RE `re-batch/analyzer/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/README.md) | §12.5、§25.2.1、§28 |
+| PlayerInput・Cap Throw入力 | [LunaKit RE `re-batch/player-input/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/README.md)（[LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md)、[LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md)、[LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md)） | §2.9、§3.9、§8.0、§8.2.1、§8.7、§8.10、§11.6、§16A.12、Appendix E |
+| Mario物理・state・jump | [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md)（[LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md)、[LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md)、[LunaKit RE `re-batch2/player-physics/collision.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/collision.md)、[LunaKit RE `re-batch2/player-physics/PlayerConst.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst.md)、`PlayerConst_table.tsv`） | §2.6–§2.8、§3.3–§3.11、§4.1–§4.10、§5.5.2、§7.6、§7.7、§8.9、Appendix B-2 |
+| RF中の連続TJ・ホウスイ | [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) | §4.10、§16.13 |
+| TP / puppet | [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) | §24.9、§27.3、§29.8 |
+| ヒットストップ・ポーズ・デモ | [LunaKit RE `re-batch2/scene-stop/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/README.md)（[LunaKit RE `re-batch2/scene-stop/hitstop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/hitstop.md)、[LunaKit RE `re-batch2/scene-stop/pause-menus.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/pause-menus.md)、[LunaKit RE `re-batch2/scene-stop/demo.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/demo.md)、[LunaKit RE `re-batch2/scene-stop/lunakit-frame-control.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/lunakit-frame-control.md)） | §24.6、§24.7、§29.5–§29.8 |
+| 乱数 | [LunaKit RE `re-batch2/rng/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/README.md)（`01`〜`04`） | §30.1.1–§30.7 |
+| stage遷移・save・Moon・checkpoint | [LunaKit RE `re-batch2/stage-gamedata/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/README.md)（[LunaKit RE `re-batch2/stage-gamedata/stage-transition.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/stage-transition.md)、[LunaKit RE `re-batch2/stage-gamedata/checkpoint.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/checkpoint.md)、[LunaKit RE `re-batch2/stage-gamedata/savedata-autosave.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/savedata-autosave.md)、[LunaKit RE `re-batch2/stage-gamedata/shine.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/shine.md)） | §29.10–§29.12 |
+| actor更新・sensor・clipping | [LunaKit RE `re-batch2/actor-system/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/README.md)（[LunaKit RE `re-batch2/actor-system/02_execute.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/02_execute.md)、[LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md)） | §2.5、§30.6 |
+| HackCap（作業途中） | [LunaKit RE `re-batch2/hackcap/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/README.md)、[LunaKit RE `re-batch2/hackcap/hackcap_nerve_refs.txt`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/hackcap_nerve_refs.txt) | §8.11（[未検証]） |
+
 
 ---
 
