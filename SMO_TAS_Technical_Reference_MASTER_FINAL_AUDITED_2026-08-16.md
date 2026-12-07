@@ -22,6 +22,7 @@
 | **[Game code推定]** | ゲームコードの処理は読んだが、意味づけ・用途に推測を含むもの。 |
 | **[Game code 1.3.0]** | SMO 1.3.0（main build ID `B424BE150A8E7D78701CBE7A439D9EBF`）の命令で確認した挙動。1.3.0にはsymbolが無く、関数名は1.0.0 symbolと命令の形・呼び出し元から対応を取ったもの。1.0.0で同じとは限らない。 |
 | **[実行log 1.3.0]** | 1.3.0上で、log出力用に作ったMOD build（smo-practice-3）をエミュで動かして観測した値。実機計測ではない。 |
+| **[romfs 1.3.0推定]** | ユーザー提供のromfs（versionは未確認で、おそらく1.3.0）のBYMLから読んだ実値。1.0.0のromfsと同じとは限らない。Movement Data等の実測と一致した値は、その測定に使われたversionでも同じ値と言える。 |
 | **[Decomp PR #番号]** | OdysseyDecomp（MonsterDruide1/OdysseyDecomp）の**未マージPR**のソース（head commit時点。保存場所は LunaKit `research/OdysseyDecomp-prs/`）で確認した挙動（SMO 1.0.0）。バイナリと一致するとは限らないので、確度を下の3段階で書き分ける。PlayerConst・ActorParamの値は既定値扱い。 |
 
 `[Decomp PR #n]` の確度の書き分け（ラベルの後ろに付ける）:
@@ -1697,7 +1698,39 @@ RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerv
 
 [Decomp PR #1415] 次の分岐は2P（おすそわけ）の投げ専用で、1P の TAS では効かない [Game code推定: 状態名は PR の注釈と `おすそわけStay状態からのリターン` から]: 到達距離 700u（水中 550u）、最大端点停止時間 120f、`ThrowBrake` の step 打ち切り、壁・物での反射方向（`calcThrowReflect`）、`Rebound` 中の速度、転がし投げのスティック操作。逆に**カーブ（`addCurveOffset`）は2Pでは無効で、1P だけで効く**。表の「2P協力系のフラグ（意味未確定）」（速度60・距離1200・ブレーキ2・stay 3）はこれとは別のフラグで、意味は依然未確定。 — 元ソース: [HackCap.cpp L4247–4283（getter）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L4247-L4283) / [L1012–1018](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1012-L1018) / [L3085–3089](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L3085-L3089)
 
-値はHackCapのActorParam（romfs）で、codeに既定値は無い [未RE: romfs]。投げの途中で水に入る/出ると `changeThrowParamInWater` でparamを切り替え、ブレーキ中なら `Rethrow` へ移る。→ RE裏付け: 差異（出るときの切り替えは無い）。下の「水の切り替え」を参照。`startThrow` の第1引数はPRで `isSeparate` と命名されているが、立つと `連続投げ速度` と `FlyingWaitCapCatch` アニメを使うので、中身はLunaKit RE資料のとおり**3投目（連続投げ）フラグ**として扱う。
+値はHackCapのActorParam（romfs）で、codeに既定値は無い。
+
+**ActorParamの実値** [romfs 1.3.0推定]（`ObjectData/MarioCapCommonInfo.szs` の `ActorParam.byml` / `ActorParamMoon.byml`）:
+
+| param | 通常 | 月面 |
+|---|---:|---:|
+| `最高速度` / `連続投げ速度`（3投目・竜巻） | 32 / 64 | 同じ |
+| `到達距離` / `ブレーキ時間` | 500 / 10 | 同じ |
+| `端点停止時間` / `最大端点停止時間` | 20 / **120** | 20 / **90** |
+| `投げる高さ` | 70 | 同じ |
+| `戻り強さ` / `戻り最高速度` / `ターン限界角度` | 18 / 80 / 40° | 同じ |
+| `[水中]最高速度` / `[水中]到達距離` / `[水中]ブレーキ時間` / `[水中]戻り最高速度` | 32 / 500 / 10 / **20** | 同じ |
+| `[竜巻投げ]到達距離` / `最高到達距離` / `反射時間` | 750 / 1500 / 150 | 同じ |
+| `[転がし投げ]速度` / `到達距離[上]` / `到達距離[下]` | 30 / 400 / 1000 | 同じ |
+| `[転がし投げ]ブレーキ時間[上]` / `[下]` | **5 / 30** | 同じ |
+| `[転がし投げ]姿勢追従[接地]` / `[空中]` | 1.0 / 0.1 | 同じ |
+
+水中は速度・距離・ブレーキが地上と同じで、**戻りの最高速度だけが 80 → 20** に下がる。月面は Y/X hold で Cappy を留められる最大時間だけが 120 → 90 になる。
+
+**frame数の検算**: 上の式に実値を入れると、`ThrowStart` → `Throw`（等速 N frame）→ `ThrowBrake`（T frame）の長さは次のとおり。§8.2 の Movement Data の Home-able / Fully Thrown と**全種類で一致**する（Home-able = Cappyが出るframe（表の Jump/GP可能）+ 1 + N、Fully Thrown = Home-able + T）。
+
+| 投げ | v | R | T | 減速 v/T | ブレーキ距離 | N | 計算 Home-able / Fully | §8.2 |
+|---|---:|---:|---:|---:|---:|---:|---|---|
+| Single（出現13） | 32 | 500 | 10 | 3.2 | 160 | 10 | 24 / 34 | 24 / 34 |
+| Single air（9） | 32 | 500 | 10 | 3.2 | 160 | 10 | 20 / 30 | 20 / 30 |
+| Double・Motion（8） | 32 | 500 | 10 | 3.2 | 160 | 10 | 19 / 29 | 19 / 29 |
+| Triple（3） | 64 | 500 | 10 | 6.4 | 320 | 2 | 6 / 16 | 6 / 16 |
+| Up（8） | 30 | 400 | 5 | 6 | 75 | 10 | 19 / 24 | 19 / 24 |
+| Down（8） | 30 | 1000 | 30 | 1 | 450 | 18 | 27 / 57 | 27 / 57 |
+
+したがって直線部分の到達点は通常 480u（= 10×32 + 160）、Triple 448u、Up 375u、Down 990u。§8.2 の Max Length「22–122」は `端点停止時間` 20 / `最大端点停止時間` 120 と2 frameずれで対応する [Game code推定: 数え方の差]。これらの一致から、Movement Dataを測ったversionでも同じ値と言える。
+
+投げの途中で水に入る/出ると `changeThrowParamInWater` でparamを切り替え、ブレーキ中なら `Rethrow` へ移る。→ RE裏付け: 差異（出るときの切り替えは無い）。下の「水の切り替え」を参照。`startThrow` の第1引数はPRで `isSeparate` と命名されているが、立つと `連続投げ速度` と `FlyingWaitCapCatch` アニメを使うので、中身はLunaKit RE資料のとおり**3投目（連続投げ）フラグ**として扱う。
 
 **水の切り替え** [Decomp PR #1415 / Wip（`changeThrowParamInWater`・`updateWaterArea`）] [要再検証] 投げ途中の切り替えは**水に入るとき**だけ行う。水中の判定は「水エリア内で、かつ水面が見つからないか水面から30u以上下」。そのframeまで水中でなかった Cappy が水中になったframeに:
 
@@ -1714,11 +1747,11 @@ RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerv
 - **床・坂に当たったとき**（地面との衝突、または「投げの上方向から60°以内で、上向きに5°を超えて傾いた」壁面）: velocity を面に沿った向き（投げ方向を面へ倒した向き）へ向け直し、投げ方向に沿った速さを保つ。投げの上方向はその面の法線になる。つまり通常の投げも**床や坂には止まらず沿って進む**（止まるのは §8.4 の壁）。
 - **地面からの高さ**: Cappy の下200u以内に地面があり、Cappy が地面から `投げる高さ` より上にいて、いくつかの角度条件を満たすと、数frame（最大5frameかけて easeOut）で `投げる高さ` まで下げる処理がある。また投げの上方向を重力の上方向へ徐々に戻す処理もある。どちらも条件が込み入っており、PR の定数にも疑わしい所（`cos(0.0871557)` のように、sin5° の値を角度として渡している）があるので、挙動は [要再検証]。
 
-`投げる高さ` は ActorParam（romfs）で [未RE: romfs]。[Discord観測 Xiivler] の「転がるCappyのYは地面+60」がこの値と関係するかは未確認。
+`投げる高さ` は [romfs 1.3.0推定] で **70**。[Discord観測 Xiivler] の「転がるCappyのYは地面+60」とは10u違うので、転がし投げの高さはこの補正とは別に決まると考えられる [未RE]。
 
 元ソース: [HackCap.cpp L2091–2180（`calcThrowMove`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L2091-L2180) / [L215–253（地面を探す helper）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L215-L253)
 
-**home-able / fully thrownとnerve**（[Decomp PR #1415 / Wip]）: HCTの処理 `tryAppendAttack()` を呼ぶのは `exeThrowBrake`・`exeThrowStay`・`exeThrowRollingBrake` だけで、等速の `exeThrow` と `exeThrowSpiral`・`exeThrowTornado` からは呼ばれない。したがって **HCT可能になるのは早くても `ThrowBrake` の開始から**で、Discordの「home-able ≈ ThrowBrake、fully thrown ≈ ThrowStay」という対応と合う。§8.2の Fully Thrown − Home-able は Single 10 / Double 10 / Motion 10 / Triple 10 / Up 5 / Down 30 で、通常投げの `ブレーキ時間` が10、転がし[上]が5・[下]が30なら説明できる [Game code推定: romfs値は未確認]。ただし `tryAppendAttack` は最初に `HackCapStateThrowStay::isEnableAppendAttack()`（未実装）を見るので、追加の条件があり得る [未RE]。
+**home-able / fully thrownとnerve**（[Decomp PR #1415 / Wip]）: HCTの処理 `tryAppendAttack()` を呼ぶのは `exeThrowBrake`・`exeThrowStay`・`exeThrowRollingBrake` だけで、等速の `exeThrow` と `exeThrowSpiral`・`exeThrowTornado` からは呼ばれない。したがって **HCT可能になるのは早くても `ThrowBrake` の開始から**で、Discordの「home-able ≈ ThrowBrake、fully thrown ≈ ThrowStay」という対応と合う。§8.2の Fully Thrown − Home-able は Single 10 / Double 10 / Motion 10 / Triple 10 / Up 5 / Down 30 で、通常投げの `ブレーキ時間` が10、転がし[上]が5・[下]が30なら説明できる [romfs 1.3.0推定] の値（ブレーキ時間 10 / 5 / 30）で確認した（上の検算表）。ただし `tryAppendAttack` は最初に `HackCapStateThrowStay::isEnableAppendAttack()`（未実装）を見るので、追加の条件があり得る [未RE]。
 
 元ソース: [HackCap.cpp L1022–1198（`exeThrowStart`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1022-L1198) / [L1698–1793（`exeThrow` / `exeThrowBrake`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1698-L1793) / [L1200–1375（`exeThrowStay`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1200-L1375) / [L4196–4287（getter）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L4196-L4287) / [HackCapThrowParam.h](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCapThrowParam.h) / [L4772–4864（`tryAppendAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L4772-L4864)
 
@@ -1738,7 +1771,7 @@ RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerv
 
 `Floatiness`は同じ時間Rollを続ける場合とのvertical/position差を距離として比較するためのMovement Data側指標。
 
-RE裏付け: 一致（Jump/GP可能列 = 投げフレーム + 1: Single 12+1、Single(air) 8+1、振り・Double 7+1、Triple 2+1。§8.2.1）。2P Fakethrow 11 と他の列（Fully Thrown・Home-able・Floatiness等）は [未RE]。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.3 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1
+RE裏付け: 一致（Jump/GP可能列 = 投げフレーム + 1: Single 12+1、Single(air) 8+1、振り・Double 7+1、Triple 2+1。§8.2.1）。Fully Thrown・Home-able・Max Length の列は、Decomp PR #1415 の投げの式と [romfs 1.3.0推定] のActorParamから全種類で再現できる（§8.1の検算表）。2P Fakethrow 11・Floatiness・Horizontal lost・Ground throw anim は [未RE]。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.3 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1
 
 #### 8.2.1 投げフレーム・種類・先行入力（game code）
 
@@ -1970,7 +2003,7 @@ Cappy本体（`HackCap`）は次のnerve stateを持つ: `Throw`（投げ）、`
 - `Return` が180frameを超える、または目標方向と逆向きの面（法線と目標方向の内積 < −sin5°）に45frameを超えて押し付けられ続けると、Cappyは消えて Mario の頭へ戻る（`hide`）。
 - 速さの決め方は投げの種類に依存しない（水中かどうかだけ）。Wiki の「Upthrowは戻りが速い」は `Return` 自体ではなく、Up throw の距離・ブレーキ時間（`[転がし投げ]…[上]`）が短く `Return` に早く入るためと推定 [Game code推定: romfsの値は未確認]。
 
-値（`戻り強さ`・`戻り最高速度`・`ターン限界角度`）は HackCap の ActorParam（romfs）で [未RE: romfs]。
+値は [romfs 1.3.0推定] で `戻り強さ` **18**（1frameに速さ+18）、`戻り最高速度` **80**（水中 **20**）、`ターン限界角度` **40°**。したがって地上の `Return` は 0 → 18 → 36 → 54 → 72 → 80 と5frameで最高速度に達する（目標まで200u未満では距離×0.8で抑えられる）。
 
 元ソース: [HackCap.cpp L2372–2516（`exeReturn`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L2372-L2516) / [HackCapThrowParam.h](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCapThrowParam.h)
 
@@ -4780,13 +4813,67 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
 
 ## B-2. PlayerConst既定値とMovement Data / Wikiの照合
 
-[Game code 1.0.0] PlayerConst（615項目）の**コード上の既定値**。実際のゲームはromfs BYML `PlayerConst`（Moonステージは`PlayerConstMoon`）を読み、BYMLにあるキーは上書きされる。BYML実値は未確認。下表の「一致」は既定値が観測値を再現することを示し、その項目はBYMLでも同値と推定できる [Game code推定]。
+[Game code 1.0.0] PlayerConst（615項目）の**コード上の既定値**。実際のゲームはromfs BYML `PlayerConst`（Moonステージは`PlayerConstMoon`）を読み、BYMLにあるキーは上書きされる。
+
+[romfs 1.3.0推定]（ユーザー提供のromfs。`ObjectData/PlayerActorHakoniwa.szs`・`ObjectData/MarioCapCommonInfo.szs` 内のBYML。romfsのファイルそのものはこのrepoに置かない） `PlayerActorHakoniwa.szs` には **`PlayerConstMoon.byml` だけがあり、`PlayerConst.byml` は無い**。`createMarioConst` は `PlayerConst%s` のBYMLが無ければ既定値のコンストラクタを使うので、**通常ステージのPlayerConstはコード上の既定値がそのまま実値**になる（このromfsの場合）。1.0.0のromfsに `PlayerConst.byml` があるかは未確認だが、下表の多くの項目で既定値がMovement Dataの実測を再現していることと整合する。月面ステージで上書きされる44項目は下の「PlayerConstMoon の実値」。下表の「一致」は既定値が観測値を再現することを示し、その項目はBYMLでも同値と推定できる [Game code推定]。
 
 [Game code 1.3.0] 1.3.0のPlayerConstは **616項目**。`CollisionResetLimitHigh`（slot 25）が追加され、それより後ろのfieldは1.0.0から4 byteずれる（例: `NormalMaxSpeed` 0xEC → 0xF0）。LunaKitも1.2.0で同じ1 float分のずれを入れているので、追加は1.2.0からと推定 [Game code推定]。追加項目の意味は未調査 [未RE]。既定値は1.3.0でも `NormalMaxSpeed` 14 / `JumpBaseSpeedMax` 24 / `JumpMoveSpeedMax` 30 / `SquatWalkSpeed` 3.5 で、下表と一致する（BYML実値は未確認）。
 
 [Game code 1.3.0] PlayerConstは共有の定数表ではない。`PlayerActorHakoniwa::initPlayer` が `PlayerFunction::createMarioConst` でsceneごと・playerごとにheapへ作る（Yoshiは `createYoshiConst` で別に作る）。2Dの最高速は別項目 `NormalMaxSpeed2D`。毎frame getterで読むかは推定（LunaKitが値を書き換えると効くことからの推定）。
 
 元ソース: [smo-practice-3 speed edit調査（PlayerConstの1.3.0 layout）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/speed_edit.md)
+
+**PlayerConstMoon の実値**（[romfs 1.3.0推定]（ユーザー提供のromfs。`ObjectData/PlayerActorHakoniwa.szs`・`ObjectData/MarioCapCommonInfo.szs` 内のBYML。romfsのファイルそのものはこのrepoに置かない））。月面ステージでは次の44項目だけが上書きされ、ほかは通常ステージと同じ既定値。
+
+| キー | 既定値（1.0.0 code） | Moon（romfs） |
+|---|---:|---:|
+| `AnimFrameRateMaxDash` | 4 | 3.5 |
+| `AnimFrameRateMaxDashFast` | 5 | 4.5 |
+| `AnimFrameRateMaxRun` | 3.5 | 3 |
+| `CapCatchPopGravity` | 0.8 | 0.6 |
+| `CapHeadSpringJumpGravity` | 1.2 | 0.8 |
+| `CapHeadSpringJumpGravityHigh` | 1 | 0.6 |
+| `CapLeapFrogJumpGravity` | 1 | 0.4 |
+| `CapLeapFrogJumpPower` | 32 | 30 |
+| `CapLeapFrogJumpPowerAir` | 26 | 25 |
+| `CenterTiltRateMax` | 0 | 1 |
+| `GrabCeilLeavePopGravity` | 1.2 | 0.6 |
+| `GravityAir` | 1.5 | 1 |
+| `GravityDamage` | 0.95 | 0.7 |
+| `GravityWallSlide` | 0.5 | 0.2 |
+| `HeadSlidingGravityAir` | 2 | 0.8 |
+| `HeadSlidingJump` | 28 | 17 |
+| `HeadSlidingSpeed` | 20 | 18 |
+| `HipDropGravity` | 45 | 1.5 |
+| `HipDropSpeed` | 45 | 0 |
+| `JumpGravity` | 1.5 | 0.4 |
+| `JumpGravity2nd` | 1.5 | 0.4 |
+| `JumpGravity3rd` | 1 | 0.3 |
+| `JumpGravityCapCatch` | 1.3 | 0.6 |
+| `JumpGravityForceRun` | 1 | 0.35 |
+| `JumpHipDropPower` | 40 | 32 |
+| `JumpPowerMax2DArea` | 27.5 | 24 |
+| `JumpPowerMin2DArea` | 23.5 | 20.5 |
+| `LongJumpGravity` | 0.48 | 0.2 |
+| `SpinFlowerJumpDownFallInitSpeed` | 15 | 0 |
+| `SpinFlowerJumpDownFallPower` | 2 | 1.5 |
+| `SpinJumpDownFallInitSpeed` | 35 | 0 |
+| `SpinJumpGravity` | 0.4 | 0.18 |
+| `SquatJumpGravity` | 1 | 0.45 |
+| `TrampleGravity` | 1.75 | 0.5 |
+| `TrampleGravity2D` | 1.75 | 0.5 |
+| `TrampleHighGravity` | 1 | 0.4 |
+| `TrampleHighGravity2D` | 1 | 0.4 |
+| `TrampleHighJumpPower2D` | 32 | 27 |
+| `TrampleHipDropGravity` | 1.5 | 0.4 |
+| `TrampleHipDropJumpPower` | 35 | 30 |
+| `TurnJumpGravity` | 1 | 0.45 |
+| `WallClimbJumpGravity` | 1.5 | 0.8 |
+| `WallJumpGravity` | 0.95 | 0.3 |
+| `WallJumpInvalidateInputFrame` | 25 | 30 |
+
+- `NormalMaxSpeed` などの速度系は上書きされないので、§4.7 の月面TJの速度条件はコードの `×0.5` だけで決まり、14 × 0.5 × 0.99 = **6.93**（既定値14のまま）。
+- 主な違いは重力系（Jump系・LJ・Spin Jump等がおおむね1/3〜1/4）と、`WallJumpInvalidateInputFrame` **30**（月面のWJ後の入力無効）。
 
 延長0のjumpでは初frameから重力が掛かるため、Movement Dataの「Initial vY」= 跳躍力 − 重力。
 
