@@ -57,6 +57,8 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | Crouch開始の+20%と後ろ向き成分が消える条件（iceは例外） | [§3.3 Crouching](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#33-crouching) | [PlayerStateSquat][odm-squat] |
 | Running / Crouch Coyoteは何frameか（Run 4 + Squat 5） | [§3.5 Crouch Coyote / Long Jump前の猶予](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#35-crouch-coyote--long-jump前の猶予) | [PlayerJudgeSpeedCheckFall][odm-speedcheckfall] |
 | Sideflipの受付（QuickTurnから20frame） | [§3.11 Backflip / Sideflip](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#311-backflip--sideflip) | [PlayerCounterQuickTurnJump][odm-qtjump] |
+| A/Bを何frame押せば重力なしが何frameになるか（n か n+1 か） | [§4.1 A/B hold](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#41-ab-hold) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| jumpの水平cap・軸ごとの制限・足場の慣性の入り方（setupの引数） | [§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性)、[§5.5.2 Moving platform velocity inheritance](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#552-moving-platform-velocity-inheritance) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 
 ## 元ソース
 
@@ -75,3 +77,4 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [odm-squat]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateSquat.cpp
 [odm-qtjump]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerCounterQuickTurnJump.cpp
 [odm-speedcheckfall]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeSpeedCheckFall.cpp
+[g100]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c

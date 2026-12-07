@@ -44,6 +44,7 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | ロード時間でTASの入力位置がずれるか | [§29.9 stage遷移とロードのframe構造](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#299-stage遷移とロードのframe構造)、[§24.8 TAS frameとgame更新回数の対応](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#248-tas-frameとgame更新回数の対応) | [1フレームの呼び出し順と状況別の更新][fl-main]、[script frameとactor更新回数の対応][fl-map] |
 | Vector Calculatorの計算はゲームと合っているか・注意すべき差異 | [§23.7 VCの物理定数とゲームコードの照合](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#237-vcの物理定数とゲームコードの照合)、[§23.8 VCとゲームコードの差異（注意点）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#238-vcとゲームコードの差異注意点) | [VCの検証メモ](../../research/vector-calculator-accuracy.md)、[VCのrepo](https://github.com/xiivler/vector-calculator) |
 | VCのCoyote・旋回のmodel | [§23.5 VC Coyote model](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#235-vc-coyote-model)、[§23.6 rotation model](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#236-rotation-model) | [VCの検証メモ](../../research/vector-calculator-accuracy.md) |
+| VCの空中CT・CT後の落下・Grounded CTの15fはゲームと合っているか | [§23.8 VCとゲームコードの差異（注意点）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#238-vcとゲームコードの差異注意点)、[§5.4 Initial Angleのreset](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#54-initial-angleのreset)、[§9 Grounded Cap Throw / Cap Throw Redirect](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#9-grounded-cap-throw--cap-throw-redirect) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 
 ## 元ソース
 
@@ -61,3 +62,4 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [ss-demo]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/demo.md
 [ss-hit]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/hitstop.md
 [ss-lk]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/lunakit-frame-control.md
+[g100]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c

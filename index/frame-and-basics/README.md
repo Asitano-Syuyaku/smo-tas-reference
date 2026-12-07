@@ -38,7 +38,9 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | LunaKitのstate表示名が通称の何に当たるか | [§2.8 Marioのcode上のstate名と通称](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#28-marioのcode上のstate名と通称) | [Marioの各stateの遷移条件と数値][pp-states] |
 | 着地frameで何が起き、着地後どのstateへ移るか | [§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性)、[§3.9 先行入力・入力無効・state遷移の優先順](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#39-先行入力入力無効state遷移の優先順)、[§2.7 接地・着地・坂角度のcode上の定義](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#27-接地着地坂角度のcode上の定義) | [各stateのexe処理の流れ][pp-exe] |
 | どの角度の坂なら走れるか・滑るか | [§2.7 接地・着地・坂角度のcode上の定義](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#27-接地着地坂角度のcode上の定義)、[§15.1 slopeでは速度とrotationを分ける](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#151-slopeでは速度とrotationを分ける) | [接地・壁・天井の判定][pp-collision] |
-| 床・壁・天井は何度で分かれるか（StandAngleMaxを70°より大きくしても70°が上限な理由） | [§2.7 接地・着地・坂角度のcode上の定義](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#27-接地着地坂角度のcode上の定義) | [Angle.cpp（Decomp PR #1404）][dpr-1404-angle] |
+| 床・壁・天井は何度で分かれるか（StandAngleMaxを70°より大きくしても70°が上限な理由） | [§2.7 接地・着地・坂角度のcode上の定義](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#27-接地着地坂角度のcode上の定義)、[§20.9 Marioの衝突処理（PlayerCollider, 1.0.0 code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#209-marioの衝突処理playercollider-100-code)（Marioの分類角） | [Angle.cpp（Decomp PR #1404）][dpr-1404-angle]、[1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| 地面法線（複数の接触点の平均）はどう取られるか | [§2.7 接地・着地・坂角度のcode上の定義](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#27-接地着地坂角度のcode上の定義) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| 足場に乗っているときの運搬はどこで足されるか（velocityは書き換わるか） | [§2.6 1 frame内のMarioの処理順と位置の積分](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#26-1-frame内のmarioの処理順と位置の積分)、[§20.9 Marioの衝突処理（PlayerCollider, 1.0.0 code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#209-marioの衝突処理playercollider-100-code) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 
 ## 元ソース
 
@@ -57,3 +59,4 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [pp-layout]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md
 [pp-states]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md
 [dpr-1404-angle]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/Angle.cpp
+[g100]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c

@@ -11,10 +11,10 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 
 | 用語・略語 | 正式名と説明 | 内部名 | MASTERの節 | RE裏付け | 元ソース |
 |---|---|---|---|---|---|
-| Vectoring | 空中でstick方向により速度成分を調整すること | — | [§5 Vectoring](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#5-vectoring)、[§5.1 基本](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#51-基本)、[§5.2 一般acceleration式](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#52-一般acceleration式) | 部分（定数の一致のみ） | [Wiki「Vectoring」](https://smo.wiki/Vectoring)、[PlayerConst全615項目の既定値表][pp-const-tsv] |
+| Vectoring | 空中でstick方向により速度成分を調整すること | — | [§5 Vectoring](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#5-vectoring)、[§5.1 基本](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#51-基本)、[§5.2 一般acceleration式](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#52-一般acceleration式) | 済（定数・切り替え条件・軸の固定は1.0.0 Ghidra） | [Wiki「Vectoring」](https://smo.wiki/Vectoring)、[PlayerConst全615項目の既定値表][pp-const-tsv]、[1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 | √2 speed | 斜め入力で長さ√2のstickが通る問題 | — | [§5.3 √2 speed](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#53-2-speed)、[§25.1.1 ゲーム本来のcontroller処理とSTASとの差](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2511-ゲーム本来のcontroller処理とstasとの差) | 部分 | [実機入力とSTAS注入の比較][in-tas] |
 | vectorableでないaction | Initial Angleがresetされる・Vectoringが効かないaction | — | [§5.5 vectorableでない代表action](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#55-vectorableでない代表action)、[§5.4 Initial Angleのreset](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#54-initial-angleのreset) | 未RE | [Wiki「Vectoring」](https://smo.wiki/Vectoring) |
-| Moving platform inheritance | 動く足場からJumpすると速度の約0.7倍を引き継ぐ | `JumpInertiaRate` | [§5.5.2 Moving platform velocity inheritance](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#552-moving-platform-velocity-inheritance) | 部分 | [Marioの各stateの遷移条件と数値][pp-states]、[Marioのメンバ配置とframe内の処理順][pp-layout] |
+| Moving platform inheritance | 動く足場からJumpすると速度の約0.7倍を引き継ぐ。向きがずれるとcos倍、逆・直交は0、ほぼ静止なら向きに関係なく0.7倍 | `JumpInertiaRate`, `rs::calcJumpInertia` | [§5.5.2 Moving platform velocity inheritance](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#552-moving-platform-velocity-inheritance) | 部分 | [Marioの各stateの遷移条件と数値][pp-states]、[Marioのメンバ配置とframe内の処理順][pp-layout] |
 | Speedflip | Sideflipのuncappedなsideways速度を使う技 | — | [§5.6 Sideflip / Speedflip](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#56-sideflip--speedflip) | 未RE | Discord |
 | Pivot / Moving Pivot | 切り返し | — | [§6.1 Pivot](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#61-pivot)、[§6.2 Moving Pivot](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#62-moving-pivot) | 未RE | [Wiki「Pivot」](https://smo.wiki/Pivot) |
 | QT | Quickturn | — | [§6.3 Quickturn](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#63-quickturn) | 未RE | [Wiki「Quickturn」](https://smo.wiki/Quickturn) |
@@ -47,6 +47,10 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | ledge grabになる条件（空中・足場から出たとき） | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab)、[§3.7 Waiting-state Coyote](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#37-waiting-state-coyote) | [PlayerJudgeWallCatchInputDir][odm-wallcatchinput] |
 | Spin判定の仕組み（31〜70f window、area 5、30f buffer） | [§7.1 Spin判定](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#71-spin判定) | [SpinInputAnalyzer][odm-spininput] |
 | Spindrillの6fとcancel後の速度 | [§7.3 Spindrill](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#73-spindrill) | PR #1327 `PlayerStateJump` |
+| 空中で加速0.5と1.0が切り替わる条件、空中でVectoringの軸は回るか | [§5.1 基本](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#51-基本) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| 足場の向きと走る向きがずれているとき慣性はどれだけ入るか（cos倍・静止時） | [§5.5.2 Moving platform velocity inheritance](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#552-moving-platform-velocity-inheritance) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| Diveの水平と縦の計算（20 capと横加速の順序） | [§4.9 Dive vertical timingの実用目安](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#49-dive-vertical-timingの実用目安)、[§5.5.4 Dive 20 u/fr capの微小edge](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#554-dive-20-ufr-capの微小edge) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| Cap ThrowでInitial Angleが作り直される仕組み | [§5.4 Initial Angleのreset](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#54-initial-angleのreset) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 
 ## 元ソース
 
@@ -66,3 +70,4 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [odm-wallhistory]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerWallActionHistory.cpp
 [odm-wallcatchinput]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeWallCatchInputDir.cpp
 [odm-spininput]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Controller/SpinInputAnalyzer.cpp
+[g100]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c

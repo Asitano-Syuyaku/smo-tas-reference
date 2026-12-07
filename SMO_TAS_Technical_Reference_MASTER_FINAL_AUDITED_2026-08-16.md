@@ -288,7 +288,11 @@ Marioの1 frameは次の順で進む。
 | 5 | 移動と衝突 | `trans += collide(velocity + 外力 + 押し出し + world-end補正)`。ここで接地・壁・天井の結果が更新される |
 | 6 | 後処理 | 安全地点記録、連続Jump timer等 |
 
-注: 接地中に足場に運ばれる移動は `PlayerExternalVelocity` の外力には入らない（接地中は記録だけ、上記§5.5.2）。接地中の運搬は衝突計算側（`PlayerCollider::calcMovePowerByContact`、未実装）で行われると推定 [Game code推定]（汎用actorの `al::Collider` では衝突計算の最初に足場の移動量を足す、案4-1）。
+注: 接地中に足場に運ばれる移動は `PlayerExternalVelocity` の外力には入らない（接地中は記録だけ、上記§5.5.2）。接地中の運搬は衝突計算側（`PlayerCollider::collide` / `calcMovePowerByContact`、decomp未実装・Ghidraで確認）で行われる [Game code 1.0.0]（汎用actorの `al::Collider` では衝突計算の最初に足場の移動量を足す、案4-1）。
+
+RE裏付け: 一致（[Game code 1.0.0]、`PlayerCollider::collide`、§20.9）。`collide` は最初に、前回の衝突で接地していてその地面が動く部品なら、今の位置での足場の1 frameの移動量を `calcForceMovePower` で求め（地面から離れる向きなら法線成分を除く）、判定位置に足して掃引する。この移動量は `collide` の戻り値（位置の変化）に入り、`getCollidedFixReaction`（押し出し量）には入らない。`calcMovePowerByContact` は同じ計算を外から呼ぶための関数。
+RE裏付け: 一致（velocity）。`collide` はvelocityを読むだけで書き換えない。戻り値 = 衝突後の位置 − 判定位置。
+補足 [Game code 1.0.0]: Marioの当たり判定の形は姿勢の行列で回して置かれ、**このframe中に変わった向き・傾きは、表の5の掃引の中で前の姿勢から今の姿勢へ補間しながら判定**される（§20.9）。— 元ソース: [PlayerCollider::collide（1.0.0 decompile）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3004-L3270) / [calcMovePowerByContact](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3272-L3302)
 
 帰結:
 
@@ -321,6 +325,14 @@ move += worldEndPushBack;                                      // PlayerWorldEnd
 | 離地後frame数 | 接地で0、空中frameごとに+1（上限10000） |
 | 地面法線 | 複数接触点の**平均法線**。壁・天井は接触面そのものの面法線 |
 
+RE裏付け: 一致（地面法線、[Game code 1.0.0]、`PlayerCollider::calcGroundArrowAverage` / `calcResultVec`）。詳しくは:
+- 地面法線は、足の矢印などが入れる最大3つの枠の床の当たりのうち、**向きが違う法線だけ**（ほぼ同じ向き = 0.01以内は1回だけ数える）を足して正規化した平均。同じ平面に2本、別の平面に1本当たれば、2つの平面の法線の半々の平均になる（本数では重みを付けない）。地面の位置は条件を満たす枠の当たり位置の平均。枠に何も無いときは、記録した地面（当たりの深さが最大の1枚）の面法線と当たり位置。
+- **そのframeの掃引で何かに当たったのに地面が無ければ、地面法線・位置は0ベクトルに上書きされる**（壁だけに当たったframeなど）。何にも当たらなかったframeは前の値が残る。`rs::getCollidedGroundNormal` 側で置き換えるかは未確認。
+- 壁・天井は、それぞれ当たりの深さが最大の1枚の面。
+- 連続接地frame数は上限100000。`onInvalidate`（TP・puppet解除のreset）は2にする（§24.9）。
+
+元ソース: [calcGroundArrowAverage](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L4142-L4291) / [calcResultVec の分類と地面の記録](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3640-L3866) / [collide の連続接地](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3150-L3157)
+
 **面の種類（床・壁・天井）の分け方** [Decomp PR #1404 / Matching・CI失敗]（`al::calcPolygonType` / `isFloorPolygon` / `isWallPolygon` / `isCeilingPolygon`）: 三角形の面法線 n と重力方向 g（下向き単位ベクトル）の内積 `c = n·g` で決まる。
 
 | 種類 | 条件 | 上方向との角度で言うと |
@@ -332,6 +344,7 @@ move += worldEndPushBack;                                      // PlayerWorldEnd
 
 `TriangleFilterGroundOnly` / `IgnoreGround` / `WallOnly`（床だけ・床以外・壁だけを当てる三角形フィルタ）も同じ判定を使う。しゃがみからの立ち上がり判定 `PlayerCeilingCheck::update`（master、Matching）は `isCeilingPolygon` を通った面だけを天井として数えるので、**70°〜110°の壁はしゃがみ解除を妨げない** [Game code 1.0.0]。
 MarioのPlayerCollider自体が接地・壁・天井を同じ70°/110°で分けているかは、PlayerCollider本体が未実装のため [未RE]（汎用actorの `al::Collider` はこの関数で分ける、案4-1）。
+→ 部分解消 [Game code 1.0.0]（§20.9）: PlayerColliderも同じ形の判定（`c = n·g`、床 = `c < 0` かつ `|c| ≥ cos θ`、壁 = `|c| < cos θ`、天井 = それ以外）を自前で行う。ただし θ は固定の70°ではなく **PlayerColliderのメンバー**（decomp未命名）。KaronWingのcaptureは60°を設定する。Marioの既定値は ctor・`PlayerColliderHakoniwa::init` が未REのため [未RE]。なお足の矢印は床の当たりしか使わず、壁・天井の当たりは無視する。
 
 元ソース: [Angle.cpp L7–L55](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/Angle.cpp#L7-L55) / [TriangleFilter.cpp L8–L18](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/TriangleFilter.cpp#L8-L18) / [master PlayerCeilingCheck.cpp L18–L72](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerCeilingCheck.cpp#L18-L72)
 
@@ -695,17 +708,35 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 
 [Game code 1.0.0] 着地判定（`isJustLand`）は前frameの衝突結果を今frameのexeが読むので、「位置が地面に触れたframe」と「着地処理が走るframe」は1f ずれる（§2.6参照）。
 
-[Game code 1.0.0]（LunaKit RE に保存された `PlayerActionAirMoveControl::setup` / `update` の注釈付き逆アセンブルを読んだもの。レジスタと引数の対応はRE資料の本文に無いので、RE側での確認が残る [要再検証]）+ [Decomp PR #1327 / Matching]（Jump側の引数）: Jump の水平速度の上限 `cap`（decompで未命名の `get_64()`）は、jump開始時（各nerveの最初のframeの `setup`）に次のように決まる。
+[Game code 1.0.0]（Ghidra decompile、`PlayerActionAirMoveControl::setup` / `update`。最初はLunaKit RE に保存された注釈付き逆アセンブルから読み、引数の対応をdecompileで確認した）+ [Decomp PR #1327 / Matching]（Jump側の引数）: Jump の水平速度の上限 `cap`（decompで未命名の `get_64()`）は、jump開始時（各nerveの最初のframeの `setup`）に次のように決まる。
 
 ```cpp
 // AirMoveControl::setup(moveSpeedMax, baseCap, extendFrame, jumpPower, gravity, _, inertiaRate)
 h        = |開始時velocityを接地面と重力に垂直な面へ射影した成分|   // 水平速度の大きさ
 h        = clamp(h, minJumpSpeed, maxJumpSpeed);   // setMaxJumpSpeed。通常 [0, JumpBaseSpeedMax 24]、RF中 [RF速度, max(24, RF速度)]
 v0       = min(h, moveSpeedMax);                   // 開始時の水平初速。向き = 開始時の水平velocityの向き（0ならFacing）
-inertia  = calcJumpInertia(..., inertiaRate);      // 足場の慣性など [未RE]
+inertia  = calcJumpInertia(..., inertiaRate);      // 足場の慣性など（中身は§5.5.2）
 velocity = 向き * v0 + 上 * jumpPower + inertia;
 cap      = max(v0, min(|inertia| + baseCap, moveSpeedMax));   // ← get_64()
 ```
+
+[Game code 1.0.0]（Ghidra decompile、`PlayerActionAirMoveControl::setup` / `update`）上の式は引数の対応も含めて decompile で確認できた。`setup(moveSpeedMax, baseCap, extendFrame, jumpPower, gravity, noInputFrame, inertiaRate)` の順で、
+
+```cpp
+// setup（jump開始frame）
+h   = |velocity を接地面法線（無ければ重力）に垂直な面へ射影し、さらに重力に垂直にした成分|;
+dir = normalize(その水平成分);  if (dir == 0) dir = 水平Facing;   // Initial Direction
+if (setMaxJumpSpeed済み) h = clamp(h, minJumpSpeed, maxJumpSpeed);
+moveVel = (h >= NormalMinSpeed 3) ? h * dir : 0;                 // 慣性の向きの判定にだけ使う（§5.5.2）
+inertia = calcJumpInertia(moveVel, inertiaRate);                  // 壁jumpは calcJumpInertiaWall
+v0  = min(moveSpeedMax, h);
+cap = max(min(moveSpeedMax, |inertia| + baseCap), v0);            // get_64()
+velocity = v0 * dir + 上 * jumpPower + inertia;                   // inertia は cap と無関係に全量入る
+```
+
+毎frameの `update` の最後は「`dir` 軸と横軸のそれぞれで、成分の長さを `cap` に切る（`al::limitVelocityDir` を2回、正負とも）」→「下向きに動いているときだけ、重力方向の成分を `FallSpeedMax` 35 に切る」の順。加速を足した**後**に切るので、各軸の成分はそのframeの終わりに必ず `cap` 以下になる。`inertia` が横向きを含むと、jump開始frameから横軸の成分を持つ（§5.5.1 の Wiki「moving platform由来のjumpはaction開始時点からSideways componentを持つ」と一致）。第6引数 `noInputFrame` は「この数のframeは空中の入力加速をしない」カウンタで、Jump state は0を渡す。
+
+RE裏付け: 一致（cap の式・軸ごとの制限・引数の対応）。元ソース: [`setup` の cap 計算 L115–L170](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L115-L170) / [`update` の軸ごとの制限 L424–L429](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L424-L429)
 
 - Jump state の通常jumpでは `moveSpeedMax = max(JumpMoveSpeedMax 30, maxJumpSpeed)`、`baseCap = NormalMaxSpeed 14`（2Dモデルは `NormalMaxSpeed2D`）。Spin Jump（`exeJumpSpinGround`）は `moveSpeedMax = SpinJumpMoveSpeedMax 8` なので `cap = 8`。数値はPlayerConst既定値（romfsの実値は別）。
 - 空中（`update`）では、入力加速（`JumpAccelFront` 0.5 / `JumpAccelBack` 1.0 / `JumpAccelTurn` 0.3）を加えた後、**開始時の水平移動方向の軸と、その横軸のそれぞれで、その軸方向の速度成分を `cap` 以下に制限**する（`al::limitVelocityDir` を2回）。軸ごとの制限なので、水平速度の合計は最大 `cap·√2`。
@@ -716,7 +747,7 @@ cap      = max(v0, min(|inertia| + baseCap, moveSpeedMax));   // ← get_64()
 **TASで効く点:** 斜めにvectorして水平速度の合計が `cap` を超えた分（最大 `cap·(√2 − 1)`）は、**着地frameで失われる**。例: 14以上で踏み切った Single Jump で Forward 24・Sideways 24（合計33.94）のまま着地すると、着地直後の水平速度は24になる。踏み切り速度が14未満なら `cap` は14なので、空中でForward 14まで加速でき、着地も14まで保たれる。
 
 - 縦の初速に効く `v`（§4.2〜§4.3、Facing軸への射影 `|mVelocityFront|`）と、ここでの水平初速 `h`（水平速度の大きさ）は別の量。
-- `inertia` は `cap` の第2項に足されるので、動く足場からのjumpでは `cap` が `14 + |inertia|` まで上がり得る。Movement Data の Bouncy Object Bounce「moving objectのvelocityを加算しcapも+14、taxi 7なら21」と同じ形 [Game code推定: Bouncy Object Bounce が同じ `setup` を通るかと、`calcJumpInertia` の中身は [未RE]]。
+- `inertia` は `cap` の第2項に足されるので、動く足場からのjumpでは `cap` が `14 + |inertia|` まで上がり得る。Movement Data の Bouncy Object Bounce「moving objectのvelocityを加算しcapも+14、taxi 7なら21」と同じ形 [Game code推定: `calcJumpInertia` の中身は§5.5.2（Ghidra decompile）。Bouncy Object Bounce が同じ `setup` を通るかは [未RE]]。
 
 元ソース: [PlayerStateJump.cpp L78–80（ctor）、L84–93（`setMaxJumpSpeed`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L78-L93) / [L175（`mMoveSpeedMax`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L175) / [L614–618（`setup` の引数）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L614-L618) / [L654–661（着地の切り詰め）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L654-L661) / [L941–949（Spin Jumpの着地）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L941-L949) / [PlayerActionAirMoveControl.h L26–49（`setMaxJumpSpeed`・`get_64`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerActionAirMoveControl.h#L26-L49) / [LunaKit RE `AirMove_setup.s` L99–163（cap の計算）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/state/AirMove_setup.s#L99-L163) / [LunaKit RE `AirMove_update_isHold.s` L203–215（軸ごとの制限）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/state/AirMove_update_isHold.s#L203-L215)
 
@@ -915,7 +946,7 @@ Single / Double / Triple / CRJでは、A/Bをholdしている間（最大10f）�
 - 踏みつけ・Cap jump・Spin Jump等の特殊jumpは延長 **0**（初frameから重力）。
 - 落下速度上限 `FallSpeedMax` 既定値 **35**。
 
-[Game code推定] 延長0のjumpでは初frameから重力が掛かるため、Movement Dataの「Initial vY」はPlayerConstの跳躍力から重力を1回引いた値になる（例: Backflip 32−1 = **31**、GPJ 40−1.5 = **38.5**、Spin Jump 20−0.4 = **19.6**、Dive 28−2 = **26**、LJ 12−0.48 = **11.52**）。延長ありのjump（Single/Double/Triple/CRJ/RF）はPlayerConst値がそのままInitial vYになる。対応表はAppendix B-2。
+[Game code 1.0.0]（`setup` が `holding = extendFrame > 0` にすることを Ghidra decompile で確認）延長0のjumpでは初frameから重力が掛かるため、Movement Dataの「Initial vY」はPlayerConstの跳躍力から重力を1回引いた値になる（例: Backflip 32−1 = **31**、GPJ 40−1.5 = **38.5**、Spin Jump 20−0.4 = **19.6**、Dive 28−2 = **26**、LJ 12−0.48 = **11.52**）。延長ありのjump（Single/Double/Triple/CRJ/RF）はPlayerConst値がそのままInitial vYになる。対応表はAppendix B-2。
 
 ```cpp
 // PlayerActionAirMoveControl::update（Jump stateの縦方向）
@@ -926,6 +957,18 @@ if (holding && counter <= extendFrame) {
     al::addVelocityToGravity(actor, gravity);           // 離した次のframe / 延長切れから重力
 }
 ```
+
+[Game code 1.0.0]（Ghidra decompile、`setup` / `update`）+ [Decomp PR #1327 / Matching]（Jump state は最初のframeに `setup` → 同じframeに `update`）: `setup` は `counter = 0`、`holding = (extendFrame > 0)` にする。jump の step 0 から `update` が走るので、step k の `counter` は k+1 になり、**重力を足さないのは step 0 〜 extendFrame−1 の最大 `extendFrame` frame**（既定10）。holdの確認はそのframeの判定に使われ、離したframe自身はまだ重力なし（1 frame 遅れ）。
+
+| ボタンの状態 | 重力なしのframe（step） | 重力の開始 |
+|---|---|---|
+| jump の step 0 で既に離している | step 0 だけ（1 frame） | step 1 |
+| step r で初めて離れた（1 ≤ r ≤ 9） | step 0〜r（r+1 frame） | step r+1 |
+| step 9 まで押し続けた | step 0〜9（10 frame） | step 10 |
+
+Jump の step 0 は入力frame F の次のframe（§8.2.1 と同じ）なので、**F から k frame（1 ≤ k ≤ 10）押すと、vY一定のframeは k frame**（初速のframeを含む）になる。Movement Data の「hold 1〜10」「最大10f」と1対1で対応し、`n+1` にはならない。延長0のjump（`holding` が最初から false）は step 0 から重力が掛かる。
+
+RE裏付け: 一致（Movement Data「holdしている間（最大10f）はvY一定」、hold k frame = vY一定 k frame）。元ソース: [`setup` の `holding` / `counter` L172–L177](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L172-L177) / [`update` のhold延長 L321–L342](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L321-L342) / [PlayerStateJump.cpp L585–L652（setup の後に同じframeで update）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L585-L652)
 
 メンバー名（`counter` / `holding` / `extendFrame`）はLunaKit REの呼び方。decomp（PR #1327）では未命名なので、統一する対象は無い。
 
@@ -1195,7 +1238,23 @@ velocity = dir * HeadSlidingSpeed(20) + 上 * HeadSlidingJump(28) + vV;
 - 落下の上限は通常落下と同じ `FallSpeedMax` **35**、重力は **2**（既定値。通常Jumpの `JumpGravity`・空中の `GravityAir` は1.5）。PlacidMinkの「terminalは通常と同じ、重力が強いので早く着く」と一致。peak 13f・開始高度へ戻るのが約26fは、28から2ずつ減る式（26, 24, …, 2, 0）と合う。
 - Dive入力（`isTriggerHeadSliding`）は Y/X の押した瞬間、**または振り（どちらかの手）**。
 
-RE裏付け: 一致（PlacidMink 2024-08-18、terminal同じ・重力が強い）。`moveDivingJump` の中身（cap と side accel の計算順、§33「Dive cap calculation order」の約20.0004）はNDで [未RE]。
+RE裏付け: 一致（PlacidMink 2024-08-18、terminal同じ・重力が強い）。
+
+[Game code 1.0.0]（Ghidra decompile、`rs::moveDivingJump`）Diveの毎frameは、水平と縦を完全に分けて計算する。
+
+```cpp
+vH = verticalize(velocity, 重力);
+controlDirectionalVelocity(&vH, input, accel 0, brake 0.5, max 20, min 2.5, side 0.125);  // 水平はすべてここ
+vV = parallelize(velocity, 重力);
+addVectorLimit(&vV, 重力 * HeadSlidingGravityAir(2), FallSpeedMax(35)); // 下向き成分が35に達するまで足す
+velocity = vH + vV;
+Facing を vH の向きへ SlerpQuatGrav(0.4) で近づける;
+```
+
+- 縦の `addVectorLimit` は「足す向きの成分が上限未満なら、上限までの差と足す量の小さい方だけ足す」で、既に35を超えている成分を減らしはしない。
+- **20 u/fr の cap と横加速 0.125 の順序（§33「Dive cap calculation order」の約20.0004）は `rs::controlDirectionalVelocity` の中にあり、この関数はまだ decompile していない** [未RE]。Xiivler の約20.0004（cap が先、横加速が後）の確認はこの関数待ち。
+
+元ソース: [`rs::moveDivingJump` L11290–L11347](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L11290-L11347) / [`al::addVectorLimit` L11529–L11587](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L11529-L11587)
 
 元ソース: [PlayerStateHeadSliding.cpp L45–76](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHeadSliding.cpp#L45-L76) / [PlayerConst.cpp L278（`FallSpeedMax`）・L399–404（`HeadSliding*`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L399-L404) / [PlayerInput.cpp L90–99（`isTriggerHeadSliding`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerInput.cpp#L90-L99)
 
@@ -1303,11 +1362,31 @@ Action開始時のInitial Directionを基準に、horizontal velocityをForward�
 
 Sideflipなど例外あり。
 
-RE裏付け: 一致（定数のみ）— Jump系 accel 0.5 / 1.0 / 0.3 と cap 24 は `JumpAccelFront/Back/Turn`・`JumpBaseSpeedMax` の既定値（Appendix B-2）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
+RE裏付け: 一致（定数と切り替え条件。0をまたぐframeは1.0）— Jump系 accel 0.5 / 1.0 / 0.3 と cap 24 は `JumpAccelFront/Back/Turn`・`JumpBaseSpeedMax` の既定値（Appendix B-2）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
-[未RE] 空中の水平方向の処理（`PlayerActionAirMoveControl` の水平部分、Initial Directionの保持・reset）はRE資料では未解析（縦方向の延長と重力のみ解析済み）。
+[未RE] 空中の水平方向の処理（`PlayerActionAirMoveControl` の水平部分、Initial Directionの保持・reset）はRE資料では未解析（縦方向の延長と重力のみ解析済み）。 → Ghidra decompile（1.0.0）で解消（下記）。
 
-[Game code 1.0.0]（§3.8 と同じ根拠）Jump state の空中移動では、Initial Direction は **jump開始時の水平velocityの向き**（水平速度が0なら Facing）で、Forward / Sideways の各軸の速度成分をそれぞれ `cap` 以下に制限する。`cap` の式と、Total max が Forward max の√2倍になる理由は§3.8。加速の符号ごとの使い分け（Back 1.0 と Front 0.5 の切り替え条件）と、空中で軸が入力で回るかは [未RE]。 → 水平部分のcapと軸は解消。加速の切り替え条件と軸の更新は [未RE]。
+[Game code 1.0.0]（§3.8 と同じ根拠）Jump state の空中移動では、Initial Direction は **jump開始時の水平velocityの向き**（水平速度が0なら Facing）で、Forward / Sideways の各軸の速度成分をそれぞれ `cap` 以下に制限する。`cap` の式と、Total max が Forward max の√2倍になる理由は§3.8。加速の符号ごとの使い分け（Back 1.0 と Front 0.5 の切り替え条件）と、空中で軸が入力で回るかは下記。
+
+[Game code 1.0.0]（Ghidra decompile、`PlayerActionAirMoveControl::update`）`PlayerActionAirMoveControl` を使う空中action（Jump系、空中CT、CT後の落下など）の水平加速は、毎frame次の順で計算される。
+
+```cpp
+// update（入力無効カウンタが0のframeだけ）
+dir = verticalize(dir, 重力);                       // Initial Direction（setup で決めた軸）
+if (dot(velocity, dir) < 0) dir = -dir;             // 軸の「前」を今の速度の向きへ合わせる（符号だけ反転）
+f = dot(dir, input);                                // input = stick（長さ0〜1、水平）
+a = (f > 0 || |dot(velocity, dir)| < 0.001) ? JumpAccelFront /*0.5*/ : JumpAccelBack /*1.0*/;
+velocity += a * f * dir;                            // 前後成分
+velocity += JumpAccelTurn /*0.3*/ * (input - f * dir); // 横成分（inputのdirに垂直な部分すべて）
+limitVelocityDir(dir, cap); limitVelocityDir(side, cap); // 軸ごとに長さで切る（§3.8）
+```
+
+- **Front / Back の切り替え**: 「stickの前後成分が、その時点の速度の向き（軸に沿った成分の符号）と同じ側なら 0.5、逆側なら 1.0」。軸方向の速度がほぼ0（|v·dir| < 0.001）のときは向きに関係なく 0.5。
+- 減速が0をまたぐframeは、そのframeの加速がまだ Back 1.0 で計算される（例: 前0.4・stick真後ろ → そのframeで −0.6）。次のframeで軸の符号が反転し、同じ真後ろ入力が「前」扱いになって 0.5 で加速する。上の Wiki「0を越えて逆向きへ加速する段階では 0.5」と一致し、またぐframeだけ 1.0 が掛かる点が追加。
+- **空中で軸は回らない**。軸 `dir` は jump開始（`setup`）時の水平速度の向き（0ならFacing）で固定され、`update` では符号の反転しかしない。Facingの旋回（`PlayerActionTurnControl`、§6.5）は姿勢だけを回し、加速の軸には効かない。軸が作り直されるのは、新しいstate / nerve が `setup` を呼んだとき（空中CT、CT後の落下、Cap Bounce など、§5.4）と、2D areaで `verticalizeStartMoveDir` が固定方向へ射影するときだけ。
+- 横成分は「stickのうち軸に垂直な部分 × 0.3」なので、Movement Data §5.2 の `a_side = m · 0.3 · sinθ`、`a_forward = m · (0.5 or 1.0) · cosθ` と一致する（θは今の速度の向きから測ったstick角）。
+
+元ソース: [`update` の軸の反転と加速 L390–L422](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L390-L422) / [`verticalizeStartMoveDir` L236–L285](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L236-L285)
 
 ### 5.2 一般acceleration式
 
@@ -1332,6 +1411,21 @@ ForwardとSidewaysが同じcapまで上がると:
 ### 5.4 Initial Angleのreset
 
 現行Wikiが明記するreset actionは **Cap Throw / Cap Bounce / Cap Return Spin**。途中からvector basisを作り直せる。初稿の`CRJ`表記は誤りだったため修正した。RCVもこの考え方とGrounded CT redirectを組み合わせて理解する。
+
+[Game code 1.0.0]（Ghidra decompile、`PlayerStateSpinCap::updateSpinAirNerve` / `exeSpinAir` / `exeFall`）空中CTは、Jump と同じ `PlayerActionAirMoveControl` を **CT開始frameに `setup` し直す**ので、Initial Direction・cap・重力がすべて作り直される。
+
+| 区間 | `setup` の値（PlayerConst既定値） | 結果 |
+|---|---|---|
+| CT開始（SpinAir の step 0） | moveSpeedMax = baseCap = `SpinAirSpeedMax` 7、延長0、jumpPower = `SpinAirJumpPower` 6、重力 `GravitySpinAir` 0.3、慣性0 | 水平初速 = min(h, 7)（**向きはCT直前の水平速度の向き**。Facingや投げ方向ではない）、`cap` = 7、vY = +6（初frameに重力で 5.7） |
+| SpinAir 中（step 0〜23） | — | 前後・横とも 0.5 / 1.0 / 0.3 の加速、各軸7（合計 7√2 ≈ 9.90）。重力 0.3 |
+| step 23 で Cappy が手を離れていれば SpinCap 内の `Fall` nerve へ（24 frame 後） | moveSpeedMax = `JumpMoveSpeedMax` 30、baseCap = `JumpMoveSpeedMin` 11、jumpPower = その時点の縦速度（そのまま保つ）、重力 `JumpGravity` 1.5 | 軸を**その時点の水平速度の向きで作り直す**。`cap` = max(11, min(h, 30))。SpinAir 中は h ≤ 9.90 なので通常 `cap` = 11 |
+
+- Movement Data の Air CT「cap 7、Total 9.8995、`min(v1,7)`、vY 5.7 / 0.3、24f後Falling」、Falling「`max(v0,11)`、上限30」と全項目一致する。
+- CT後の落下の重力キーは `JumpGravity`（1.5）。月面の値は `PlayerConstMoon` 側（VCは月0.4で計算）。
+- Jump 中に24で飛んでいても、空中CTの瞬間に水平速度は7へ切り詰められる（`v0 = min(h, 7)`）。
+- 空中CT中の Facing は `PlayerActionTurnControl` で stick の方へ回り、姿勢の補間率は `SlerpQuatRate` 0.15（Marioが大きく傾いた姿勢から投げたときだけ `SlerpQuatRateSpinAir` 0.1、stick が無ければ投げ方向へ）。旋回の角速度の設定（`setupTurn` の値）は SpinCap の constructor にあり [未RE]。
+
+元ソース: [`updateSpinAirNerve` の `setup` L9948–L9963](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9948-L9963) / [`exeSpinAir` の Fall 遷移 L9741–L9747](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9741-L9747) / [SpinCap `exeFall` の `setup` L10025–L10040](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L10025-L10040) / [`setup` L43–L187](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L43-L187)
 
 ### 5.5 vectorableでない代表action
 
@@ -1377,6 +1471,31 @@ velocity += strength * inertia;
 
 注: Long Jump初速設定で読む点はRE資料には無く、OdysseyDecomp `PlayerStateLongJump.cpp`（Matching）由来。
 
+[Game code 1.0.0]（Ghidra decompile、`rs::calcJumpInertia`）Jump state など `PlayerActionAirMoveControl::setup` を通るjumpの開始frameに、足場の慣性 `inertia` は次のように作られ、velocityへ**直接**足される（§3.8 の式）。上の [Game code推定] の「どの成分に掛かるか」はこれで決まる。
+
+```cpp
+if (!isCollidedGround) return 0;                         // 地面に触れていなければ慣性なし
+g    = verticalize(calcMovePowerGround(接地点), 重力);    // 足場の1frameの移動量の水平成分
+rate = JumpInertiaRate;                                  // 既定値 0.7
+if (Marioの水平速度 h >= NormalMinSpeed 3)               // moveVel が0でないとき
+    rate *= max(0, dot(normalize(g), dir));              // dir = Marioの水平移動方向
+inertia = g * rate;
+```
+
+| Marioの状態 | 足場の動きとの向き | 引き継ぐ量 |
+|---|---|---|
+| 水平速度 3以上 | 同じ向き | 足場速度 × 0.7（Xiivler 2025-06-10 の約0.7×と一致） |
+| 水平速度 3以上 | 斜め（角 α） | 足場速度 × 0.7 × cos α（**向きは足場の向きのまま**） |
+| 水平速度 3以上 | 直交〜逆向き | 0 |
+| 水平速度 3未満（ほぼ静止） | 向きに関係なく | 足場速度 × 0.7 |
+
+- 例: 速度10で動く足場の上を同じ向きに14で走ってjump → `inertia` = 7、初速 = 14 + 7 = 21、`cap` = max(min(30, 7+14), 14) = **21**。直交方向へ走ってjumpすると `inertia` = 0、`cap` = 14。
+- 静止してjumpすると、足場の向きに0.7倍が入り、Facing（Initial Direction）と足場の向きがずれていれば横軸の成分になる。
+- 壁から蹴るjump（AirMoveControl の壁フラグ）は `rs::calcJumpInertiaWall` を使い、壁の動きの水平成分 × rate を**向きの判定なし**で足す。
+- `calcMovePowerGround`（足場の移動量そのもの）の中身と、`PlayerExternalVelocity` の「離陸後1 frameの外力」（上の段落）が同じjumpで二重に効くかは [未RE]。
+
+RE裏付け: 一致（Xiivler 2025-06-10「同方向jumpで約0.7×」= JumpInertiaRate 0.7 × cos 0°）。元ソース: [`rs::calcJumpInertia` L10635–L10688](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L10635-L10688) / [`rs::calcJumpInertiaWall` L10759–L10796](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L10759-L10796) / [`setup` の `moveVel`（NormalMinSpeed判定）L128–L143](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L128-L143)
+
 ### 5.5.3 Low-speedからのVectoring最適化
 
 [Discord実用説明 / Xiivler 2024-08-25]
@@ -1397,6 +1516,8 @@ velocity += strength * inertia;
 通常Diveはvectorable actionではないが、horizontal計算の順序に関する精度上のedgeがある。Xiivlerのgame testでは、**20 u/fr capが計算の初めに適用された後にsideways accelerationが加わる**ため、特定入力で各frame約 **20.0004 u/fr**まで出せる。
 
 実用上のDive capは20のままでよいが、Vector Calculator / simulatorをsub-milliu精度で合わせる場合は「final resultを20へclamp」と実装すると微差が出る。
+
+→ 計算順は `rs::controlDirectionalVelocity` の中（§4.9、[未RE]）。`rs::moveDivingJump` 自体は水平と縦を分けるだけ（[Game code 1.0.0]、Ghidra decompile）。
 
 ### 5.6 Sideflip / Speedflip
 
@@ -1981,6 +2102,7 @@ if (isThrowTypeLeftRight(dirSingle)) {                     // 片手の振りで
 - **壁**: 床扱いでない面に当たると、角度条件（60°）によって `Return` するか、面に沿って向きを変えて進むかが分かれる。Wiki の「先に壁へ当たるとMarioへ戻る」に当たる処理と読めるが、角度の基準になる「投げの横軸」が転がし投げでは自明でなく、どの角度で戻るかは [要再検証]。
 - 投げ中のスティック操作で向きを変える処理（`calcThrowRollingDirection`）は2P（おすそわけ）専用で、1Pでは何もしない。
 - Down throw 後に再投げできない期間は HackCap 側には無く、Mario 側（`PlayerStateSpinCap::isEnableReThrowCap`）の処理と考えられる。PR #1415 では未確認 [未RE]。キャッチ側では `ThrowRolling` 開始から20frameはキャッチ不可（案C-4）。
+  → Mario 側の `isEnableReThrowCap` には投げの種類による条件は無い（step ≥ 20 と発射済みだけ、§8.12、[Game code 1.0.0]）。Down throw 後に再投げできない期間は、Cappy が投げられる状態に戻らない側（`HackCap::isEnableSpinAttack` 等）にある [未RE]。
 
 元ソース: [HackCap.cpp L2886–2901（`exeThrowRolling`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L2886-L2901) / [L991–1021（`exeThrowRollingBrake`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L991-L1021) / [L3205–3276（`rollingGround`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L3205-L3276) / [L3278–3354（`tryCollideWallReactionRollingGround`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L3278-L3354) / [L2851–2884（`calcThrowRollingDirection`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L2851-L2884)
 
@@ -2020,11 +2142,13 @@ if (isThrowTypeLeftRight(dirSingle)) {                     // 片手の振りで
 #### 未解明
 
 - 種類ごとのCappy軌道（速度・距離・高さ）の生成式。カーブ角・左右の値が軌道にどう効くか（10.332uとの対応）。→ 式の形はDecomp PR #1415（Wip）で部分的に判明（§8.1の直線部分、上の「カーブ角の効き方」「Spin throwの軌道」）。数値はromfsのActorParamで [未RE]、`mRotateZ` の経路も未確定。
-- Spin throwでHCTできない理由、HCT可能期間。→ Spin throwは `exeThrowSpiral` が `tryAppendAttack` を呼ばないため（Decomp PR #1415、Wip）。HCT可能期間は `ThrowBrake` 開始からと読めるが、`isEnableAppendAttack` は [未RE]（§8.1・§8.7）。
-- Down throw後に再投げできない期間の長さ。 → HackCap側には無い（Decomp PR #1415）。Mario側 `PlayerStateSpinCap::isEnableReThrowCap` が [未RE]。
+- Spin throwでHCTできない理由、HCT可能期間。→ Spin throwは `exeThrowSpiral` が `tryAppendAttack` を呼ばないため（Decomp PR #1415、Wip）。HCT可能期間は `ThrowBrake` 開始からと読める。`isEnableAppendAttack` は1Pで追加条件なし → `ThrowBrake` 開始から `ThrowStay` の終わりまで（§8.1・§8.7、[Game code 1.0.0]）。
+- Down throw後に再投げできない期間の長さ。 → HackCap側には無い（Decomp PR #1415）。Mario側 `PlayerStateSpinCap::isEnableReThrowCap` が [未RE]。 → Mario 側の `isEnableReThrowCap` には投げの種類による条件は無い（step ≥ 20 と発射済みだけ、§8.12、[Game code 1.0.0]）。再投げできない期間は Cappy が投げられる状態に戻らない側（`HackCap::isEnableSpinAttack`）にある [未RE]。
 - STAS中にゲームが加速度センサーを何個と認識するか。[Discord観測 Xiivler 2026-07-24] 「STAS LunaKitで右投げになったりm-u/m-dが入れ替わることがある」は未解決。
 
 [未RE] 上の項目はいずれもRE資料で未解析: Cappy軌道の生成（`HackCap::exeThrowSpiral` ほか投げnerve）、HCT可能期間（`HackCapStateThrowStay::isEnableAppendAttack`）、再投げ（`PlayerStateSpinCap::isEnableReThrowCap`）、Spin後投げ・GP cancel投げを立てる側（`PlayerTrigger`）、STAS中のセンサー個数の扱い。`re-batch2/hackcap/` は作業途中で [未検証]。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.4・§4 / [LunaKit RE `re-batch2/hackcap/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/README.md)
+
+→ HCT可能期間（`isEnableAppendAttack`）と再投げ（`isEnableReThrowCap`）は Ghidra decompile（1.0.0）で解消（§8.1、§8.12）。Down throw 後の再投げ不可期間は `HackCap::isEnableSpinAttack` 側 [未RE]。
 
 [Decomp PR #1386 / Matching]（PR #1411 も同じ内容をマスク値表記で実装。CI失敗）Spin（スティック回し）後の投げと GP cancel 投げは、Mario の action trigger の bit で HackCap 側へ伝わる:
 
@@ -2051,7 +2175,7 @@ Downthrowはhome-ableがfully thrownよりかなり早い。capture等では早h
 
 RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerve名として存在（作業途中の抽出データで [未検証]）。各nerveとhome-able / fully thrownの対応は [未RE]。— 元ソース: [LunaKit RE `re-batch2/hackcap/hackcap_nerve_refs.txt`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/hackcap_nerve_refs.txt) / [LunaKit RE `re-batch2/hackcap/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/README.md)
 
-→ nerve名はDecomp PR #1415で確認（§8.11）。nerveとhome-able / fully thrownの対応は、下のとおり構造をDecomp PR #1415（Wip）で確認した。romfsの値と `isEnableAppendAttack` は [未RE]。
+→ nerve名はDecomp PR #1415で確認（§8.11）。nerveとhome-able / fully thrownの対応は、下のとおり構造をDecomp PR #1415（Wip）で確認した。romfsの値は [未RE]。`isEnableAppendAttack` は1Pで追加条件なし（下の「home-able / fully thrownとnerve」、[Game code 1.0.0]）。
 
 **直線の投げの運動**（[Decomp PR #1415 / Wip（getterはMatching）] [要再検証]）。通常の投げは `ThrowStart` → `Throw` → `ThrowBrake` → `ThrowStay` と進む:
 
@@ -2128,9 +2252,24 @@ RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerv
 
 元ソース: [HackCap.cpp L2091–2180（`calcThrowMove`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L2091-L2180) / [L215–253（地面を探す helper）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L215-L253)
 
-**home-able / fully thrownとnerve**（[Decomp PR #1415 / Wip]）: HCTの処理 `tryAppendAttack()` を呼ぶのは `exeThrowBrake`・`exeThrowStay`・`exeThrowRollingBrake` だけで、等速の `exeThrow` と `exeThrowSpiral`・`exeThrowTornado` からは呼ばれない。したがって **HCT可能になるのは早くても `ThrowBrake` の開始から**で、Discordの「home-able ≈ ThrowBrake、fully thrown ≈ ThrowStay」という対応と合う。§8.2の Fully Thrown − Home-able は Single 10 / Double 10 / Motion 10 / Triple 10 / Up 5 / Down 30 で、通常投げの `ブレーキ時間` が10、転がし[上]が5・[下]が30なら説明できる [romfs 1.3.0推定] の値（ブレーキ時間 10 / 5 / 30）で確認した（上の検算表）。ただし `tryAppendAttack` は最初に `HackCapStateThrowStay::isEnableAppendAttack()`（未実装）を見るので、追加の条件があり得る [未RE]。
+**home-able / fully thrownとnerve**（[Decomp PR #1415 / Wip]）: HCTの処理 `tryAppendAttack()` を呼ぶのは `exeThrowBrake`・`exeThrowStay`・`exeThrowRollingBrake` だけで、等速の `exeThrow` と `exeThrowSpiral`・`exeThrowTornado` からは呼ばれない。したがって **HCT可能になるのは早くても `ThrowBrake` の開始から**で、Discordの「home-able ≈ ThrowBrake、fully thrown ≈ ThrowStay」という対応と合う。§8.2の Fully Thrown − Home-able は Single 10 / Double 10 / Motion 10 / Triple 10 / Up 5 / Down 30 で、通常投げの `ブレーキ時間` が10、転がし[上]が5・[下]が30なら説明できる [romfs 1.3.0推定] の値（ブレーキ時間 10 / 5 / 30）で確認した（上の検算表）。ただし `tryAppendAttack` は最初に `HackCapStateThrowStay::isEnableAppendAttack()`（decomp未実装）を見るので、追加の条件があり得る → 1Pは追加条件なし（下の [Game code 1.0.0]）。
 
 元ソース: [HackCap.cpp L1022–1198（`exeThrowStart`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1022-L1198) / [L1698–1793（`exeThrow` / `exeThrowBrake`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1698-L1793) / [L1200–1375（`exeThrowStay`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1200-L1375) / [L4196–4287（getter）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L4196-L4287) / [HackCapThrowParam.h](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCapThrowParam.h) / [L4772–4864（`tryAppendAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L4772-L4864)
+
+[Game code 1.0.0]（Ghidra decompile、`HackCapStateThrowStay::isEnableAppendAttack`）追加の条件は1Pでは無い。
+
+```cpp
+bool isEnableAppendAttack() {
+    if (mIsDead) return true;                    // ThrowStay state がまだ始まっていない（ThrowBrake・ThrowRollingBrake 中）
+    if (isNerve(Stay)) return true;              // 1P の ThrowStay
+    if (isNerve(SeparateMove)) return |vec| <= 2000;  // 2P（おすそわけ）だけ。vec の意味は [未RE]
+    return false;                                // 2P の SeparateJump / HipDrop 系など
+}
+```
+
+したがって1PのHCT可能期間は **`ThrowBrake`（転がし投げは `ThrowRollingBrake`）の開始から、`ThrowStay` が終わるまで全部**で、`tryAppendAttack` を呼ぶ3つのexe（Decomp PR #1415、Wip）の範囲がそのまま可能期間になる。入力は振りのみ（`isTriggerAppendCapAttack`）。`mIsDead` は `al::NerveStateBase` の「stateが動いていない」flag（既定値 true）。
+
+元ソース: [`isEnableAppendAttack` L2–L42](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L2-L42) / [master `NerveStateBase.h` L12–L23（`mIsDead` の既定値 true）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Nerve/NerveStateBase.h#L12-L23) / [LunaKit RE `HackCap.s`（`tryAppendAttack` を呼ぶのは `exeThrowBrake` L10046・`exeThrowRollingBrake` L12360・`exeThrowStay` L12471）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/s/HackCap.s#L10227-L10240)
 
 ### 8.2 Cap Throw frame table
 
@@ -2171,6 +2310,7 @@ SpinCap stateのstep 0は入力フレームFの次なので、Cappy発射は **�
 - Cap Throwの先行入力は **10f**（`PreInputFrameCapThrow`、既定値）。入力フレームFからF+9まで、投げられる状態になった瞬間に投げ始める。投げ始めフレームをGとするとCappy発射は G+1+N（N = 上表）。
 - **ボタンと振りが同じフレームなら振りとして扱う**（種類・発射フレームとも振り側）。
 - 両手同方向の振りの後10fは、片手の振りで種類を上書きしない。
+  - [Game code 1.0.0]（Ghidra decompile、`PlayerJudgePreInputCapThrow::update`）この保護（10f）は**片手の振りにだけ**効く。ボタン（Y/X、振りなし）はこの間でも種類を「ボタン」に上書きし、先行入力を10fに戻す。保護が立つのは種類が「両手」になったとき（両手同方向、または加速度センサー1個で片手の横・上振りを両手扱いにしたとき）だけ。残りframeと保護は毎frameの最初に1ずつ減るので、入力frame F から F+9 の10 frame judge が真になる（既存の記述と一致）。
 - 物を投げた、Cappyが呼び戻し可能、Cappyが先行入力を受け付けない状態、のいずれかで先行入力は消える。投げ始めると先行入力は0に戻る。
   - [Decomp PR #1415 / NonMatchingMajor（`isEnablePreInput`・`isRequestableReturn`）] [要再検証] 1P では、Cappy が飛んでいる・戻っている最中でも先行入力は消えない。消えるのは:
     
@@ -2178,6 +2318,7 @@ SpinCap stateのstep 0は入力フレームFの次なので、Cappy発射は **�
     - 「Cappyが呼び戻し可能」（`isRequestableReturn`）: Cappy が capture 対象に `LockOn` してから5frameを超え、対象側が呼び戻しを許しているとき。通常の飛行中は該当しない。
     
     元ソース: [HackCap.cpp L4403–4415（`isEnablePreInput`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L4403-L4415) / [L899–907（`isRequestableReturn`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L899-L907) / [L972（lock-on時にフラグを写す）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L972) / [LunaKit RE `CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §1（先行入力を消す条件）
+- RE裏付け: 一致（先行入力10f、片手振りの保護、消える3条件。Ghidra decompile 1.0.0）。元ソース: [`PlayerJudgePreInputCapThrow::update` L5949–L6046](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L5949-L6046) / [`judge` L6047–L6070](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L6047-L6070)
 
 種類と向き:
 
@@ -2268,14 +2409,29 @@ if (mStateSpinCap->isEnableCancelHipDrop() && updateJudge(StartHipDrop))   // GP
 ```
 
 - このため、**GP受付区間より前に押したZLは捨てられる**（triggerはそのframeだけ有効で、溜めておく仕組みが無い）。PlacidMinkの「throw animation終了まではGP input自体を受け付けない」は、この「区間外のtriggerは評価されない」で説明できる。Crouch/Spin側がholdで受け付けるかは今回読んでいない。
-- **Fallingを1f踏む必要はない**: コード上はSpinCap → HipDropの直接遷移がある。Xiivlerの「Falling 1f必須」説はこの遷移列と合わない。ただし受付区間 `isEnableCancelHipDrop` がCTの何frame目から開くかは `PlayerStateSpinCap`（ND）にあり [未RE]。
+- **Fallingを1f踏む必要はない**: コード上はSpinCap → HipDropの直接遷移がある。Xiivlerの「Falling 1f必須」説はこの遷移列と合わない。受付区間 `isEnableCancelHipDrop` がCTの何frame目から開くかは `PlayerStateSpinCap`（ND）にある → 下の [Game code 1.0.0] で解消。
 - 「input後さらに1f」: GPのnerveは入力frame F の遷移判定で切り替わるが、そのframeのMarioの移動は元のstateで済んでいる。`HipDrop` の `Start` 初frame（速度0）が走るのは F+1 [Game code推定: nerve切替の実行タイミング]。これはGPに限らずstate切替一般に当てはまるので、Crouch/Spinとの1f差の説明としては「GPだけtriggerを溜められない」方が主因と考えられる [推定]。
 
 元ソース: [PlayerJudgeStartHipDrop.cpp L14–19](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeStartHipDrop.cpp#L14-L19) / [PlayerInput.cpp L83–88（`isTriggerHipDrop`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerInput.cpp#L83-L88) / [LunaKit RE `exe_flows.md` L110–111（`exeSpinCap`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/exe_flows.md#L110-L111)
 
 RE裏付け: 差異（Xiivlerの「Falling 1f必須」説。コードはSpinCap→HipDropを直接遷移）。PlacidMinkの「throw animation終了まではGP inputを受け付けない」は一致（GP判定はtriggerのみで、受付区間外は評価されない）。
 
-[未RE] CT中のGP受付（`PlayerStateSpinCap::isEnableCancelHipDrop`）の区間はRE資料・decompとも未解析。— 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.2（SpinCapの区切り関数名のみ）
+[Game code 1.0.0]（Ghidra decompile、`PlayerStateSpinCap::isEnableCancelHipDrop` / `isEnableCancelAir` / `exeSpinAir`）CT中のGP受付は次のとおり（1P、`step` は SpinCap nerve の step。step 0 = CT入力frame F の次のframe）。
+
+```cpp
+isEnableCancelAir     = nerve == Fall || (nerve == SpinAir && (mIsDead || step > 22));  // 地上nerveでは常にfalse
+isEnableCancelHipDrop = isEnableCancelAir || (nerve == SpinAir && !Cappyが手元で回転中);
+// 「Cappyが手元で回転中」は投げフレームN（ボタン8・振り7・3投目2）の step で Cappy を発射すると false になる
+```
+
+- **空中CTのGP受付は、Cappyを発射した step N から**（N = §8.2.1 の空中の投げフレーム）。`exeSpinCap` はstateの更新の後にGP判定をするので、発射した step そのものでGPのtriggerが通る。入力frameで数えると **ボタン F+9、振り・2投目 F+8、3投目 F+3**。§8.2 表の「Jump/GP」列（Single(air) 9、Motion/Up/Down/Spin 8、Triple 3）と一致する。
+- それより前（Cappyが手元にある間）に押したZL/ZRは評価されない（triggerのみ、上の段落）。
+- 地上CT（SpinGround）は `isEnableCancelHipDrop` の対象外（GPは高さ40以上が必要なので地上からは出ない）。
+- **GP以外の空中遷移（崖つかまり・wall slide・Cap Return など `tryChangeNerveFromAir`）と着地処理は、`isEnableCancelAir` が真になる step 23 以降**。空中CTの step 0〜22 に着地しても、SpinCap はそのまま SpinAir の処理（重力0.3・各軸cap 7）を続け、`setNerveOnGround` へ進むのは step 23（入力frameから F+24）から [Game code 1.0.0。実際の着地挙動の観測は無い [要再検証]]。
+
+`SpinCap` の nerve 名（Fall, SpinGroundSeparate, SpinGround, SpinAirSeparate, SpinAir）は decomp `data/file_list.yml` の定義順と `appear` の分岐から対応づけた [Game code推定]。Separate は 2P（おすそわけ）用。`isCapSpinAttack`（= 「Cappyが手元で回転中」）は `HackCap::isSpinAttack` を返すだけ [Game code推定。根拠の逆アセンブル `re-batch2/hackcap/s/` は作業途中で [未検証]]。
+
+RE裏付け: 一致（§8.2 Jump/GP列 = 投げフレーム+1）。元ソース: [`isEnableCancelHipDrop` L9149–L9181](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9149-L9181) / [`isEnableCancelAir` L9182–L9213](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9182-L9213) / [`exeSpinAir` L9665–L9750](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9665-L9750) / [LunaKit RE `exeSpinCap.s` L16–L94（stateの更新の後にGP判定・cancelAir・cancelGround）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeSpinCap.s#L16-L94) / [`PlayerSpinCapAttack.s` L824–L826（`isCapSpinAttack` = `HackCap::isSpinAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/s/PlayerSpinCapAttack.s#L824-L826) / [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.2（SpinCapの区切り関数名）
 
 ### 8.6 Cap Throw -> Dive -> CBのhorizontal optimization
 
@@ -2299,6 +2455,8 @@ target無しmidair HCTはCappyを早くreturnさせ、**Cap Return Spinへ繋い
 
 [Wiki] <https://smo.wiki/Homing_cap_throw>（rev 10860）: midair HCT → Cap Return Spinは**midair CBの前でも後でも同じ距離**を得られ、CB後に単純にCap Return Spinするより**追加のCap Throwを1回使える分よい**。homing方向はup/down/left/rightの4つで、**斜め方向のhomingについてはWiki記載なし**。HCT可能期間のframe・Cappyの移動距離もWiki記載なし。
 
+HCT可能期間: Cappyの `ThrowBrake`（Up/Down throw は `ThrowRollingBrake`）開始から `ThrowStay` の終わりまで（§8.1、[Game code 1.0.0]）。§8.2 の Home-able 〜 Fully Thrown 以後の stay がこれに当たる。
+
 [Game code 1.0.0]
 
 - HCTの入力は**振りのみ**。Y/Xボタンでは発生しない（呼び戻し・stay維持・Dive・Roll等はボタンでも振りでも可）。
@@ -2306,7 +2464,7 @@ target無しmidair HCTはCappyを早くreturnさせ、**Cap Return Spinへ繋い
 （[Wiki] <https://smo.wiki/Homing_cap_throw> も「Cappyがextended中にcontrollerを振る」のみで、button入力の記載なし → 一致。）
 
 - homing方向は振り方向で決まり、両手同方向の向き → 左手の向き → 右手の向き の優先順で選ぶ。振り方向は加速度ではなく**角速度（gyro）の6f平均**から作る（§25.2.1）。
-- HCTが可能な期間（Cappyのstay状態の追加攻撃可否）の条件は未解析。 [未RE] → `ThrowBrake` 開始以降であることはDecomp PR #1415（Wip）で確認（§8.1）。`isEnableAppendAttack` の中身は [未RE]。
+- HCTが可能な期間（Cappyのstay状態の追加攻撃可否）の条件は未解析。 [未RE] → `ThrowBrake` 開始以降であることはDecomp PR #1415（Wip）で確認（§8.1）。`isEnableAppendAttack` の中身 → 1Pは追加条件なし（§8.1、[Game code 1.0.0]）。2Pの `SeparateMove` で比べる距離2000の意味だけ [未RE]。
 
 [Decomp PR #1415 / Wip（`getThrowRangeAppend` はMatching）] [要再検証] HCTの方向と距離（`tryAppendAttack` / `exeThrowAppend`）:
 
@@ -2510,10 +2668,10 @@ master decompで確認できる使用例はすべて `fallFrame = 5`（Parabones
 | 入力frame | **接地した移動（updateCollider）の次のframe**。exeが読む接地は前frameの衝突結果なので、「位置が地面に触れたframe」より1f後（§3.8）。受け付けはこの1fだけ | [Game code推定]（下のcode参照） |
 | 早すぎる場合 | 落下中にCTできる状態なら、押したframeにそのまま**空中CT**になる（Fallは毎frame CTを判定する）。そのため先に押しておく（先行入力10fに頼る）方法ではFTにならない | [Game code推定] |
 | 遅すぎる場合 | 着地frameにCTが無ければ、Fallは同じframeで `setNerveOnGround`（Run / Wait / Squat / 先行入力Jump等、§3.8）へ移る。次のframeのCTは普通の地上CT | [Game code 1.0.0]（判定順）／効果の差は[未RE] |
-| 直前のstate | **Fall（落下）からの着地**であること。Fallになるのは、足場から歩いて・走って出たとき、空中CT（RC後の空中CTを含む）が終わったとき、など | [Game code 1.0.0]（判定順） |
+| 直前のstate | **Fall（落下）からの着地**であること。Fallになるのは、足場から歩いて・走って出たとき、地上CT（RCを含む）のstateが空中で終わったとき、など。空中CTの後の落下はSpinCap内の `Fall` nerveで、FTにならない（下記） | [Game code 1.0.0]（判定順） |
 | Jump・LJからは不可 | Jump（Single/Double/Triple、Backflip等の各Jump）とLong Jumpは、着地でstateが終わるとそのframeに着地処理へ進み、CT判定まで行かない。押したCTは先行入力として残り、**次のframeのRun/Wait等で普通の地上CT**になる（着地で `min(合計, cap)` に切り詰められた後の速度、§3.8） | [Game code 1.0.0]（判定順）＋[Discord観測 Intral 2026-06-17]「u usually cant ft out of a jump」 |
 | Cappy | CTできる状態（Cappyを持っている）であること。Double FT（下）では2投目までにCappyが戻っている必要がある | [Game code 1.0.0]（`tryActionCapSpinAttackImpl` の条件、§8.2.1） |
-| 着地面 | 走れる角度の床でも、**急斜面（立てない坂）でも**成立する。Fallでは坂すべり判定よりCTが先なので、急斜面でも着地frameのCTはすべり出しより先に通る | [Game code 1.0.0]（判定順）＋[Discord観測 wyatt_theg0at / Parxio / Bela 2026-06-17] |
+| 着地面 | 走れる角度の床でも、**急斜面（立てない坂）でも**成立する。Fallでは坂すべり判定よりCTが先なので、急斜面でも着地frameのCTはすべり出しより先に通る。ただし急斜面ではSpinCapが空中CTとして始まる（下の「着地frameのCTの速度処理」） | [Game code 1.0.0]（判定順）＋[Discord観測 wyatt_theg0at / Parxio / Bela 2026-06-17] |
 
 着地frameにJumpの先行入力とCTが両方生きている場合: Fallの着地frameではCT判定が `setNerveOnGround`（先行入力Jumpを含む）より先なので、**CTが勝つ** [Game code 1.0.0（判定順）]。
 
@@ -2538,32 +2696,82 @@ if (al::updateNerveState(this)) {                   // Jump / LongJump stateが�
 … tryActionCapSpinAttackImpl → SpinCap              // 空中にいる間だけ
 ```
 
-- `exeFall` は着地しているかどうかに関係なく**毎frame最初にCTを判定**する。着地frameに特別な処理をしているのではなく、「CTを判定する → 成立しなければ着地処理」という順序のため、着地を処理するframeに入れたCTだけが着地処理に勝つ。新しいSpinCap stateはそのframeの最後に始まり、衝突情報はまだ「接地」のままなので、地上の帽子投げとして始まると考えられる [Game code推定]。SpinCapが地上 / 空中のどちらで始まるかを決める処理（`PlayerStateSpinCap::appear`、decomp未着手）は [未RE]。
-- `exeFall` は `rs::isJustLand` も呼ぶが、逆アセンブル上その戻り値は分岐に使われていない。PlayerTriggerに渡す値は `isLandGroundRunAngle`（速度21以下なら60°、26以上なら70°までの坂を床とみなす判定。LunaKit RE `collision.md` §3）が真なら1、偽なら2。1・2の意味（`EActionTrigger` の名前）はdecompでも未命名 [未RE]。
+- `exeFall` は着地しているかどうかに関係なく**毎frame最初にCTを判定**する。着地frameに特別な処理をしているのではなく、「CTを判定する → 成立しなければ着地処理」という順序のため、着地を処理するframeに入れたCTだけが着地処理に勝つ。新しいSpinCap stateはそのframeの最後に始まり、衝突情報はまだ「接地」のままなので、地上の帽子投げとして始まると考えられる [Game code推定]。SpinCapが地上 / 空中のどちらで始まるかは `PlayerStateSpinCap::appear` が決める（下の「着地frameのCTの速度処理」、[Game code 1.0.0]）。
+- `exeFall` は `rs::isJustLand` も呼ぶが、逆アセンブル上その戻り値は分岐に使われていない。PlayerTriggerに渡す値は `isLandGroundRunAngle`（速度21以下なら60°、26以上なら70°までの坂を床とみなす判定。LunaKit RE `collision.md` §3）が真なら1、偽なら2。1・2の名前（`EActionTrigger` の名前）はdecompでも未命名。意味は下の `appear` で解消（1 = 走れる床への着地でFT、2 = それ以外）。
 - 1frameの順序は「入力 → exe（判定と遷移）→ updateCollider（移動と衝突）」で、exeが読む `isJustLand` は前frameの衝突結果（§3.8）。したがってFTの入力frameは「接地した移動の次のframe」になる。
-- 空中CTの最中（SpinCap state中）に着地した場合: `exeSpinCap` は「再投げ可能（`isEnableReThrowCap`）でCT入力があれば再投げ」を着地処理より先に調べ、そうでなければ走れる角度の床で `setNerveOnGround` へ進む。SpinCap stateが空中で終わるとFallへ移るので、RC → 空中CT → 落下 → 着地、という流れでは通常Fallの着地frameがFTのframeになる。`isEnableReThrowCap` の条件は [未RE]。
+- 空中CTの後 [Game code 1.0.0]（Ghidra decompile。以前の「SpinCap stateが空中で終わるとFallへ移るので、RC → 空中CT → 落下 → 着地では通常Fallの着地frameがFTのframeになる」は誤りだったので訂正）: SpinCap state は空中で終わらない。SpinAir は24 frame後に **SpinCap の中の `Fall` nerve** へ移り（§5.4）、Marioの nerve は `SpinCap` のまま着地まで続く。この間の `exeSpinCap` は `isEnableCancelAir` の分岐（Cap Return → `tryChangeNerveFromAir` → 走れる角度の床への着地なら `setNerveOnGround` → それ以外でCT入力があれば `tryStartCapSpinAirMiss`）だけを通る。`tryChangeNerveFromAir` は SpinCap 中はCTを試さない。したがって:
+  - 空中CTの後の落下中にCTを押すと、**Cappyを投げない空振り（`SpinCapAirMiss`）**になり、先行入力も消費される。
+  - 着地frameにCTを押しても着地処理（`setNerveOnGround`）が先に成立し、CTは**先行入力として次のframeの Run / Wait 等で普通の地上CT**になる（trigger 1 が立たないので `alongVectorNormalH` も通らない）。つまり**空中CTの後の着地frameはFTにならない**。
+  - 再投げ（`isEnableReThrowCap`）は地上の SpinGround nerve でしか真にならず、空中CT中・その後の落下中には関係しない（下の「効果・用途」の Double framethrow）。
+  - FTの直前stateとして使える Fall（PAH の `Fall`）は、足場から歩いて・走って出たとき、地上CT（RC を含む）の state がアニメ終了で終わって空中にいたとき（`setNerveOnGround` が非接地なら Fall にする）など。Discordの「RC後の空中 → FT」は、RCの地上CTのまま空中へ出て、そのstateが終わって Fall になった場合と読める [Game code推定]。「RC後に空中CT → 落下 → 着地frameのCTで速度を保つ」（§12.1の記述）はコードと合わない [要再検証]。
+
+  元ソース: [`exeSpinAir` の Fall 遷移 L9741–L9747](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9741-L9747) / [`isEnableCancelAir` L9182–L9213](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9182-L9213) / [`kill`・`update`・`control` L9007–L9068（空中で state を終える処理が無い）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9007-L9068) / [LunaKit RE `exeSpinCap.s` L43–L94・L118–L127（cancelAir 分岐と `tryStartCapSpinAirMiss`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeSpinCap.s#L43-L127) / [LunaKit RE `tryChangeNerveFromAir.s` L40–L50（SpinCap 中はCTを試さない）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/tryChangeNerveFromAir.s#L40-L50)
 
 元ソース: [LunaKit RE `exeFall.s`（CT判定が先、L7–L24・L58–L81）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeFall.s#L7-L81) / [`exeJump.s`（state終了で `setNerveOnGround`、L19–L33。CT判定はL69–L71）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeJump.s#L19-L71) / [`exeLongJump.s`（L5–L29）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeLongJump.s#L5-L29) / [`exeSpinCap.s`（L6–L94）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeSpinCap.s#L6-L94) / [LunaKit RE `states.md` §2.2（各exeの判定順）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md#L67-L78) / [`layout_and_frame.md` §3（exeは前frameの衝突結果を読む）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md#L146-L155) / [`collision.md` §3（立てる坂の角度）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/collision.md#L80-L90) / [`CapThrow.md` §1・§1.1（CT先行入力とImplの条件）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md#L20-L101)
+
+#### 着地frameのCTの速度処理（`PlayerStateSpinCap::appear`）
+
+[Game code 1.0.0]（Ghidra decompile、`PlayerStateSpinCap::appear`、`al::alongVectorNormalH`）SpinCap が地上 / 空中のどちらで始まるかと、FTの速度は `appear` で決まる。
+
+```cpp
+bool ground = trigger.isOn(EActionTrigger 33)                 // 水面走り中の再投げ（exeSpinCap が立てる）
+           || (isOnGround && !trigger.isOn(EActionTrigger 2)); // exeFall: 着地で走れる角度の床なら1、それ以外2
+if (ground) {
+    if (trigger.isOn(EActionTrigger 1))                       // Fall の着地frameのCT（= FT）
+        velocity = alongVectorNormalH(velocity, 上, 地面法線);
+    → SpinGround（地上CT）
+} else → SpinAir（空中CT、§5.4）
+```
+
+`alongVectorNormalH(v, up, n)` は「v の**水平成分だけ**を取り出し（縦の落下速度は捨てる）、それを `up × n`（斜面の等高線方向）を軸に斜面の傾き θ だけ回して斜面の面内へ倒す」関数で、**長さ（＝着地直前の水平速度）は保つ**。平らな床では単に縦成分を捨てる。
+
+| 着地面と速度の向き | FT直後の velocity | 水平成分 |
+|---|---|---|
+| 平らな床 | 水平速度そのまま | **35 → 35** |
+| 傾きθの斜面を真っすぐ上る / 下る向き | 長さ35のまま斜面に沿う | **35·cos θ**（30°で 30.31）。上りと下りで同じ |
+| 傾きθの斜面を等高線方向（横切る向き） | 変化なし | 35 |
+| 等高線から45°の向き、θ = 30° | 等高線成分24.75は保ち、勾配成分だけ cos θ 倍 | √(24.75² + (24.75·cos30°)²) ≈ **32.74** |
+
+- Xiivler 2025-06-02 の「平らなら35のまま、30°の斜面なら 35·cos30° = 30.31、下りも同じだけ悪い」は、斜面を上下方向に横切る向きの値として完全に一致する。斜面での損は「勾配方向の成分だけが cos θ 倍」なので、**斜面を斜め・横に横切るFTほど損が小さい**。
+- `appear` に速度の上限は無い（着地前の水平速度がそのまま入る）。その後の最初の15 frameは地上CTの処理（§9）に入る。
+- **急斜面（走れない角度）への着地frameのCTは、`exeFall` が trigger 2 を立てるので、接地していても空中CT（SpinAir）として始まる**。すなわち vY = +6、水平速度 = min(h, 7)、各軸cap 7（§5.4）。急斜面FTで「すべり落ちずにCTになる」（wyatt_theg0at / Parxio 2026-06-17）は、坂すべりより先に空中CTの上昇速度 +6 が入るためと説明できる。ただし「地上CTになる」という表現とは異なり、水平速度は7に切られる [Game code 1.0.0。急斜面FTの速度の実測は無い [要再検証]]。
+- `EActionTrigger` 1 / 2 の意味: 1 = 「Fallの着地frameに走れる角度の床でCTした（FT）」、2 = 「それ以外（空中、または急斜面）」。読むのは SpinCap の `appear` だけ（今回読んだ範囲）。
+
+元ソース: [`appear` L8929–L9006](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L8929-L9006) / [`al::alongVectorNormalH` L11588–L11679](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L11588-L11679) / [LunaKit RE `exeFall.s` L7–L24・L71–L72（trigger 1 / 2）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeFall.s#L7-L72)
 
 #### 数値・速度
 
 | 状況 | 結果 | 根拠 |
 |---|---|---|
 | 平らな地面でFT | 着地前の水平速度をそのまま保つ（例: 35 u/fr → 35） | [Discord観測 Xiivler 2025-06-02]（下の斜面の式から読める値） |
-| 傾き θ の斜面でFT | 「これから走る方向の速度だけが残る」。35 u/fr で30°の斜面なら **35·cos30° = 30.31 u/fr** | [Discord観測 Xiivler 2025-06-02] |
+| 傾き θ の斜面でFT | 「これから走る方向の速度だけが残る」。35 u/fr で30°の斜面なら **35·cos30° = 30.31 u/fr** | [Discord観測 Xiivler 2025-06-02]。RE裏付け: 一致（`alongVectorNormalH` で長さを保って斜面へ倒す → 水平は cos θ、上の「着地frameのCTの速度処理」） |
 | 下り斜面でFT | 上り斜面と**同じだけ悪い** | [Discord観測 Xiivler 2025-06-02] |
 | 柵（斜めの面）でFTしてから平らな橋へ着地 | 速度を保てない。斜面に着地するときもFTと同じ形で速度を失う | [Discord観測 wallonice / Xiivler 2025-06-02] |
-| FT後の地上CT中 | Grounded CTの規則がそのまま効く: 最初15fは**Facing方向成分に5%/fr decay**、以後 **-0.1167 u/fr²**（§9.2）。そのため速度方向から横（約90°）へ投げて保持する。FTを続けると進路はジグザグになる | [Movement Data]（§9.2）＋[Discord観測 Xiivler 2025-06-02]「zigzagging」／コードは[未RE] |
+| FT後の地上CT中 | Grounded CTの規則がそのまま効く: 最初15fは**Facing方向成分に5%/fr decay**、以後 **-0.1167 u/fr²**（§9.2）。そのため速度方向から横（約90°）へ投げて保持する。FTを続けると進路はジグザグになる | [Movement Data]（§9.2）＋[Discord観測 Xiivler 2025-06-02]「zigzagging」／コード: 15f = `SpinBrakeFrame`、0.95 = `SpinBrakeRate`（§9、[Game code 1.0.0]）。0.95が掛かる成分は[未RE] |
 | 着地前の速度の上限の目安 | 地上のRollは約35 u/fr で（緩く）capされ、Rollから落ちて空中になると30でcapされる。空中のcrouch roll（Rollのまま空中にいる場合）はcapされない | [Discord観測 Xiivler 2024-08-26] |
 | 受け付けframe | 1f（接地した移動の次のframe） | [Game code推定] |
 
-斜面での `cos θ` 倍は、地上CTが着地時の速度を地面に沿う方向へ直すと考えると合う形だが、地上SpinCapの速度処理はRE資料に無い [未RE]。
+斜面での `cos θ` 倍は、`PlayerStateSpinCap::appear` が着地時の水平速度を長さを保ったまま斜面へ倒す（`alongVectorNormalH`）ためで、上の「着地frameのCTの速度処理」で確認した [Game code 1.0.0]。
 
 #### 効果・用途
 
 - **RC → 空中 → FT**: RCで得た速度を着地後も保つ。どのRCを選ぶかは「最も遠くへ行けるRC」ではなく「FT時点で速度が多く残るRC」がよい場合がある [Discord観測 Xiivler 2024-07-18]。
 - **RCV → FT**: Cap Kingdom KFR（Koopa Freerunning）の開始でRCV後のFTを試したところ速度の残りが悪く、原因が斜面（柵・橋）でのFTだった。「FTはなるべく平らな地面で」 [Discord観測 Xiivler 2025-06-02]。
 - **Double framethrow**: FTの後、**次のCTをできるだけ早く**投げて、地上CTの速度保持をさらに延ばす（代わりに2回ジグザグする）。Bowser's KFRでは「ほぼ速い（約2f負け、うろ覚え）」だった [Discord観測 Xiivler 2025-01-22, 2025-06-02]。2投目を早く投げるためにCappyを早く戻す案として、DT（Downthrowの後はしばらく再投げできないので不可）、UT、MCCTを早くhomingする、「MCCTを右へhoming → 次に左へMCCT」が挙がり、Xiivlerは最後の案が最善だろうとしたが速さは未検証 [Discord仮説 Intral / Xiivler 2025-06-02]。
+
+  [Game code 1.0.0]（Ghidra decompile、`isEnableCancelGround` / `isEnableReThrowCap` / `exeSpinGround`）地上CTの中からの2投目:
+
+  ```cpp
+  isEnableCancelGround = (nerve == SpinGround && !Cappyが手元で回転中);   // 1投目の発射stepから
+  isEnableReThrowCap   = isEnableCancelGround && step >= 20;             // 2Pの Separate は接地角の条件付き
+  // exeSpinCap: isEnableCancelGround → isEnableReThrowCap && CT判定 → SpinCap をやり直す
+  ```
+
+  - 地上CT state の中での再投げは **1投目の step 20（入力frameから F+21）以降**。それより前でも、アニメが終わって state が終われば Run / Wait に戻り、そこから普通にCTできる。
+  - どちらの経路でも、CT判定（`tryActionCapSpinAttackImpl`）は Cappy が投げられる状態（戻っている）を要求するので、実際の最短は「step 20 / アニメ終了」と「Cappyが戻る時刻」の遅い方。
+  - 地上CT中の Jump などの地上遷移は `isEnableCancelGround`、つまり発射stepから（§8.2「Jump/GP」列と一致）。
+
+  元ソース: [`isEnableCancelGround` L9234–L9260](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9234-L9260) / [`isEnableReThrowCap` L9296–L9337](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9296-L9337) / [`exeSpinGround` のstate終了 L9413–L9420](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9413-L9420)
 - **急斜面（立てない坂）でのFT**: 急斜面に当たったframeにFTすると、すべり落ちずに地上CTになる。BTT（Best Theoretical Time）でBoundbowlのエリアへ入るのに使われている既知のtech [Discord観測 wyatt_theg0at / Parxio 2026-06-17]。急斜面の縁にちょうど当たったframeに投げたら、**すべらずにCB refreshが起きた**というRTAでの記憶もある（2024年頃、動画なし）[Discord観測 Bela 2026-06-17][要再検証]。
 - **FTの後のJump**: 急斜面FTの後にJumpできれば（RCB・DT・TTRCBにつなげれば）速いかもしれない、という案がある。未検証 [Discord仮説 Parxio / Intral / PlacidMink 2026-06-17]。
 - **Metro**: 「FTまでCappyを使わない」ルート案 [Discord観測 Parxio 2025-05-28]、「FTすればToadにほぼ即座に話しかけられる」 [Discord観測 PlacidMink 2026-07-17]。
@@ -2574,7 +2782,7 @@ if (al::updateNerveState(this)) {                   // Jump / LongJump stateが�
 | 技 | 関係 |
 |---|---|
 | Grounded CT（§9） | FTは「開始frameが着地frameと同じGrounded CT」。redirect規則・15fの5% decayは同じと考えられる [推定]。 |
-| RC（§12.1） | RC = Roll → Grounded CT、FT = Fall着地 → Grounded CT。どちらも高い速度を地上CTへ入れる入口。RC後の空中CTが終わって落下 → 着地でFT、という組み合わせが多い。 |
+| RC（§12.1） | RC = Roll → Grounded CT、FT = Fall着地 → Grounded CT。どちらも高い速度を地上CTへ入れる入口。RC後の空中CTが終わって落下 → 着地でFT、という組み合わせが多い。[要再検証]（空中CT後の落下は SpinCap 内の Fall で、着地frameのCTは通らない。§8.12「ゲームコード」） |
 | RCJ（§9.3、§12.4） | FT直後のJumpがRCJと同じく元の速度方向を保つかは未検証。 |
 | First Grounded Frame（§3.8） | FTは着地処理のframeそのものを使う。Fallの着地frameではCT判定が `setNerveOnGround`（先行入力Jumpを含む）より先。 |
 | CB refresh（§10.3.1） | 急斜面FTでCB refreshが起きたという観測がある（上）。理由は[未RE]。 |
@@ -2582,12 +2790,13 @@ if (al::updateNerveState(this)) {                   // Jump / LongJump stateが�
 #### 未解明
 
 - Wiki・Discordに明示の定義・名前の由来が無い。本節の定義は使われ方とコードの判定順からの推定 [推定]。
-- 地上SpinCap（`PlayerStateSpinCap::appear` / `exeSpinGround`）が着地frameの速度をどう扱うか（斜面での `cos θ`、上限の有無、15f decay）[未RE]。
+- 地上SpinCap（`PlayerStateSpinCap::appear` / `exeSpinGround`）が着地frameの速度をどう扱うか（斜面での `cos θ`、上限の有無、15f decay）。→ 斜面の cos θ と上限なしは解消（「着地frameのCTの速度処理」）。15f decay は §9（0.95が掛かる成分は [未RE]）。
 - 着地frameにCTしなかった場合（Fall → Run / Wait）に速度をどれだけ失うか。FTの得をframe・速度で比べる基準が無い [未RE]。
-- `exeFall` がPlayerTriggerに入れる1 / 2（走れる角度の床か）がSpinCap側で何に使われるか、急斜面FTの後に何が起きるか [未RE]。
-- Double FTの2投目を最短何frameで投げられるか（`PlayerStateSpinCap::isEnableReThrowCap` / `isEnableCancelGround` の条件）[未RE]。
+- `exeFall` がPlayerTriggerに入れる1 / 2（走れる角度の床か）がSpinCap側で何に使われるか、急斜面FTの後に何が起きるか。→ 解消（`appear` が地上 / 空中CTの選択と `alongVectorNormalH` に使う。急斜面は空中CT）。急斜面FTの実測は [要再検証]。
+- Double FTの2投目を最短何frameで投げられるか（`PlayerStateSpinCap::isEnableReThrowCap` / `isEnableCancelGround` の条件）。→ Mario 側の条件は解消（step 20 / アニメ終了、「効果・用途」）。Cappyが戻る時刻は種類ごとに §8.2。
 - 急斜面FTでのCB refresh（Bela）の再現と理由 [要再検証][未RE]。
 - FT直後のJumpの方向・速度 [未検証]。
+- 空中CTの後の落下中・着地frameのCTがゲーム内でもFTにならない（空振り / 次frameの普通の地上CTになる）ことの実機確認 [要再検証]（「ゲームコード」の空中CTの後）。
 
 元ソース（Discord）: smo-research（Xiivler・PlacidMink 2024-08-26、Xiivler・wallonice・Intral 2025-06-02、wyatt_theg0at・Parxio・Bela・Intral・PlacidMink 2026-06-17）／ strategy-routing（Xiivler 2024-07-18、Xiivler 2025-01-22、Parxio 2025-05-28、PlacidMink 2026-07-17）／ smo-related-help（Xiivler 2025-04-05）。
 
@@ -2597,7 +2806,33 @@ if (al::updateNerveState(this)) {                   // Jump / LongJump stateが�
 
 [Wiki] <https://smo.wiki/Grounded_cap_throw>
 
-[未RE] Grounded CT中のvelocity redirect・15fの5% decay（`PlayerStateSpinCap` の地上処理）はRE資料では未解析。
+[未RE] Grounded CT中の redirect の中身（`rs::moveInertiaTurn`、`0x564da8`）と投げ方向の計算（`0x4831b8`）は未解析。15fの区間・0.95・以後の地上移動は下の [Game code 1.0.0] で確認。
+
+[Game code 1.0.0]（Ghidra decompile、`PlayerStateSpinCap::updateSpinGroundNerve` / `exeSpinGround`）地上CT（SpinGround nerve）の毎frameは次のとおり（通常の床。氷は§9.4）。
+
+```cpp
+if (step == 0) {
+    throwDir = (投げ方向を計算);                        // 内部関数（未命名）、[未RE]
+    Facing を throwDir へ即座に向ける;                   // slerpUpFront(rate 1.0)
+}
+if (step < SpinBrakeFrame /*15*/ && !強制Run && !水面走り) {
+    rs::moveInertiaTurn(..., normalize(stick),
+        SpinBrakeRate 0.95, SpinRoundLimitDegree 5, GravityMove 7, GravityAir 1.5, FallSpeedMax 35);
+    Facing を moveInertiaTurn が返す回転で回す（補間 SlerpQuatRate 0.15）;
+} else {
+    if (step == 15) GroundMoveControl.setup(NormalMaxSpeed 14, NormalMinSpeed 3, NormalAccelFrame 40,
+                                            StickOnBrakeFrame 120, NormalBrakeFrame 10, GravityMove 7, ...);
+    GroundMoveControl.update();                         // 走行と同じ地上移動
+}
+// exeSpinGround: アニメ終了かつCappyが手を離れていれば state を終える → setNerveOnGround
+```
+
+- Movement Data の「最初 **15f**」は `SpinBrakeFrame` 15（step 0〜14）、「**5%/fr**」は `moveInertiaTurn` に渡す `SpinBrakeRate` 0.95 と一致する。
+- 「以後 **−0.1167 u/fr²**」は、step 15 から通常の地上移動（Run と同じ `PlayerActionGroundMoveControl`）に切り替わり、14超の速度が `NormalMaxSpeed` 14 ÷ `StickOnBrakeFrame` 120 = 0.11667 ずつ落ちるため、と読める（§3.4 の Run の 7/60 と同じ）[Game code推定: GroundMoveControl の中身は run グループ]。
+- 最初の15 frameは stick の**向きだけ**（正規化した入力）が `moveInertiaTurn` に渡る。0.95 が Facing 方向の成分だけに掛かるか、redirect の角度制限 5°（`SpinRoundLimitDegree`）がどう効くかは `rs::moveInertiaTurn` の中にあり、まだ decompile していない [未RE]。
+- 投げ方向（Facing）を決める内部関数も [未RE]。
+
+元ソース: [`updateSpinGroundNerve` L9423–L9638（15f の分岐 L9522–L9575、GroundMoveControl の setup L9586–L9619）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9522-L9619) / [`exeSpinGround` L9357–L9422](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9357-L9422)
 
 ### 9.1 RCだけの性質ではない
 
@@ -2616,6 +2851,8 @@ Groundedから始まる全Cap Throw（RC含む）は:
 
 これがRCV理解の核心。velocityとFacingをほぼ90°にすると、5% decayが「Marioがほとんどvelocityを持っていない軸」にかかり、total momentumを保ちやすい。
 
+RE裏付け: 一致（15f = `SpinBrakeFrame` 15、5% = `SpinBrakeRate` 0.95、−0.1167 = 14/120 [推定]）。Facing成分だけかは [未RE]（`rs::moveInertiaTurn`）。§9冒頭の [Game code 1.0.0]。
+
 ### 9.3 RCJ原理
 
 Grounded CT直後にJumpすると、CTで変えたFacingに対してではなく、**元のmomentum方向を保ったままairborne actionへ入る**性質を利用できる。RCJはこの応用。
@@ -2627,6 +2864,26 @@ RE裏付け: 一致（motion throw後のRCJが5f早い = 投げフレーム 12 �
 ### 9.4 Ice
 
 Iceではredirect規則が異なる。backward / near-backwardを除いて入力方向へより直接redirectしやすく、angled Grounded CT後のJumpもredirect後方向を持つ。このため通常groundと同じRCJ setupをそのまま使わない。
+
+[Game code 1.0.0]（Ghidra decompile、`PlayerStateSpinCap::updateSpinGroundNerve`）氷（`isOnGroundSkateCode`）の上では、地上CTの最初のframe（step 0）に速度を投げ方向へ**一度に**向け直し、最初15fの `moveInertiaTurn` は使わず step 0 から通常の地上移動（氷の `GroundMoveControl`）になる。
+
+```cpp
+s = |地面に沿った速度|;  d = dot(throwDir, 地面に沿った速度);   // d = s·cos α（α = 速度と投げ方向の角）
+if (d >= 0)            speed = s;          // α ≤ 90°: 全部を投げ方向へ
+else if (-d <= s - (-d)) speed = s + d;    // 90° < α ≤ 120°: s(1 + cos α) を投げ方向へ
+else                   speed = d;          // α > 120°: 後ろ向き s·cos α（負）のまま、投げ方向の逆へ進む
+velocity = speed * throwDir;               // 地面法線方向の成分は捨てる
+```
+
+| 速度と投げ方向の角 α | CT後の速度 |
+|---|---|
+| 0〜90° | 速さ s を**そのまま**投げ方向へ |
+| 90〜120° | s(1 + cos α)（120°で s/2）を投げ方向へ |
+| 120〜180° | \|s·cos α\|（180°で s）で**投げ方向と逆**へ |
+
+上の Wiki の「backward / near-backward を除いて入力方向へより直接 redirect」と一致し、境目が **120°** であることが追加。角度が15°以内か速さが3.5（`NormalMaxSpeed` × 0.25）未満かで出す効果（hit reaction）だけが変わる。
+
+RE裏付け: 一致（Wiki「backward / near-backward を除いて直接redirect」。境目120°）。元ソース: [`updateSpinGroundNerve` の氷の分岐 L9465–L9521](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9465-L9521)
 
 ---
 
@@ -2997,7 +3254,7 @@ RollをGrounded Cap Throwへcancelする。mechanicとしては:
 
 として理解する。実行は**X/Yを押し、その直後にA/B**（同時押しも可）。1PではCT側をわずかにbufferできるが、**2PではCTをbufferできないため2 inputを同時に入れる必要がある**。
 
-RC後に空中CT → 落下 → 着地frameにCTして速度を保つ使い方は Framethrow（§8.12）。
+RC後に空中CT → 落下 → 着地frameにCTして速度を保つ使い方は Framethrow（§8.12）。 [要再検証]（空中CT後の落下は SpinCap 内の Fall で、着地frameのCTは通らない。§8.12）
 
 ### 12.2 IRC
 
@@ -3559,9 +3816,13 @@ if (is2D(dim) && isIn2DArea(dim)) {
 [Wiki] <https://smo.wiki/Skew>
 
 [未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は、1.0.0 decomp（master・未マージPRとも）で未実装。地形側（`CollisionParts` / Octree / KCLの三角形判定）と汎用actorのcollider（`al::Collider`）は Decomp PR #1404 で読めるようになった（§2.7、§20.7、§20.8）。Marioについて今分かっているのは次のとおり:
-- [Game code 1.0.0]（master、Matching）Marioの掃引は `SpherePoseInterpolator` を使う: 位置・半径に加えて**姿勢（quaternion）も刻みごとに slerp で補間**する（汎用actorの `SphereInterpolator` は位置と半径だけ）。PlayerColliderは複数の形（`CollisionShapeKeeper`、球・矢印・円盤）を持つ。刻み幅と、姿勢の補間が当たり判定の形の回転にどう効くかは [未RE]。Skew・RCCで「姿勢の急変」が効くという §19.3 の観測と関係する可能性がある [推定]。
-- [Game code推定] Marioの地形判定は Player専用の `checkStrikeSphereForPlayer` 系を使う（名前から。PlayerCollider本体が未実装のため未確認）。Player版は動く部品の背面除外をしない（§20.7）。
-- PlayerColliderには壁の縁の判定モード（`setWallBorderCheckTypeNone` / `NoFace` / `All`）、高速移動用の衝突エリア（`mIsInFastMoveCollisionArea`）、押し出し方向の制限（`onCutCollideAffectDir`）、動く部品の補正（`validateCorrectMovePartsCheck`）がある。どれもseam・ledge・clipに効きそうだが中身は [未RE]。
+- [Game code 1.0.0]（master、Matching）Marioの掃引は `SpherePoseInterpolator` を使う: 位置・半径に加えて**姿勢（quaternion）も刻みごとに slerp で補間**する（汎用actorの `SphereInterpolator` は位置と半径だけ）。PlayerColliderは複数の形（`CollisionShapeKeeper`、球・矢印・円盤）を持つ。刻み幅と、姿勢の補間が当たり判定の形の回転にどう効くかは [未RE] → Ghidra decompileで確認（下の「RE裏付け」、§20.9 [Game code 1.0.0]）。Skew・RCCで「姿勢の急変」が効くという §19.3 の観測と関係する可能性がある [推定]。
+- [Game code推定] Marioの地形判定は Player専用の `checkStrikeSphereForPlayer` 系を使う（名前から。PlayerCollider本体がdecomp未実装のため未確認）。`CollisionMultiShape::check` を通ることは [Game code 1.0.0]（§20.9）、その中身は [未RE]。Player版は動く部品の背面除外をしない（§20.7）。
+- PlayerColliderには壁の縁の判定モード（`setWallBorderCheckTypeNone` / `NoFace` / `All`）、高速移動用の衝突エリア（`mIsInFastMoveCollisionArea`）、押し出し方向の制限（`onCutCollideAffectDir`）、動く部品の補正（`validateCorrectMovePartsCheck`）がある。どれもseam・ledge・clipに効きそうだが中身は [未RE]。 → `WallBorderCheckType`・`onCutCollideAffectDir` は [Game code 1.0.0]、`mIsInFastMoveCollisionArea` は [Game code推定]、`validateCorrectMovePartsCheck` は [未RE] のまま（下の「RE裏付け」）。
+- **RE裏付け（1.0.0 Ghidra decompile、§20.9）**: 押し戻し本体はdecompでは未実装のままだが、Ghidraで読めた。
+  - 刻み幅は `min(一番小さい形の刻み幅, 35)`。刻みの数は中心の移動距離だけで決まり、**姿勢の回転は数に入らない**。各刻みで姿勢を前回→今へslerpし、その行列で形の組（矢印・球・円盤）全体を回して置く。移動がほぼ0のframeは、前の姿勢と今の姿勢の2点しか判定しない [Game code 1.0.0]。
+  - 地形の判定は `CollisionMultiShape::check`（decomp未実装）を通る。`checkStrikeSphereForPlayer` を使うかは [未RE]（上の推定は名前からのまま）。
+  - 壁の縁の判定モードは「`rs::calcExistCollisionBorder` が真の壁の当たりを無視する」設定、`onCutCollideAffectDir` は「その向きの移動をvelocityどおりにする」設定 [Game code 1.0.0]。`mIsInFastMoveCollisionArea` は押し出しの持ち越し値の一部の軸を0にするだけ [Game code推定]。`validateCorrectMovePartsCheck` は判定本体の印を下ろすだけで、意味は [未RE]。どれもどのstateが設定するかは [未RE]（`PlayerActorHakoniwa` 側）。
 
 — 元ソース: [master PlayerCollider.h L19–L54, L81–L91](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerCollider.h#L19-L54) / [master KCollisionServer.cpp L66–L116（SpherePoseInterpolator）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Collision/KCollisionServer.cpp#L66-L116) / [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
 
@@ -3587,6 +3848,11 @@ Xiivler:
 位置補正のlinear-like decayとvisual rotationのexponential decayは別処理らしいという観測。
 
 [棄却] 120° skewの一例から「total skewがほぼ160u」としたrough ruleは、大角度で合わず撤回された。
+
+**衝突処理から言えること** [Game code 1.0.0]（§20.9）:
+- Marioの当たり判定の形（足の矢印・体の球など）は**Marioの位置を中心に、姿勢の行列で回して**置かれる。姿勢が大きく傾く・逆さになると、ふだん位置より上にある体の形が横や下へ回る。
+- `PlayerCollider` が持ち越す状態は、前回の位置・大きさ・姿勢・接触結果だけで、**複数frameにわたって量を減らしていく値は無い**。したがって§17.2の「1/10ずつlinearに減る」位置補正と「残り差の約10%/frを戻す」回転の戻りは、衝突処理ではなく姿勢・model側の処理による [Game code推定]（その処理は [未RE]）。
+- Marioが姿勢として渡す行列がactorのものかmodelのものかは [未RE]（KaronWingのcaptureはactorのbase行列を渡す）。Hit sensor（攻撃・体の判定）は衝突とは別の仕組みで、今回の範囲外。
 
 ### 17.3 2P Skew
 
@@ -3627,7 +3893,14 @@ Xiivler:
 - slope landing直後のSpindrillではspindrill skewが残る例。
 - Spinthrow clipではSpinでupright -> CTでdownward slopeへsnap、というskew changeでwallへ入ると説明された。
 
-[未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は1.0.0 decompで未実装。地形側（`CollisionParts` / Octree / KCL）と汎用actorのcollider（`al::Collider`）はDecomp PR #1404で読めるようになった（§2.7、§20.7、§20.8）。Marioについて分かっていることは§17冒頭。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+**傾きが当たり判定に効く仕組み** [Game code 1.0.0]（§20.9）:
+- 当たり判定の形は姿勢で回るので、pitch/rollを持つと足の矢印も体の球も傾く。
+- 床からの押し上げ（足の矢印）は、向きが地面の平均法線、量が「当たりの深さ × 矢印と平均法線のなす角のcos」。傾くほど同じ深さでも押し上げが小さく、矢印が地面に当たる位置もずれる。
+- 傾きの変化（snap・補間）は、そのframeの掃引の中で前の姿勢から今の姿勢へslerpしながら判定される。刻みの数は移動距離だけで決まるので、**移動が小さいframeの大きなsnapは、ほぼ1刻みで一気に回る**。
+
+観測（airborneでupright、GPで取り込み、Spinで速く戻る など）を作る姿勢の更新そのものは衝突処理の外で [未RE]。
+
+[未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は1.0.0 decompで未実装。地形側（`CollisionParts` / Octree / KCL）と汎用actorのcollider（`al::Collider`）はDecomp PR #1404で読めるようになった（§2.7、§20.7、§20.8）。Marioについて分かっていることは§17冒頭。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5 押し戻し本体はGhidra decompile（1.0.0）で読めた: §20.9。
 
 ---
 
@@ -3635,7 +3908,7 @@ Xiivler:
 
 [Wiki] <https://smo.wiki/Roll_cancel_clip>
 
-[未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は1.0.0 decompで未実装。地形側（`CollisionParts` / Octree / KCL）と汎用actorのcollider（`al::Collider`）はDecomp PR #1404で読めるようになった（§2.7、§20.7、§20.8）。Marioについて分かっていることは§17冒頭。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+[未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は1.0.0 decompで未実装。地形側（`CollisionParts` / Octree / KCL）と汎用actorのcollider（`al::Collider`）はDecomp PR #1404で読めるようになった（§2.7、§20.7、§20.8）。Marioについて分かっていることは§17冒頭。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5 押し戻し本体はGhidra decompile（1.0.0）で読めた: §20.9。
 
 ### 19.1 現行基本model
 
@@ -3671,6 +3944,20 @@ IntralはIcicle Clipをslow rollでも成功させ、pure high-speed tunneling�
 - wall近くでpitch/rollが急変し、effective geometry / sensorがwall内部へ移る。
 - Intral: RCCは「moon clipの小型版」「roll cancelがmoon grabのように働く」と表現。
 
+**衝突処理のコードとの対応**
+
+コードから言えること [Game code 1.0.0]（§20.9）:
+1. 当たり判定の形は姿勢の行列で回して置かれ、このframeの姿勢の変化は前の姿勢から今の姿勢へslerpで補間しながら掃引される。
+2. 刻みの数は中心の移動距離だけで決まり、回転は数に入らない。1刻みで動く量は、中心では刻み幅以下だが、**中心から離れた形の部分では「刻み幅 + 回転角 × 中心からの距離」まで**になりうる。移動がほぼ0なら、前の姿勢と今の姿勢の2点しか判定しない。
+3. 最後の刻みで当たったときは、押し出した後に判定し直さない。
+4. 壁の辺・角の押し出しは水平成分だけ、体の球が床の縁に当たったときも水平成分だけ。
+
+観測との対応 [推定]:
+- RC・Grounded CTの「即snap」は、1・2により、形の一部（体の球など）を1刻みで大きく動かし、壁の面を判定されないまま越えさせうる。§20.7のKCLの判定では、辺・角には面より低い位置から近づいても当たらず、面の裏側へ深く入った球が面に当たるかは `thickness` との比較で決まる（[要再検証]）。越えた部分が元の面に当たらなければ引き戻されず、壁の裏側の面（thin wall・別の面）に当たればそちら向きに押し出される、という形で「effective geometryがwall内部へ移る」と説明できる。
+- 「speedが高いほど必要skewが少ない」は、2の「刻み幅 + 回転角 × 距離」の和で越えられる量が決まる形と矛盾しない。
+- 「required skewがcollision shapeに依存」は、越えるのが中心からの距離が大きい形の部分である点と矛盾しない。
+- どの形がどれだけ動くかはMarioの形の寸法（[未RE]）が要るので、§19.5の数値（16° snap、40.08uなど）はまだ計算で再現できない。1.2+での変化（§19.6）も1.0.0だけでは比べられない。
+
 ### 19.4 airborne 1f requirementは棄却
 
 [棄却]
@@ -3694,7 +3981,7 @@ RCCは1.0/1.1より**1.2+でprecise**になったとWikiに整理されている
 
 ## 20. Surface Clip / Rocket Flower Clip / DSWC / Seam / Ledge / Corner
 
-[未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は1.0.0 decompで未実装。地形側（`CollisionParts` / Octree / KCL）と汎用actorのcollider（`al::Collider`）はDecomp PR #1404で読めるようになった（§2.7、§20.7、§20.8）。Marioについて分かっていることは§17冒頭。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+[未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は1.0.0 decompで未実装。地形側（`CollisionParts` / Octree / KCL）と汎用actorのcollider（`al::Collider`）はDecomp PR #1404で読めるようになった（§2.7、§20.7、§20.8）。Marioについて分かっていることは§17冒頭。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5 押し戻し本体はGhidra decompile（1.0.0）で読めた: §20.9。
 
 ### 20.1 まとめて一mechanismにしない
 
@@ -3734,6 +4021,16 @@ slanted surfaceとwallの境界でCTしclipするfamily。**<=1.1**で可能、1
 2026-07 logでは`DSWC`という略号がMetro outfit clip OOB等のthin-wall系clipについて使われ、Intralは「wallがthinだからDSWC」と説明している。別のWall Slide現象とは分けて議論されている。
 
 ただし**手元のSMO Wiki abbreviation listにも、このDiscord断片にも`DSWC`の正式な展開形は書かれていない**。したがって「double-sided wall clip」等と推測して定義しない。正式名称が分かるまで`DSWC`のまま保持する。
+
+**衝突処理から言えること（§20.2〜§20.5共通）** [Game code 1.0.0]（§20.9）:
+- 形の組（`CollisionShapeKeeper`）を差し替えたframeは、前の組の大きさから新しい組の大きさへ変えながら掃引する。stateによって組を差し替えるなら、組の形が急に変わるframeがある。Marioがstate（Swim等）で組を差し替えるかは [未RE]（`PlayerColliderHakoniwa`）。Surface Clipの「swimming stateへの遷移」と関係するかは [推定]。
+- 押し出しは軸ごとに「正の最大 + 負の最小」で合成する。seamで同じ平面の2枚に当たっても押し出しは2倍にならない。凸の角で2面に当たると、2つの押し出しの軸ごとの最大を合わせた向き・量になる。
+- 壁の辺・角の押し出しは水平成分だけ。床の縁に体の球が当たった押し出しも水平成分だけで、矢印の地面から2.5以内の高さの床の縁は無視する。
+- 最後の刻みで当たったときは押し出した後に判定し直さないので、角・seamで別の面へ押し込まれた位置がそのframeの結果になりうる。
+- `setWallBorderCheckType` が `All` / `NoFace` の間は、`rs::calcExistCollisionBorder` が真になる壁の当たり（`NoFace` は辺・角だけ）が無視される。どのstateで設定されるか、`calcExistCollisionBorder` が何を「縁」とするかは [未RE]。ledge・corner・Cap Throw Clipとの関係は [推定]。
+- thin wall（DSWC）: KCLの面は片側だけ当たる（§20.7）。形の一部が1刻みで壁の厚さを越えると、裏側の面に当たってそちらへ押し出される、という形は§19.3の「衝突処理のコードとの対応」と同じ [推定]。
+
+Cap Throw Clipの1.2 patch（§20.4）とRCCの1.2での変化（§19.6）は、1.0.0のコードだけでは比べられない [未RE]。
 
 ### 20.6 object由来の見えない壁（Moon Kingdom地下, 1.0.0 code）
 
@@ -3777,7 +4074,8 @@ slanted surfaceとwallの境界でCTしclipするfamily。**<=1.1**で可能、1
 - **動いている部品との判定** [Decomp PR #1404 / Matching・CI失敗]（`CollisionParts::checkStrikeSphere` / `checkStrikeSphereForPlayer`）: 動いている部品に対しては、球を部品のローカル座標で「前frameの位置 → 今frameの位置」へ刻み幅 `min(0.9 × 半径, 35)`（ローカル座標の長さ）で動かしながら調べ、最初に当たった刻みで止める。そのとき「部品がまだ動く残り」を面法線方向へ射影したもの（`movingReaction`）が当たり情報に付く。汎用版は「動く向きと面法線の内積 > 0 の面（背面）」を最後の刻み以外で除外するが、**Player版（`ForPlayer`）はこの除外をせず、呼び出し側の移動方向も足さない**。
 
 元ソース: [CollisionParts.cpp L256–L284（updateMtx）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.cpp#L256-L284) / [L235–L245（強制書き換え）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.cpp#L235-L245) / [L345–L392（checkStrikeSphere）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.cpp#L345-L392) / [L482–L529（ForPlayer）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.cpp#L482-L529) / [L633–L641（calcForceMovePower）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.cpp#L633-L641) / [L657–L665（背面除外フィルタ）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.cpp#L657-L665) / [CollisionParts.h L122–L126](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.h#L122-L126)
-  - Marioがこの Player版を使うことは名前からの推定 [Game code推定]（PlayerCollider本体は未実装）。
+  - Marioがこの Player版を使うことは名前からの推定 [Game code推定]（PlayerCollider本体はdecomp未実装、Ghidraで確認、§20.9）。
+  - 1.0.0 Ghidra decompile（§20.9）: Marioの掃引の各刻みは `CollisionMultiShape::check`（形の組・姿勢の行列・大きさ・残りの移動・部品フィルタを渡す）を呼ぶ。`CollisionMultiShape` は部品ごと・KCL prismごとのcallback（`callbackFromParts` / `callbackFromServer`）を持ち、decompでは未実装。中で `checkStrikeSphereForPlayer` を使うかは [未RE]。動く部品の当たりには `movingReaction` が付き、PlayerColliderはそれを押し出しの合成に使う [Game code 1.0.0]。
 - **可動部品はoctreeから一時的に外れて再挿入される**: octreeの `movement` は、節の境界を外れた部品を退避listへ移し、rootから入れ直す。再挿入待ちの間に検索から漏れるかは未計測。 [未RE] → 下で解消（Decomp PR #1404）。
 - **可動部品の付け替え** [Decomp PR #1404 / Matching・CI失敗]（`CollisionPartsKeeperOctree::movement`）: `movement` は (1) 全節をたどって各部品の行列を更新し（`updateCollisionParts`、案2-1）、**動いていて今の節の箱に境界球が収まらなくなった部品**を退避listへ移し、(2) **同じ `movement` の中で**退避listの部品をrootから入れ直す（無効な部品は外す）。したがって `movement` の後に検索から漏れている部品は無い。`movement` は `CollisionDirector::execute` から毎回呼ばれる。行列の同期（`syncMtx`）・この更新・各actorの衝突計算の順序（同じframeで足場の新しい位置を見るか）は [未RE]。
 - Octreeの設定は `CollisionPartsKeeperOctree(節の上限 256, 深さ 8, 最小の箱 1000)`。子の箱は親と同じ大きさで中心を1/4ずらした「loose octree」で、`節の深さ+1 < 8` かつ `箱の辺 ≥ 2×1000` のときだけ子へ下りる。部品は「中心の座標で選んだ子の箱に境界球が丸ごと収まる」限り深く入る。
@@ -3805,7 +4103,7 @@ RE裏付け: 一致（深さ上限8、子の箱と検索球が重なる節だけ
 
 ### 20.8 汎用actorの衝突処理（al::Collider, 1.0.0 code）
 
-Mario本体は別クラス `PlayerCollider`（未実装、§17冒頭）を使う。ここは敵・objectなど**LiveActor共通のcollider**（`al::isOnGround(actor)`・`al::isCollidedWall(actor)` 等が結果を読む）。capture中の各actorがどちらを使うかはactorごとで [未RE]。Cappyは `PlayerColliderHackCap` で、これとも別。
+Mario本体は別クラス `PlayerCollider`（decomp未実装、Ghidraで確認、§20.9）を使う。Marioの衝突処理の中身と、この `al::Collider` との違いは §20.9。ここは敵・objectなど**LiveActor共通のcollider**（`al::isOnGround(actor)`・`al::isCollidedWall(actor)` 等が結果を読む）。capture中の各actorがどちらを使うかはactorごとで [未RE]。Cappyは `PlayerColliderHackCap` で、これとも別。
 
 [Decomp PR #1404] 分岐・ループは `preCollide` / `findCollidePos` / `storeContactPlane` / `calcMovePowerByContact` が Matching・CI失敗、全体をまとめる `collide` と押し出しを合成する `obtainMomentFixReaction` は NonMatchingMinor（命令順・レジスタの違いとPRは説明）[要再検証]。作業ブランチ `Collider`（別の作者の独立した実装）も同じ刻み幅・同じループになっている。
 
@@ -3821,7 +4119,7 @@ Mario本体は別クラス `PlayerCollider`（未実装、§17冒頭）を使う
 
 - 戻り値は「位置の変化量」だけで、**velocityは書き換えない**（§2.6のMarioと同じ形）。何にも当たらなければ `位置の変化 = (preCollide後の位置 − 判定位置) + velocity`。
 - **押し出しの合成**: 面ごとの押し出しベクトルを、**軸ごとに「正の最大値 + 負の最小値」** で合成する（和ではない）。同じ向きに押す面が何枚あっても、その軸の押し出しは一番大きい1枚分。**床の分類の面は、辺・角の当たりでも常に面法線方向へ押す**（例外flag `mIsDisableGroundNormalCheck` はPRで「常にfalseに見える」とされる）。壁・天井の分類の面は、同じ分類の面に1枚でも「面」で当たっていれば面法線方向、そうでなければ辺・角の当たりは「当たった点 → 中心」の向きへ押す。動く部品の押し返し（`movingReaction`）は、押し出しと同じ向き（内積 ≥ 0）のときだけ同じ合成に加わる。
-- 接触なしの距離は **−99999**（MarioのPlayerColliderは −100000、§24.9。別クラス）。
+- 接触なしの距離は **−99999**（MarioのPlayerColliderは −100000、§24.9。別クラス）。RE裏付け: 一致（Marioの −100000、[Game code 1.0.0]: `PlayerCollider::clear` / `onInvalidate` / `collide` の先頭が地面・壁・天井と足の矢印の3つの枠を −100000 にする）。
 - 接地の法線の猶予: `getRecentOnGroundNormal(coyoteTime)` は接地中は接地面の法線、離れてから `coyoteTime` frame以内は最後の接地面の法線、それ以降は (0, 1, 0) を返す。
 - 1回に覚えられる当たり面は64枚（`CollisionDirector` の共有配列）。超えた分は押し出しに入らない。
 
@@ -3842,9 +4140,121 @@ do {
 
 補足: 刻みは「移動距離 + 半径の変化」を `step` で割った割合で進む（`SphereInterpolator`、masterでもMatching）。1刻みが半径の0.9倍以下なので、**汎用actorは1刻みで自分の半径より薄い壁を飛び越えない**。ただし刻みの上限35は半径に関係なく効く。
 
+### 20.9 Marioの衝突処理（PlayerCollider, 1.0.0 code）
+
+[Game code 1.0.0]（Ghidra decompile。`PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec` / `calcResultVecArrow` / `calcResultVecSphere` / `calcResultVecDisk` / `calcGroundArrowAverage`。decomp masterでは未実装）
+
+Marioの押し出しは、汎用actorの `al::Collider`（§20.8）とは別の `PlayerCollider` が行う。Marioの当たり判定は1つの球ではなく、**矢印・球・円盤をまとめた形の組**（`CollisionShapeKeeper`）で、組全体を**Marioの姿勢の行列で回して**置く。矢印は足元へ下向きに伸びる線（地面を探す）、球・円盤は体。Marioの形の寸法（何本・どこに・どの大きさ）は `PlayerColliderHakoniwa::init` 側で [未RE]。
+
+参考（Marioではない）: decomp済みの capture `KaronWingStateHack` は同じ `PlayerCollider` を使い、足の矢印3本（`LegFront` / `LegLeft` / `LegRight`、中心から半径40の位置に120°おき、原点の40上から60下向き）、体の球（半径70、中心の高さ90）、頭の球（地面を無視）を作り、actorの base 行列を姿勢として渡し、床・壁・天井の分類角を60°にしている。
+
+**1回の `collide(velocity)` の流れ**
+
+| 順 | 処理 | 内容 |
+|---|---|---|
+| 1 | 足場の移動量 | 前回の衝突で接地していて、その地面が動く部品なら、今の位置での足場の1 frameの移動量を求める（`calcForceMovePower`。地面から離れる向きなら法線成分を除く）。`al::Collider` と同じ式 |
+| 2 | 結果のreset | 地面・壁・天井のめり込み量を −100000（接触なし）に戻す。押しつぶしの印も消す |
+| 3 | 前処理の掃引 | 「前回の衝突後の位置 → 今の判定位置 + 足場の移動量」がほぼ0（0.001）でないか、当たり判定の大きさが変わったときだけ掃引する。刻み幅 `min(0.99 × 形の刻み幅, 35)` |
+| 4 | 本体の掃引 | velocity分を刻み幅 `min(形の刻み幅, 35)` で掃引する（3を行ったときは開始点の判定を省く） |
+| 5 | 結果の保存 | 戻り値 = 最終位置 − 判定位置。前回位置・大きさ・**姿勢（今のMarioの行列）**を保存する。接地なら連続接地frame数を+1（上限100000）、接地していなければ0 |
+| 6 | 押し出し方向の制限 | `onCutCollideAffectDir` の向きが設定されていれば、その向きの移動をvelocityの成分に置き換える（下記） |
+| 7 | 押し出し量の記録 | `getCollidedFixReaction` = 最終位置 −（判定位置 + 足場の移動量 + velocity） |
+
+- **velocityは書き換えない**。返すのは位置の変化だけ（§2.6）。足場の移動量は戻り値に含まれ、FixReactionには含まれない。
+- 普通のframeは「前回の衝突後の位置 = 今の位置」なので3は飛ばされる。setTrans等で位置を衝突計算の外から書き換えた分は3で掃引される（§24.9の「旧位置から新位置への掃引」）。
+- `mIsDuringRecovery` が真の間は衝突計算を丸ごと飛ばし、位置の変化 = velocity（足場の移動も足さない）。このflagを立てる側は [未RE]。
+
+**刻み幅と姿勢の補間**（`SpherePoseInterpolator`）
+
+- 「形の刻み幅」は `CollisionShapeKeeper::updateShape` が決める: 形の組全体の境界球の半径と、各形の値（球は半径、矢印は自分の境界球の半径、円盤は専用の値）の**最小値**。`collide` がさらに35で頭打ちにする。したがって**1刻みは一番小さい形の大きさ以下、かつ35以下**。Marioの実際の値は形の寸法が未REのため未確定。
+- 刻みの割合は `刻み幅 / (|中心の移動| + 終わりの大きさ − 始めの大きさ)`（分母が0以下なら1刻みで終点）。**刻みの数は中心の移動距離（と大きさの増分）だけで決まり、姿勢の回転は数に入らない。**
+- 各刻みで、位置は線形、姿勢（quaternion）は **slerp** で補間し、その行列で形の組全体を置いて判定する。姿勢の始点は**前回の `collide` の終わりに保存したMarioの行列**、終点は今のMarioの行列。つまり**このframe中に変わった向き・傾きは、velocityの掃引と同時に少しずつ回しながら判定**される。
+- **移動がほぼ0のframeは1刻みで、前の姿勢（始点）と今の姿勢（終点）の2つしか判定しない。** 回転の途中は調べない。
+- 形の大きさは刻みごとに「補間中の大きさ / 終わりの大きさ」倍。形の組を差し替えた（`setCollisionShapeKeeper`）frameは、前の組の大きさから新しい組の大きさへ変えながら掃引する。
+- `resetPose(quat)` は保存した「前回の姿勢」を指定の向きに置き換える（次の掃引の回転を消す）。`onInvalidate` は前回の位置・大きさ・姿勢を今の値にする（§24.9）。
+
+**当たった後の反復**（`moveCollide`）
+
+```cpp
+// PlayerCollider::moveCollide（要約）
+interp.start(pos, pos + move, size, sizeEnd, quatPrev, quatNow, step);
+if (!findCollidePos(interp)) { pos = interp.end(); return; }      // 何にも当たらない
+for (n = 0; ; n++) {
+    pos = interp.current(); remain = interp.remainMove();            // 当たった刻みまで進む
+    calcResultVec(&fix, ...); pos += fix;                            // 押し出す
+    if (interp.rate >= 1) break;                                     // 最後の刻みで当たった: 押して終わり（判定し直さない）
+    dir = normalize(fix); d = dot(dir, remain);
+    remain -= dir * (d < 0 ? d : min(d, |fix|));                    // 押し出し方向の成分を調整
+    if ((dot(velocity, remain) < 0 && !nearZero) || (remain ≈ 0 && dot(dir, prevDir) < 0)) break;
+    interp.start(pos - fix, pos + remain, ...); interp.next();       // 押し出す前の位置から「押し出し+残り」を掃引し直す
+    if (!findCollidePos(interp)) { pos = interp.end(); break; }
+    if (n >= 100) break;
+}
+```
+
+- 当たった刻みの位置まで進んでから押し出す点は `al::Collider` と同じ。
+- **掃引し直しの始点は押し出す前の位置**なので、押し出しの移動そのものも刻みで判定される（`al::Collider` は押し出し後の位置から残りだけを掃引）。
+- 残りの移動のうち、押し出し方向へ食い込む成分は全部除き、外向きの成分は押し出した量の分だけ差し引く。
+- 終了: 残りがvelocityと逆向き、残りがほぼ0で今回の押し出しが前回と逆向き（2面の間で往復）、最後の刻みで当たった、反復が100回を超えた、のどれか。
+- **最後の刻みで当たったときは、押し出した後に判定し直さない。** 押し出した先が別の面にめり込んでいても、そのframeはそのままで、次frameの掃引の開始点で初めて判定される。
+
+**押し出しの合成**（`calcResultVec`）
+
+- 当たったすべての形の押し出しを、**静止した部品と動く部品に分けて**、それぞれ**軸ごとに「負の最小 + 正の最大」**で集める（`al::Collider` と同じ方式。同じ向きに押す面が何枚あっても、その軸はいちばん大きい1枚分）。
+- 動く部品: 押し出しと部品の押し返し（`movingReaction`）が逆向きなら、押し出しをその分減らす（0未満にしない）。そうでなければ押し返しも同じ軸ごとの最大・最小に加える。
+- 最終の押し出しは両方をまとめた「負の最小 + 正の最大」。ただし静止した部品が押した軸・向き（6方向の印）では静止した部品の分だけを使う。印を立てる条件は補助関数が未REのため [Game code推定]。
+- 同じ掃引の中の2回目以降の押し出しは、軸ごとに前回の値で上限がかかる（前回と同じ向きに押すとき、前回の静止部品の押し出しから掃引し直しの1刻み分を引いた値まで）[Game code推定]。高速移動用の衝突エリア（`mIsInFastMoveCollisionArea`）の中では、この持ち越し値の一部の軸を0にする（条件は上の印による。効果は [未RE]）。
+
+**形ごとの押し出し**（`calcResultVecArrow` / `Sphere` / `Disk`）
+
+| 形 | 床に当たったとき | 壁に当たったとき | 天井に当たったとき |
+|---|---|---|---|
+| 矢印 | 押す。向きは**地面の平均法線**（下記）、量 =（当たりの深さ − 矢印ごとの余裕）×（矢印の向きと平均法線のなす角のcos）。地面として記録 | 無視 | 無視 |
+| 球 | `mIsValidGroundSupport` が偽なら無視。「地面を無視」の球も無視。矢印を持つ組（Marioはこれ）では: 接地支持の球で、当たり点が球の中心から水平に支持半径以内（または矢印の地面より一定以上高くない）なら面法線方向に押して地面として記録。それ以外は、矢印の地面から2.5以内の高さなら無視、それより高ければ「当たり点 → 中心」の向きの**水平成分だけ**押す（地面にも壁にも記録しない） | 壁の縁チェック（下記）で無視されうる。どれかの球が壁の面に当たっていれば面法線方向、そうでなければ辺・角の当たりは「当たり点 → 中心」の向きの**水平成分**で押す | 「天井を無視」の球は無視。どれかの球が天井の面に当たっていれば面法線方向、そうでなければ辺・角の向き |
+| 円盤 | 球と同じく `mIsValidGroundSupport` が偽なら無視、「地面を無視」も無視。矢印を持つ組では: 接地支持の円盤だけが、矢印が床を見つけていないときに限り、支持半径以内（または面の当たり）なら面法線方向に押す | 縁チェックで無視されうる。どの円盤も壁の面に当たっていないとき: 接地中（矢印が床）の接地支持の円盤なら、Marioの位置からある高さ（組ごとの値。KaronWingは35、Marioは [未RE]）より高くない辺・角の当たりは無視。それ以外は面法線の**水平成分**で押す | 常に面法線方向 |
+
+- **上向きの押し出しを作るのは、足の矢印（平均法線の向き）と接地支持の球・円盤だけ。** 壁の辺・角の押し出しと、体の球が床の縁に当たったときの押し出しは水平成分だけ。
+- 床・壁・天井の分類は、三角形の面法線 n と重力方向 g（下向き）の内積 `c = n·g` と、PlayerColliderの分類角 θ で決まる: **床 = `c < 0` かつ `|c| ≥ cos θ`、壁 = `|c| < cos θ`、天井 = それ以外**。θ=70°なら §2.7 の `al::calcPolygonType` と同じ境界。θはメンバー（decomp未命名）で、KaronWingのcaptureは60°に設定する。Marioの値は [未RE]（`PlayerCollider` のctor・`PlayerColliderHakoniwa::init`）。
+
+**接触面の記録**
+
+- 地面・壁・天井それぞれ、**当たりの深さが最大の1枚**を記録する（`isCollidedGround` 等はこれが0以上か）。種類ごとに、**同じ部品（CollisionParts）からは最も深い当たり1つ**を一覧に残す。
+- 地面の位置と法線（`getCollidedGroundPos` / `getCollidedGroundNormal`）: 足の矢印などが入れる最大3つの枠の床の当たりから求める。法線は**向きが違う法線だけ**（ほぼ同じ向き = 0.01以内は1回だけ）を足して正規化した平均、位置は条件を満たす枠の当たり位置の平均。枠に何も無ければ、記録した地面（最も深い1枚）の面法線と当たり位置。
+- **そのframeの掃引で何かに当たったのに地面が無ければ、地面の法線・位置は0ベクトルになる。** 何にも当たらなかったframeは前の値が残る。
+
+**その他の設定**
+
+- `onCutCollideAffectDir(dir)`: dirが0でない間、位置の変化からdir方向の成分を除き、代わりにvelocityのdir成分を入れる。**dir方向の移動は衝突・足場に関係なくvelocityどおり**になる（その向きの押し出しが効かない）。FixReactionは制限前の値。`offCutCollideAffectDir` で0に戻す。呼び出し側は [未RE]。
+- `setWallBorderCheckType{None, NoFace, All}`: 球・円盤の**壁**の当たりについて、`All` なら全部、`NoFace` なら辺・角の当たりだけ `rs::calcExistCollisionBorder(当たり位置, 面法線)` を調べ、真なら**その壁の当たりを無視する（押し出さず、記録もしない）**。`None` は調べない。床・天井・矢印には効かない。`calcExistCollisionBorder` の中身とどのstateが設定するかは [未RE]。
+- `validateCorrectMovePartsCheck`: 判定本体（`CollisionMultiShape`）の印を1つ下ろすだけ。印の意味は `CollisionMultiShape::check`（decomp未実装）側で [未RE]。
+- 判定本体は `CollisionMultiShape::check`（decomp未実装。部品ごと・KCL prismごとのcallbackを持つ）。`CollisionParts::checkStrikeSphereForPlayer` を使うかは [未RE]。
+- 押しつぶし: 反対向きの押し出しが打ち消し合った量（挟まれ量）を重力方向と水平に分け、collision code が Press の面に挟まれているかを記録する（`rs::getPressCollisionNormal` 等が読む）。最終的に押しつぶしとするのは、その面の押し返しがMarioの方を向いているときだけ。Pressの面に挟まれたとき、形の組の中心から35上の点と押す面の当たり位置との（面に沿った）距離 d が50未満なら、その向きへ `(50 − d)` ずらした所から面の法線の逆向きに長さ200の矢印を調べ、何にも当たらなければ押し出しに `(50 − d) × 0.05` 分だけ横向きの移動を足し、押しつぶし扱いを取り消す [Game code 1.0.0]。押す面の端から外へ逃がす処理と読める [Game code推定]。
+
+**`al::Collider`（§20.8）との違い**
+
+| | `al::Collider` | `PlayerCollider`（Mario） |
+|---|---|---|
+| 当たり判定 | 球1つ | 矢印・球・円盤の組を姿勢で回して置く |
+| 刻み幅 | `min(0.9 × 半径, 35)` | `min(一番小さい形の刻み幅, 35)`（前処理は0.99倍） |
+| 姿勢 | なし | 前回→今の姿勢をslerp。回転は刻みの数に入らない |
+| 掃引し直し | 押し出し後の位置から残りを | 押し出す前の位置から「押し出し + 残り」を |
+| 合成 | 軸ごとに正の最大 + 負の最小 | 同じ方式を静止・動く部品に分けて行い、静止部品が押した向きは静止部品を優先。2回目以降は前回の値で上限 |
+| 床の押し出し | 面法線 | 矢印は地面の平均法線の向き。体の球が床の縁に当たると水平にだけ押す |
+| 壁の辺・角 | 当たり点 → 中心 | その水平成分（円盤は面法線の水平成分）。縁チェックで無視されることがある |
+| 分類角 | 70°固定 | メンバー（Marioの値は [未RE]） |
+| 接触なし | −99999 | −100000 |
+
+元ソース: [PlayerCollider::collide（1.0.0 decompile）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3004-L3270) / [moveCollide・findCollidePos](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3304-L3561) / [calcResultVec（分類・合成・挟まれ量）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3563-L4140) / [calcGroundArrowAverage（地面の平均）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L4142-L4291) / [calcResultVecArrow](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L4293-L4557) / [calcResultVecSphere](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L4559-L5035) / [calcResultVecDisk](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L5037-L5484) / [collectHitInfoArray・壁の縁モード・validateCorrectMovePartsCheck](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L5486-L5721) / [onCutCollideAffectDir・clear・resetPose](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L2889-L3002) / [master CollisionShapeKeeper.cpp L74–L111（形の刻み幅）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/CollisionShapeKeeper.cpp#L74-L111) / [master KCollisionServer.cpp L66–L128（SpherePoseInterpolator）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Collision/KCollisionServer.cpp#L66-L128) / [master KaronWingStateHack.cpp L44–L111（PlayerColliderの使用例）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Enemy/KaronWingStateHack.cpp#L44-L111)
+
 ## 21. Upwarp
 
-[未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は1.0.0 decompで未実装。地形側（`CollisionParts` / Octree / KCL）と汎用actorのcollider（`al::Collider`）はDecomp PR #1404で読めるようになった（§2.7、§20.7、§20.8）。Marioについて分かっていることは§17冒頭。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5
+[未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は1.0.0 decompで未実装。地形側（`CollisionParts` / Octree / KCL）と汎用actorのcollider（`al::Collider`）はDecomp PR #1404で読めるようになった（§2.7、§20.7、§20.8）。Marioについて分かっていることは§17冒頭。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5 押し戻し本体はGhidra decompile（1.0.0）で読めた: §20.9。
+
+**上向きの押し出しの出どころ** [Game code 1.0.0]（§20.9）:
+- 上向き（床の向き）の押し出しを作るのは、**足の矢印**と接地支持の球・円盤だけ。壁の辺・角の押し出しは水平成分だけなので、ledgeの角に当たっても壁としては上へ押されない。体の球が床の縁に当たったときも水平成分だけ（矢印の地面から2.5以内の高さの縁は無視）。
+- 足の矢印の押し上げ = 向きは地面の平均法線、量 =（当たりの深さ − 矢印ごとの余裕）×（矢印の向きと平均法線のなす角のcos）。矢印は始点がMarioの位置より上にあり下へ伸びるので、ledgeの上面が矢印の範囲に入ると、その深さだけ持ち上げる。
+
+観測との対応 [推定]: Upwarpの上限（0°で40）は矢印の始点の高さで、角度による減少は矢印がMarioの中心からずれた位置にある（向きでledgeにかかる矢印が変わる）ことで、形の上は説明できる。ただしMarioの矢印の本数・位置・長さは [未RE]（KaronWingのcaptureは中心から半径40に3本、原点の40上から60下向き）なので、表の数値はまだ計算で再現できない。§21.2の大きな下向き速度での特殊な値も同様に [未RE]。
 
 ### 21.1 Movement Data基準表
 
@@ -4039,8 +4449,11 @@ VCは Movement Data と実測から作られたmodelだが、主要な定数と�
 | 月面の GP Object/Enemy Bounce | 初速35 | `TrampleHipDropJumpPower` 月30 | VCが頂点を約404u、滞空を25f多く見積もる |
 | 月面の Flip Forward（WJ / Pole系）の入力解禁後 | vY −0.75 から再開（地上の値） | 23 − 0.3×30 = +14 から続く | 解禁後20fで高さ −295u。VC内部の不整合 |
 | 着地frame | 最終速度は `√(F²+S²)`（最大 `cap·√2`） | 着地frameに合計を `min(合計, cap)` へ切る（§3.8） | VCの最終速度を次の初速に流用すると最大 9.94 u/fr 過大 |
-| Grounded CT（RCV）の最初15f | 速さ一定 | Facing成分に 5%/fr decay（§9.2 [Movement Data]） | Facingが直交から10°ずれると15fで約25u・速さ0.36の差。地上CTは [未RE] |
+| Grounded CT（RCV）の最初15f | 速さ一定 | Facing成分に 5%/fr decay（§9.2 [Movement Data]）。コード [Game code 1.0.0]: 15f（`SpinBrakeFrame`）の間 `moveInertiaTurn` に 0.95（`SpinBrakeRate`）と stick の向きを渡す。step 15 から通常の地上移動で14超は −14/120（§9） | Facingが直交から10°ずれると15fで約25u・速さ0.36の差（Movement Dataの「Facing成分だけ」を仮定）。0.95 が掛かる成分は [未RE]（`rs::moveInertiaTurn`） |
+| 空中CT / CT後の落下 | （VCの既定どおりなら一致） | CT開始で水平 = min(h,7)・軸 = 直前の速度の向き、24f後の落下で軸を作り直し cap 11・重力1.5（§5.4） | VCが「CT後の落下で軸をresetする」計算はコードと一致 |
 | 軸ごとの制限 | 正方向だけ切る | 成分の長さで切る（正負とも） | VCの最適化入力では到達しない |
+
+空中CT中の Facing の旋回は `PlayerActionAirMoveControl` の `PlayerActionTurnControl` で行われ（§5.4）、水平加速の軸には効かない（§5.1）。旋回の角速度の上限（VCの6°/fr）を決める `setupTurn` の値は SpinCap の constructor（`0x481704`）にあり [未RE]。
 
 VC README の既知の制限: Skewを扱わない、地面・液体の上のjump（月面・水上など）の計算は常に最適・確実ではない、Solveはcustom midairに非対応で距離だけを最適化する。2D area、動く足場の慣性（`JumpInertiaRate`）、Triple Jump成立条件（13.86 / 45°、月 6.93 / 90°）は判定しない。
 
@@ -4169,7 +4582,7 @@ LunaKitのTP（STAS `TPMARIO`、actor list、scene reload等）は、Marioを一
 | state | 足元 **7**（`GravityMove`）以内に地面があれば **Wait**、なければ **Fall**。bind中はBind、水中はSwim |
 | 直前のstate（Jump/GP等） | 終了処理が走ってWait/Fallへ |
 | 衝突結果 | 2回reset（地面・壁・天井とも「接触なし」）。**旧位置から新位置への掃引（sweep）は起きない** |
-| 着地扱い | Waitで開始した場合は連続接地数が「継続中」扱いで始まり、**着地反応（isJustLand）は起きない**。Fallで開始した場合は空中で数え直されるので普通に着地扱いになる [Game code推定] |
+| 着地扱い | Waitで開始した場合は連続接地数が「継続中」扱いで始まり、**着地反応（isJustLand）は起きない**。Fallで開始した場合は空中で数え直されるので普通に着地扱いになる [Game code推定]。collider側 [Game code 1.0.0]: puppet解除の直後は連続接地frame数が2で、Fallで開始しても次の衝突計算でそのまま接地すれば着地扱いにならない（下記）。stateの反応は [Game code推定] |
 | Cap jump / 高さ制限（CapActionHistory） | **reset**（空中で再びCap jump可能） |
 | Wall jump履歴 | **reset** |
 | 被damage後の無敵時間 | **reset**（capture中を除く） |
@@ -4184,7 +4597,10 @@ rotを指定しないTPでは向きがそのまま残る。
 
 **puppetを使わない位置の書き換え** [Game code 1.3.0] / 現象は[実行log 1.3.0]
 
-- 上の表の「衝突結果2回reset・掃引なし」の正体は `rs::resetCollision` → `PlayerCollider::onInvalidate` である。接地・壁・天井までの距離を未接触（−100000）に戻し、**現在の位置と姿勢を「前の位置」にコピー**し、接触cacheを消す。
+- 上の表の「衝突結果2回reset・掃引なし」の正体は `rs::resetCollision` → `PlayerCollider::onInvalidate` である。接地・壁・天井までの距離を未接触（−100000）に戻し、**現在の位置と姿勢を「前の位置」にコピー**し、接触cacheを消す。 RE裏付け: 一致（1.0.0）。
+- RE裏付け: 一致（1.0.0、[Game code 1.0.0]、`PlayerCollider::onInvalidate`）。地面・壁・天井と足の矢印の3つの枠を −100000、押し出し量を0にし、**前回の位置 = 今の位置、前回の大きさ = 今の大きさ、前回の姿勢 = 今の姿勢の行列**にする。したがって次の衝突計算は位置の掃引も**姿勢の回転の掃引もしない**。連続接地frame数は **2** にする。
+- `al::setTrans` だけで位置を書き換えたときの「旧位置から新位置への掃引」は、1.0.0では `PlayerCollider::collide` の前処理の掃引（前回の衝突後の位置 → 今の位置、刻み幅 `min(0.99 × 形の刻み幅, 35)`、§20.9）にあたる。RE裏付け: 一致（[実行log 1.3.0] の観測と同じ動き）。
+- 着地扱い [Game code 1.0.0]（collider側）: `endDemoPuppetable` は最後にもう一度resetするので、puppet解除の直後は連続接地frame数が2。次の衝突計算で接地すれば3になり `isJustLand`（== 1）にならない。接地しなければ0になり、その後の着地で1になる。したがって **Fallで開始しても、puppet解除の次の衝突計算でそのまま接地したときは着地扱いにならない**。— 元ソース: [PlayerCollider::onInvalidate](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L2772-L2826) / [collide の前処理の掃引・連続接地](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3107-L3157)
 - この処理を通さずに `al::setTrans` だけで位置を書き換えると、次の衝突計算が **旧位置から新位置への掃引** になり、間にある壁で止められる（エミュで観測）。汎用の `al::offCollide` / `onCollide` は、MarioのPlayerColliderには実質効かない。
 - [Game code推定] puppetを使わない場合はMarioのstateがそのまま続く。reset直後の1 frameは未接地なので、地面の上でも落下の姿勢になりうる。pole・壁・ledgeにつかまっている最中だと、stateが元の場所へ引き戻しうる。動く足場との接続（`PlayerConnector`）はresetで切れないので、次のframeに足場の移動量で引っ張られうる。いずれも未検証。
 - capture中のactorの速度を外から書き換えても効かない。capture対象は毎frame自分で速度を作り直す（Moon Jump実装時のエミュ観測）。
@@ -5427,7 +5843,7 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | First Grounded Frame | grounded flag初frameでRun未成立・buffer Jump時CB refreshなし等。action別統一model未完成。 **追記:** 着地時の遷移順（先行入力Jumpが Run/Wait より先）と、exeが前frameの衝突結果を読む順序はcodeで確認（§3.8, §2.6）。CB refresh flagの戻し条件は未解析。 |
 | Observed vs Internal Velocity | discrepancy観測あり。原因一般化未完成。 **追記:** 移動量には外力・押し出し・world-end補正が足され、velocityには入らない（§2.6）。原因候補の一つ。 |
 | Moving-platform inheritance | same-direction Jumpでplatform speed約0.7×を保持する観測。platform/action別一般式は未確認。 **追記:** PlayerConst `JumpInertiaRate` 既定0.7がJump / LJ / Wait→Fallで読まれる（§5.5.2）。成分ごとの掛かり方は未解析。 |
-| Dive cap calculation order | cap後side accelで約20.0004 u/frを確認。VC exact modelへ反映候補。 |
+| Dive cap calculation order | cap後side accelで約20.0004 u/frを確認。VC exact modelへ反映候補。→ 計算順は `rs::controlDirectionalVelocity` の中（§4.9、[未RE]）。 |
 | Surface-water Dive CB | 通常20→16のDive CB reductionがwater中は起きず20保持。exact state/collision条件をcode確認したい。 |
 | Jumpfire / Divefire | positive-vY slope contact + projection modelが有力。exact code式未完成。 |
 | Slope Roll first frame | unique frame確定的観測。consecutive restart coreはdecomp済みだが、first-frame/slope-slideを含むfull equationは未完成。 |
@@ -5631,7 +6047,7 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
 | Small Bounce | `TrampleJumpPower` 20 / `TrampleGravity` 1.75 | 18.25 | 18.25 / 1.75 | 一致 |
 | Bouncy Object Bounce | `TrampleJumpCodePower` 57 / 1.5 | 55.5 | 55.5 / 1.5 | 一致 |
 | Spin Jump | `SpinJumpPower` 20 / `SpinJumpGravity` 0.4 | 19.6 | 19.6 / 0.4 | 一致 |
-| Air CT | `SpinAirJumpPower` 6 / `GravitySpinAir` 0.3 | 5.7 | 5.7 / 0.3 | 一致 |
+| Air CT | `SpinAirJumpPower` 6 / `GravitySpinAir` 0.3 | 5.7 | 5.7 / 0.3 | 一致。RE裏付け: 一致（SpinCap が setup に渡す値、§5.4） |
 | Dive | `HeadSlidingJump` 28 / `HeadSlidingGravityAir` 2 | 26 | 26 / 2 / peak13 | 一致 |
 | LJ | `LongJumpJumpPow` 12 / `LongJumpGravity` 0.48 | 11.52 | 11.52 / 0.48 | 一致 |
 | WJ / Pole | `WallJumpPower` 23 / `WallJumpGravity` 0.95 | 22.05 | 22.05 / 0.95 | 一致 |
@@ -5655,12 +6071,12 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
 | RunAfterTurn | `RunAfterTurnSpeedMax` 17 | 17（§3.1） | 一致 |
 | Ice accel | `IceAccelFrame` 60（14/60） | 0.233 | 一致 |
 | Jump系 cap / accel | `JumpBaseSpeedMax` 24、`JumpAccelFront/Back/Turn` 0.5 / 1 / 0.3 | 24、.5 / 1 / .3 | 一致 |
-| Falling cap | `JumpMoveSpeedMax` 30、`JumpMoveSpeedMin` 11 | 30、max(v0,11) | 一致 |
+| Falling cap | `JumpMoveSpeedMax` 30、`JumpMoveSpeedMin` 11 | 30、max(v0,11) | 一致。RE裏付け: 一致（空中CT後の落下で SpinCap が setup に渡す値、§5.4） |
 | Backflip | `SquatJumpBackPower` 5、`SquatJumpMoveSpeedMax` 9、`MovePowerFront/Side` 0.2 | 5 / 9 / .2 | 一致 |
 | Sideflip | `TurnJumpVelH` 9、`TurnJumpAccel/Brake/SideAccel` .25 / .5 / .075 | 9、.25 / .5 / .075 | 一致 |
 | Long Jump | `LongJumpSpeed` 23、`LongJumpInitSpeed` 14、`LongJumpMovePow` 4、`LongJumpSpeedMin` 2.5、accel .25 / .5 / .25 | 23、min(v1+4,14)、2.5 | 一致 |
 | Dive | `HeadSlidingSpeed` 20、`SpeedMin` 2.5、`Brake` .5、`SideAccel` .125 | 20 / 2.5 / 0 / .5 / .125 | 一致 |
-| Air CT | `SpinAirSpeedMax` 7 | 7 | 一致 |
+| Air CT | `SpinAirSpeedMax` 7 | 7 | 一致。RE裏付け: 一致（SpinCap が setup に渡す値、§5.4） |
 | Spin Jump | `SpinJumpMoveSpeedMax` 8 | 8 | 一致 |
 | Spinning（地上） | `GroundSpinMoveSpeedMax` 8、`GroundSpinBrakeRate` 0.95 | 8、5%/fr | 一致 |
 | WJ | `WallJumpHSpeed` 8.6、入力無効25f | 8.6、first25f（Moon30f） | 通常は一致。Moonの30fは `PlayerConstMoon` 側の値と推定 |
