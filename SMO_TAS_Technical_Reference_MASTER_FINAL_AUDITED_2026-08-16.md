@@ -333,6 +333,19 @@ RE裏付け: 一致（地面法線、[Game code 1.0.0]、`PlayerCollider::calcGr
 
 元ソース: [calcGroundArrowAverage](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L4142-L4291) / [calcResultVec の分類と地面の記録](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3640-L3866) / [collide の連続接地](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3150-L3157)
 
+[Game code 1.0.0]（Ghidra decompile）`rs::isJustLand` = 「接地 かつ 連続接地frame数 == 1」、`rs::calcGroundNormalOrGravityDir` = 「`isCollidedGround` なら地面法線、そうでなければ −gravity（真上）」。坂の角度を見る判定（`isOnGroundLessAngle` / `isLandGroundRunAngle` / `isOnGroundSlopeSlideStart` / `End`）はすべて同じ形で、**接地 かつ velocity（正規化）·地面法線 ≤ 0（または0.001以内）**のときだけ角度を調べ、そうでなければ偽。
+
+| 関数 | 角度の条件（θ = 地面法線と真上のなす角） | 既定値 |
+|---|---|---|
+| `isOnGroundLessAngle(a)` | `isFloorPolygonCos(cos a)` = θ ≤ a かつ床の分類（70°以下） | 呼び出し側の a（CB refreshは `StandAngleMin` 60°、§10.3.1） |
+| `isLandGroundRunAngle` | 速度依存の走れる角度（下の「走れる/立てる坂の角度」、60〜70°） | — |
+| `isOnGroundSlopeSlideStart` | **床と判定されない**（θ > `SlopeSlideAngleStart`、または床でない） | **26°** |
+| `isOnGroundSlopeSlideEnd` | θ ≤ `SlopeSlideAngleEnd` | **10°** |
+
+RE裏付け: 一致（LunaKit RE `collision.md` の `isJustLand` と同じ）。
+
+元ソース: [re100 `rs::isJustLand` L11348–L11367](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L11348-L11367) / [re100 `rs::isOnGroundLessAngle` L11370–L11406](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L11370-L11406) / [re100 `rs::isLandGroundRunAngle` L11409–L11441](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L11409-L11441) / [re100 `rs::isOnGroundSlopeSlideStart` / `End` L11444–L11526](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L11444-L11526) / [re100 `rs::calcGroundNormalOrGravityDir` L10571–L10602](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L10571-L10602)
+
 **面の種類（床・壁・天井）の分け方** [Decomp PR #1404 / Matching・CI失敗]（`al::calcPolygonType` / `isFloorPolygon` / `isWallPolygon` / `isCeilingPolygon`）: 三角形の面法線 n と重力方向 g（下向き単位ベクトル）の内積 `c = n·g` で決まる。
 
 | 種類 | 条件 | 上方向との角度で言うと |
@@ -6743,7 +6756,7 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
 | RunAfterTurn | `RunAfterTurnSpeedMax` 17 | 17（§3.1） | 一致 |
 | Ice accel | `IceAccelFrame` 60（14/60） | 0.233 | 一致 |
 | Jump系 cap / accel | `JumpBaseSpeedMax` 24、`JumpAccelFront/Back/Turn` 0.5 / 1 / 0.3 | 24、.5 / 1 / .3 | 一致 |
-| Falling cap | `JumpMoveSpeedMax` 30、`JumpMoveSpeedMin` 11 | 30、max(v0,11) | 一致。RE裏付け: 一致（空中CT後の落下で SpinCap が setup に渡す値、§5.4） |
+| Falling cap | `JumpMoveSpeedMax` 30、`JumpMoveSpeedMin` 11 | 30、max(v0,11) | 一致。RE裏付け: 一致（空中CT後の落下で SpinCap が setup に渡す値、§5.4。Fall stateも同じ値、`exeFall`、表の下） |
 | Backflip | `SquatJumpBackPower` 5、`SquatJumpMoveSpeedMax` 9、`MovePowerFront/Side` 0.2 | 5 / 9 / .2 | 一致 |
 | Sideflip | `TurnJumpVelH` 9、`TurnJumpAccel/Brake/SideAccel` .25 / .5 / .075 | 9、.25 / .5 / .075 | 一致 |
 | Long Jump | `LongJumpSpeed` 23、`LongJumpInitSpeed` 14、`LongJumpMovePow` 4、`LongJumpSpeedMin` 2.5、accel .25 / .5 / .25 | 23、min(v1+4,14)、2.5 | 一致 |
@@ -6762,6 +6775,22 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
 | Waiting / Moonwalk coyote | `Gravity` 3 | −3 u/fr² | 値一致（対応は推定） |
 
 RE裏付け: 一致（Jump系の `Initial v0 = min(v1,24)`・`Velocity cap = max(v0,14)`・`Total max = cap·√2`、Spin Jump 8、RF 38）— `PlayerActionAirMoveControl::setup` / `update`（§3.8）。
+
+[Game code 1.0.0]（`PlayerStateFallHakoniwa::exeFall` の最初のframe）Fall stateは開始時に `PlayerActionAirMoveControl::setup` を次の値で呼ぶ（式は§3.8）。
+
+| 引数 | 値 |
+|---|---|
+| 水平の最大 | `JumpMoveSpeedMax` 30 |
+| 基本cap | `JumpMoveSpeedMin` 11 |
+| 縦の初速 | 今の縦速度そのまま（`calcSpeedV`） |
+| 重力 | **`JumpGravity`** 1.5（月面 0.4） |
+| 入力無効frame | 通常0。特定のtriggerで入ったときだけ8（§7.7の Ledge Release の注） |
+
+- Fallの重力キーは `GravityAir`（月1）ではなく **`JumpGravity`（月0.4）**。VCの月0.4と一致。
+- `setup` はFallに入るたびに呼ばれ、開始時の水平速度の向きを新しい軸にする（§3.8）。Air CT → Falling でvectorの軸は作り直される（VCの扱いと一致）。
+- cap = `max(min(h,30), 11)`（足場の慣性が無いとき）は Movement Data の「Falling cap max(v0,11)、上限30」と一致。
+
+元ソース: [re100_all.c `PlayerStateFallHakoniwa::appear` / `exeFall`（L6074–6117・L6261–6301）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L6074-L6301)
 
 既定値のまま観測値を再現しない項目は今回の照合範囲では見つからなかった（Surface CTの1f差、WJのMoon値を除く）。走行加速（§3.2の式）、地上rotation、Roll first frame・tilt補間（§11.4/11.5）は、使うstate（Run / GroundMoveControl / Rolling）の中身が未解析で照合していない。 [未RE]
 

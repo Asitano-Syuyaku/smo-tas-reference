@@ -41,6 +41,7 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | 床・壁・天井は何度で分かれるか（StandAngleMaxを70°より大きくしても70°が上限な理由） | [§2.7 接地・着地・坂角度のcode上の定義](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#27-接地着地坂角度のcode上の定義)、[§20.9 Marioの衝突処理（PlayerCollider, 1.0.0 code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#209-marioの衝突処理playercollider-100-code)（Marioの分類角） | [Angle.cpp（Decomp PR #1404）][dpr-1404-angle]、[1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 | 地面法線（複数の接触点の平均）はどう取られるか | [§2.7 接地・着地・坂角度のcode上の定義](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#27-接地着地坂角度のcode上の定義) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 | 足場に乗っているときの運搬はどこで足されるか（velocityは書き換わるか） | [§2.6 1 frame内のMarioの処理順と位置の積分](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#26-1-frame内のmarioの処理順と位置の積分)、[§20.9 Marioの衝突処理（PlayerCollider, 1.0.0 code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#209-marioの衝突処理playercollider-100-code) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| 坂の角度を見る判定（`isOnGroundLessAngle`・slope slideの開始 >26° / 終了 ≤10°）の共通形、`isJustLand` | [§2.7 接地・着地・坂角度のcode上の定義](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#27-接地着地坂角度のcode上の定義) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 
 ## 元ソース
 
