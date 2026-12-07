@@ -50,6 +50,8 @@
 
 旧ローカル`discord_messages.json`, `(1)`, `(2)`, `(3)`の4本は、対応する`strategy-routing` / `tas-tool-development` / `smo-research` / `wip-showcase`へ完全包含されているため重複検索から外してよい。ただし**channel `829262320114466816` の追加uploadは独立sourceなので削除対象ではない**。
 
+**2026-12-07 追加**: ブラウザのHARから、上の6 channelと、名前不明の2 channel（`899099741076475964`・`838449515639865354`）の新しいメッセージ計2,870件（〜2026-12-01）を `sources/discord/raw/` に追加した。channelの対応・追加した項目・抽出方法は [Discord原資料のチャンネル一覧](sources/discord/channels.md)。HARはチャンネルを開いたときに読み込まれた範囲だけなので、期間内でも抜けがあり得る。本文はまだこの追加分で監査していない。
+
 今回の再監査で特に更新したのは **2D movement / 2D crouch boost / 2D aerial recovery / 2D state & collision / Waiting-state Coyote / first Grounded frame / low-speed Vectoring最適化 / Dive 20.0004 edge / moving-platform velocity inheritance / Angular Velocity Storage / Surface-water Dive CB / Roll restart decomp / Roll-skew CT direction / RNG initialization / LunaKit speedup caveat / STAS motion macro**。加えてPivot、RC/Motion RC、Roll slope式、HCT、Cap Return Spin、CRJ、Surface Clipを現行Wikiで再照合した。
 
 - WikiとDiscordが競合する確立mechanicはWikiを本文の基準へ変更。
