@@ -125,7 +125,7 @@
 
 ### この資料だけの仮称
 
-**偽シラネ** — 2024年にXiivlerが示した「Cap Throw直後にGround Poundへ移行し、通常より早くCappyへ落ちてCap Bounceする」tech。Discord内で固有名が定着しなかったため、この資料内だけ暫定的に「偽シラネ」と呼ぶ。**Shirane Bounceとは別物**で、CDBとも現時点では同一視しない。
+**偽シラネ** — 2024年にXiivlerが示した「Cap Throw直後にGround Poundへ移行し、通常より早くCappyへ落ちてCap Bounceする」tech。Discord内で固有名が定着しなかったため、この資料内だけ暫定的に「偽シラネ」と呼ぶ。略して **fs**（fake shirane）とも書く（このrepoだけの略語で、Wikiの略語一覧には無い）。**Shirane Bounceとは別物**で、CDBとも現時点では同一視しない。
 
 ### Movement Dataの基本用語
 
