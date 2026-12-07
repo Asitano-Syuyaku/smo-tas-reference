@@ -52,6 +52,8 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | CBが復活（refresh）する条件 | [§10.3.1 Refresh flags](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1031-refresh-flags)、[§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性)、[§24.9 TP後のMarioの状態](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#249-tp後のmarioの状態) | [TP（demo puppet経由）後の状態][pp-tp] |
 | Crouch Walkの旋回と、velocityがFacingに一致しない例外 | [§3.3 Crouching](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#33-crouching)、[§6.5 空中・Crouch Walkの旋回](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#65-空中crouch-walkの旋回playeractionturncontrol) | [PlayerActionTurnControl（作業ブランチ）][dbr-turn] |
 | 着地で水平速度が減るのはなぜか（jumpの速度cap、斜めvectorの√2分） | [§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性) | [PlayerStateJump（Decomp PR #1327）][dpr-1327] |
+| LJ・Dive着地から直接Rollになる条件（ZL hold + 水平速度14.5） | [§3.10 Long Jump（LJ）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#310-long-jumplj)、[§4.9 Dive vertical timingの実用目安](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#49-dive-vertical-timingの実用目安) | [PlayerJudgeDirectRolling][odm-directrolling] |
+| 連続LJ counterは何に効くか | [§3.10 Long Jump（LJ）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#310-long-jumplj) | Decomp master `PlayerContinuousLongJump` |
 
 ## 元ソース
 
@@ -66,3 +68,4 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [pp-tp]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md
 [dpr-1327]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp
 [dbr-turn]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/branch-PlayerActionTurnControl/files/src/Player/PlayerActionTurnControl.cpp
+[odm-directrolling]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeDirectRolling.cpp

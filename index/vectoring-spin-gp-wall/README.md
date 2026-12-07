@@ -39,6 +39,12 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | 空中の旋回の式（Quickturn 135°・25°/fr、減衰2.5°/fr²、加速0.3°/fr²） | [§6.5 空中・Crouch Walkの旋回](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#65-空中crouch-walkの旋回playeractionturncontrol)、[§6.3 Quickturn](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#63-quickturn)、[§6.4 Angular Velocity Storage](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#64-angular-velocity-storage) | [PlayerActionTurnControl（作業ブランチ）][dbr-turn] |
 | stickを逆回し・回し続けたときの旋回 | [§6.5 空中・Crouch Walkの旋回](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#65-空中crouch-walkの旋回playeractionturncontrol) | [PlayerActionTurnControl（作業ブランチ）][dbr-turn] |
 | 足場から跳んだときの慣性はどう付くか | [§5.5.2 Moving platform velocity inheritance](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#552-moving-platform-velocity-inheritance) | [PlayerExternalVelocity（decomp master）][odm-extvel] |
+| LJ・Diveが壁でbonkする角度とwall slideになる角度（55°/60°） | [§3.10 Long Jump（LJ）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#310-long-jumplj)、[§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab)、[§4.9 Dive vertical timingの実用目安](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#49-dive-vertical-timingの実用目安) | [PlayerJudgeWallHitDown][odm-wallhitdown]、[PlayerJudgeWallKeep][odm-wallkeep] |
+| wall slideに入る全条件（下降中、胸の高さの壁、地面から120） | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab) | [PlayerJudgeWallKeep][odm-wallkeep] |
+| WJは何回までできるか・履歴がリセットされる条件 | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab) | [PlayerWallActionHistory][odm-wallhistory] |
+| GPの空中停止は何で決まるか・GPに先行入力はあるか | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive)、[§8.5 Edge CT / Ground Pound timing](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#85-edge-ct--ground-pound-timing) | [PlayerStateHipDrop][odm-hipdrop] |
+| Diveの初速（水平20固定・縦28）と重力 | [§4.9 Dive vertical timingの実用目安](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#49-dive-vertical-timingの実用目安) | [PlayerStateHeadSliding][odm-headsliding] |
+| ledge grabになる条件（空中・足場から出たとき） | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab)、[§3.7 Waiting-state Coyote](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#37-waiting-state-coyote) | [PlayerJudgeWallCatchInputDir][odm-wallcatchinput] |
 
 ## 元ソース
 
@@ -51,3 +57,9 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [pp-states]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md
 [dbr-turn]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/branch-PlayerActionTurnControl/files/src/Player/PlayerActionTurnControl.cpp
 [odm-extvel]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerExternalVelocity.cpp
+[odm-wallhitdown]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeWallHitDown.cpp
+[odm-wallkeep]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeWallKeep.cpp
+[odm-hipdrop]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp
+[odm-headsliding]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHeadSliding.cpp
+[odm-wallhistory]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerWallActionHistory.cpp
+[odm-wallcatchinput]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeWallCatchInputDir.cpp
