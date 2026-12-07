@@ -51,6 +51,7 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | CRJの成立条件と優先順位 | [§8.9 Cap Return Jump (CRJ)](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#89-cap-return-jump-crj)、[§4.3 Double Jump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#43-double-jump) | [Marioの各stateの遷移条件と数値][pp-states] |
 | CBが復活（refresh）する条件 | [§10.3.1 Refresh flags](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1031-refresh-flags)、[§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性)、[§24.9 TP後のMarioの状態](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#249-tp後のmarioの状態) | [TP（demo puppet経由）後の状態][pp-tp] |
 | Crouch Walkの旋回と、velocityがFacingに一致しない例外 | [§3.3 Crouching](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#33-crouching)、[§6.5 空中・Crouch Walkの旋回](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#65-空中crouch-walkの旋回playeractionturncontrol) | [PlayerActionTurnControl（作業ブランチ）][dbr-turn] |
+| 着地で水平速度が減るのはなぜか（jumpの速度cap、斜めvectorの√2分） | [§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性) | [PlayerStateJump（Decomp PR #1327）][dpr-1327] |
 
 ## 元ソース
 

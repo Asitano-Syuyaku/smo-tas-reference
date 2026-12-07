@@ -59,6 +59,11 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | captureが敵を踏んだときの跳ね返りの高さ | [§8.11.1 capture中のスティック入力と踏みつけ](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#8111-capture中のスティック入力と踏みつけ100-code) | [PlayerHackInputFunction（Decomp PR #1241）][dpr-1241] |
 | captureが足場から出て何frame地上stateのままか（落下猶予） | [§8.11.2 capture中の落下猶予と走り出し判定](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#8112-capture中の落下猶予と走り出し判定100-code) | [HackerJudgeNormalFall（Decomp PR #1359）][dpr-1359] |
 | Joy-Con 2本持ちかどうかで変わるcapture入力（Flutter等） | [§28 Gyro / Orientation](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#28-gyro--orientation) | [PlayerHackInputFunction（Decomp PR #1241）][dpr-1241] |
+| Cappyが壁で止まる条件（30°）と、浅い角度で壁に沿って滑る挙動 | [§8.4 Wallでの早期stop](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#84-wallでの早期stop) | [HackCap（Decomp PR #1415）][dpr-1415] |
+| 戻ってくるCappyの速さ・180frameで消える条件 | [§8.11 Cappy（HackCap）の内部state名](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#811-cappyhackcapの内部state名100-code)、[§8.1 home-able と fully thrownを分ける](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#81-home-able-と-fully-thrownを分ける) | [HackCap（Decomp PR #1415）][dpr-1415] |
+| Cappyをキャッチできない時間（投げ始め20frame、Spin throw中） | [§8.11 Cappy（HackCap）の内部state名](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#811-cappyhackcapの内部state名100-code)、[§8.9 Cap Return Jump (CRJ)](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#89-cap-return-jump-crj) | [HackCap（Decomp PR #1415）][dpr-1415] |
+| Down / Up throwの転がり方・空中での曲がり方 | [§8.0 帽子投げの種類](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#80-帽子投げの種類) | [HackCap（Decomp PR #1415）][dpr-1415] |
+| Cappyの状態でCTの先行入力が消える条件 | [§8.2.1 投げフレーム・種類・先行入力（game code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#821-投げフレーム種類先行入力game-code) | [HackCap（Decomp PR #1415）][dpr-1415] |
 
 ## 元ソース
 
