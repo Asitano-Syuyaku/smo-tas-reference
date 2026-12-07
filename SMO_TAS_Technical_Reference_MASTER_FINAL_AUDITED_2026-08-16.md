@@ -3995,7 +3995,19 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 - [Game code推定] **hitstop中のframeに入れたtriggerはMarioに読まれずに失われる**。holdは解除後にholdとして読まれる。TASではhitstop中のframeの入力は無駄になる前提で組む。
 - 実際にactorが止まるのはStageSceneが通常プレイ（またはミス・ワープ終端など通常更新を使うstate）のときだけ。デモ・ポーズ中はcounterが減るだけで止まらない。
 - TASでの影響: hitstop中もゲームのframeは進むので、LunaKitのTAS frameも1ずつ進む。hitstop明けに必要なtriggerは、解除後の最初の通常更新frameに置く。LunaKitのStage Pause・コマ送りはhitstop counterを止めないため、hitstop中にpauseすると再生とずれ得る（§24.6追記）。
-- 未解明: 停止frame数の実機計測、どの攻撃・reactionが何frame止めるか（romfsの `StopSceneFrame`）。 [未RE]
+[romfs 1.3.0推定]（`ObjectData/PlayerActorHakoniwa.szs`・`MarioCapCommonInfo.szs`・`Kuribo.szs` の `ActorHitReactionCtrl.byml`）`StopSceneFrame` を持つreaction:
+
+| actor | reaction | `StopSceneFrame` | 停止frame数（上の表、delay 0） |
+|---|---|---:|---:|
+| Mario | `踏みつけヒット`（敵を踏んだとき）/ `踏みつけヒット[2D]` | 2 | 1 |
+| Mario | `泡復帰開始` | 3 | 2 |
+| Cappy | `帽子ヒット` / `帽子反射ヒット` | 2 | 1 |
+| Goomba | `吹き飛びヒット[硬直]` | 2 | 1 |
+
+- どれも `StopSceneDelayFrame` は無い（delay 0）。したがって**敵を踏んだとき・Cappyが当たったときの hitstop は1frame**と読める [Game code推定: 更新規則からの計算。どのreactionがどの場面で呼ばれるかは名前からの推定]。
+- Goombaの踏まれ・capture開始（`憑依開始`）・帽子での吹き飛びには `StopSceneFrame` が無い。要求が重なっても `max` なので、Goombaを踏んだときの停止はMario側の2（= 1frame）。
+- 他の敵・objectのreactionは、romfs全体を読む必要があるので未確認 [未RE]。
+- 未解明: 停止frame数の実機計測。
 
 ```cpp
 // al::SceneStopCtrl（decomp Matching、バイナリと一致）。update は al::Scene::movement の先頭で毎回1回
