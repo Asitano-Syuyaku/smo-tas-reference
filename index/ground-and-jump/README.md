@@ -50,6 +50,7 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | 各jumpの初速・重力・最高点 | [§4.2 Single Jump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#42-single-jump)、[§4.3 Double Jump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#43-double-jump)、[§4.4 Triple Jump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#44-triple-jump)、[Appendix B. Vertical Movement Data](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#appendix-b-vertical-movement-data)、[Appendix B-2. PlayerConst既定値とMovement Data / Wikiの照合](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#b-2-playerconst既定値とmovement-data--wikiの照合) | Movement Data、[PlayerConst全615項目の既定値表][pp-const-tsv] |
 | CRJの成立条件と優先順位 | [§8.9 Cap Return Jump (CRJ)](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#89-cap-return-jump-crj)、[§4.3 Double Jump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#43-double-jump) | [Marioの各stateの遷移条件と数値][pp-states] |
 | CBが復活（refresh）する条件 | [§10.3.1 Refresh flags](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1031-refresh-flags)、[§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性)、[§24.9 TP後のMarioの状態](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#249-tp後のmarioの状態) | [TP（demo puppet経由）後の状態][pp-tp] |
+| Crouch Walkの旋回と、velocityがFacingに一致しない例外 | [§3.3 Crouching](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#33-crouching)、[§6.5 空中・Crouch Walkの旋回](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#65-空中crouch-walkの旋回playeractionturncontrol) | [PlayerActionTurnControl（作業ブランチ）][dbr-turn] |
 
 ## 元ソース
 
@@ -63,3 +64,4 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [pp-states]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md
 [pp-tp]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md
 [dpr-1327]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp
+[dbr-turn]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/branch-PlayerActionTurnControl/files/src/Player/PlayerActionTurnControl.cpp

@@ -37,6 +37,11 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | RCCの現行model | [§19.1 現行基本model](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#191-現行基本model)、[§19.2 speed tunnelingだけではない](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#192-speed-tunnelingだけではない)、[§19.3 後期RCC model](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#193-後期rcc-model)、[§19.4 airborne 1f requirementは棄却](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#194-airborne-1f-requirementは棄却) | [Wiki「Roll cancel clip」](https://smo.wiki/Roll_cancel_clip) |
 | Upwarpの条件 | [§21.1 Movement Data基準表](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#211-movement-data基準表) | Movement Data |
 | CRCの種類とtiming | [§22 2P Cappy / CRC](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#22-2p-cappy--crc) | [Wiki「Cappy return cancel」](https://smo.wiki/Cappy_return_cancel) |
+| 床・壁・天井は何度で分かれるか | [§2.7 接地・着地・坂角度のcode上の定義](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#27-接地着地坂角度のcode上の定義)、[§20.8 汎用actorの衝突処理（al::Collider）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#208-汎用actorの衝突処理alcollider-100-code) | [Angle.cpp（Decomp PR #1404）][dpr-1404-angle] |
+| 動く足場が「動いている」と扱われる条件、乗っている物の運ばれ方 | [§20.7 地形collisionのデータ構造](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#207-地形collisionのデータ構造130-code)、[§5.5.2 Moving platform velocity inheritance](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#552-moving-platform-velocity-inheritance) | [CollisionParts.cpp（Decomp PR #1404）][dpr-1404-parts] |
+| KCLの三角形の辺・角に球はどう当たるか | [§20.7 地形collisionのデータ構造](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#207-地形collisionのデータ構造130-code) | [KCollisionServer.cpp（Decomp PR #1404）][dpr-1404-kcl] |
+| 縦横比を変えたobjectの当たり判定がずれる理由 | [§20.6 object由来の見えない壁](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#206-object由来の見えない壁moon-kingdom地下-100-code) | [CollisionParts.cpp（Decomp PR #1404）][dpr-1404-parts] |
+| Marioの押し出し（Skew・clip）の仕組みはどこまで分かっているか | [§17 Classic Skew（冒頭のMarioの衝突の現状）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#17-classic-skew)、[§20.8 汎用actorの衝突処理（al::Collider）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#208-汎用actorの衝突処理alcollider-100-code) | [CollisionParts.cpp（Decomp PR #1404）][dpr-1404-parts] |
 
 ## 元ソース
 
@@ -45,3 +50,6 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [actor-comp]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md
 [pi-pi]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md
 [sg-cp]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/stage-gamedata/checkpoint.md
+[dpr-1404-angle]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/Angle.cpp
+[dpr-1404-parts]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.cpp
+[dpr-1404-kcl]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/KCollisionServer.cpp

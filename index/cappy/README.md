@@ -55,6 +55,10 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | CBのhit判定のgeometry | [§10.1 基本requirements / fully extended](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#101-基本requirements--fully-extended)、[§10.2 Exact hit-sensor geometry](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#102-exact-hit-sensor-geometry) | [Wiki「Cap bounce」](https://smo.wiki/Cap_bounce) |
 | RC / RCV / RCJの仕組み | [§9 Grounded Cap Throw / Cap Throw Redirect](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#9-grounded-cap-throw--cap-throw-redirect)、[§12 Roll Cancel / IRC / RCJ / RCV / Motion RC](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#12-roll-cancel--irc--rcj--rcv--motion-rc) | [Wiki「Roll cancel」](https://smo.wiki/Roll_cancel) |
 | Motion RCJが5f早いのはなぜか | [§12.5 Motion RC](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#125-motion-rc)、[§8.2.1 投げフレーム・種類・先行入力（game code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#821-投げフレーム種類先行入力game-code) | [Cap Throwの種類・向き・投げフレーム・先行入力][pi-capthrow] |
+| capture中のstickの効き方（傾き・カメラ・壁入力） | [§8.11.1 capture中のスティック入力と踏みつけ](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#8111-capture中のスティック入力と踏みつけ100-code) | [PlayerHackInputFunction（Decomp PR #1241）][dpr-1241] |
+| captureが敵を踏んだときの跳ね返りの高さ | [§8.11.1 capture中のスティック入力と踏みつけ](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#8111-capture中のスティック入力と踏みつけ100-code) | [PlayerHackInputFunction（Decomp PR #1241）][dpr-1241] |
+| captureが足場から出て何frame地上stateのままか（落下猶予） | [§8.11.2 capture中の落下猶予と走り出し判定](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#8112-capture中の落下猶予と走り出し判定100-code) | [HackerJudgeNormalFall（Decomp PR #1359）][dpr-1359] |
+| Joy-Con 2本持ちかどうかで変わるcapture入力（Flutter等） | [§28 Gyro / Orientation](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#28-gyro--orientation) | [PlayerHackInputFunction（Decomp PR #1241）][dpr-1241] |
 
 ## 元ソース
 
@@ -70,3 +74,5 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [pp-states]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md
 [pp-tp]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md
 [dpr-1415]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp
+[dpr-1241]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1241/files/src/Util/PlayerHackInputFunction.cpp
+[dpr-1359]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1359/files/src/Player/HackerJudgeNormalFall.cpp

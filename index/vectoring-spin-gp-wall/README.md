@@ -36,6 +36,9 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | Vectoringで最適なstick角は | [§5.1 基本](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#51-基本)、[§5.2 一般acceleration式](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#52-一般acceleration式)、[§5.5.3 Low-speedからのVectoring最適化](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#553-low-speedからのvectoring最適化)、[§23.2 Calculate / Solve](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#232-calculate--solve)、[§23.3 Initial Velocity Angle +90°](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#233-initial-velocity-angle-90) | [Wiki「Vectoring」](https://smo.wiki/Vectoring) |
 | GPの空中停止とGPJの受付frame | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive) | [Marioの各stateの遷移条件と数値][pp-states] |
 | Wall Slide / WJ / Ledge Grabの条件 | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab) | [Marioの各stateの遷移条件と数値][pp-states] |
+| 空中の旋回の式（Quickturn 135°・25°/fr、減衰2.5°/fr²、加速0.3°/fr²） | [§6.5 空中・Crouch Walkの旋回](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#65-空中crouch-walkの旋回playeractionturncontrol)、[§6.3 Quickturn](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#63-quickturn)、[§6.4 Angular Velocity Storage](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#64-angular-velocity-storage) | [PlayerActionTurnControl（作業ブランチ）][dbr-turn] |
+| stickを逆回し・回し続けたときの旋回 | [§6.5 空中・Crouch Walkの旋回](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#65-空中crouch-walkの旋回playeractionturncontrol) | [PlayerActionTurnControl（作業ブランチ）][dbr-turn] |
+| 足場から跳んだときの慣性はどう付くか | [§5.5.2 Moving platform velocity inheritance](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#552-moving-platform-velocity-inheritance) | [PlayerExternalVelocity（decomp master）][odm-extvel] |
 
 ## 元ソース
 
@@ -46,3 +49,5 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [pp-const-tsv]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv
 [pp-layout]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md
 [pp-states]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md
+[dbr-turn]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/branch-PlayerActionTurnControl/files/src/Player/PlayerActionTurnControl.cpp
+[odm-extvel]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerExternalVelocity.cpp

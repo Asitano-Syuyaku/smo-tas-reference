@@ -57,6 +57,7 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | 乱数値から結果を予測する式 | [§30.7 乱数値の変換式（予測用）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#307-乱数値の変換式予測用) | [GlobalRandomのalgorithm・seed・変換式][rng-core] |
 | version差（1.0 / 1.2 等） | [§32 主要Version Differences](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#32-主要version-differences) | [Wiki「List of notable version differences」](https://smo.wiki/List_of_notable_version_differences) |
 | 未解明事項の一覧 | [§33 研究中・未解明事項](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#33-研究中未解明事項)、[Appendix L-3. まだ「抜け」ではなく未解明として残すもの](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#l-3-まだ抜けではなく未解明として残すもの) | — |
+| 土管などにBindされたままデモが入ると位置はどうなるか、Bind後のForceRun | [§29.8 デモ（cutscene）の仕組み](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#298-デモcutsceneの仕組み) | [PlayerPuppetFunction（Decomp PR #1316）][dpr-1316] |
 
 ## 元ソース
 
@@ -79,3 +80,4 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [ss-hit]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/hitstop.md
 [ss-lk]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/lunakit-frame-control.md
 [ss-pause]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/pause-menus.md
+[dpr-1316]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1316/files/src/Util/PlayerPuppetFunction.cpp
