@@ -65,6 +65,7 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | Brakingの条件（95°・1.4・11f・13f）とSideflipの最低速度 | [§3.11 Backflip / Sideflip](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#311-backflip--sideflip) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 | Running Coyote中の −7 定速と、縁から出たときに速さが保存されるか | [§3.4 Running Coyote](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#34-running-coyote) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 | Waiting-state Coyoteの −3 u/fr² と減速しない理由 | [§3.7 Waiting-state Coyote](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#37-waiting-state-coyote) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| Spin Flower jumpの初速・上昇と下降の重力・80frameの滞空、Flower Spinpound | [Appendix B-2 PlayerConst既定値とMovement Data / Wikiの照合](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#b-2-playerconst既定値とmovement-data--wikiの照合) | Decomp PR #1327 `PlayerStateJump` |
 
 ## 元ソース
 

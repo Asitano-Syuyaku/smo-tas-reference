@@ -748,7 +748,7 @@ RE裏付け: 一致（[Game code 1.0.0] master `PlayerStateSquat::exeWalk`（Mat
 
 元ソース: [master PlayerStateSquat.cpp L190–258](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateSquat.cpp#L190-L258)
 
-RE裏付け: 一致（即0、stickで1f）。14fは `SquatEnd` animationの長さと推定 [Game code推定]。
+RE裏付け: 一致（即0、stickで1f）。14fは `SquatEnd` animationの長さと推定 [Game code推定]。 → [romfs 1.3.0推定] `SquatEnd` は **13frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）で、step 0〜13 の14fと一致。
 
 **Ice**
 
@@ -1163,6 +1163,8 @@ RE裏付け: 一致（Decomp PR #1327）。— 元ソース: [PlayerStateJump.cp
 - Wikiの「序盤でstickを離した場合 **11f** brakeした後、残りの速度を一気に失う」: step 0〜10 の11回 `moveBrakeRun` を実行し、step 10 で state を終える → 11f。一致。
 - **Turn nerve**: 最初のframeにFacingをBrake開始時の向きの**真逆**へ向け、animation（`Turn`）が終わるまで同じ減速で滑る。終わったframeに `velocity = V × 0.5`（`V` は §3.1 RunAfterTurn の注記）で新しい向きへ走り出し、RunAfterTurn nerve（30frameの間上限 `V`）へ。
 - Wikiの「stickを95°以上に保つと **13f後**に逆方向へ走り出す」: Brakeが最短6frame（step 0〜5）＋ Turn animationの長さ。animationの長さはromfs側で [未RE]（7frameなら13fと一致）。
+  - → [romfs 1.3.0推定]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）`Turn`・`DashTurn` は **12frame**、`Brake`・`DashBrake` は **5frame**。`exeTurn` は最初のframeにanimationを始め、`isAnimEnd` が立ったframeに走り出す [Game code 1.0.0]。frameCount N のanimationは step 0〜N の **N+1 frame** 続く（`HipDropStart` 24 → 空中停止25f、`SquatEnd` 13 → 14f で一致）ので、Turn nerveは **13frame**。Brakeの最短6frameと足すと **19f** になり、Wikiの「13f後」とは合わない。Wikiの13fはTurn nerveの長さと同じで、数え始めがTurn開始（Brake後）である可能性がある [要再検証: Wikiの数え始め]。渡すanimation名はdecompileで文字列が読めないが、候補の `Turn` / `DashTurn` はどちらも12frame。
+  - 元ソース: [re100_all.c `PlayerStateRunHakoniwa::exeTurn`（L8762–8833）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L8762-L8833)
 - 「深く倒している」（`PlayerInput::isMoveDeepDown`）の閾値は [未RE]（関数がdecomp NotDecompiled、今回の対象外）。
 
 元ソース: [re100 `PlayerActionTurnControl::update` L2346–L2460（stick回転の平均と95°の判定）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L2346-L2460) / [re100 `updateNormalMove` L1450–L1493・L1626–L1635](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L1450-L1493) / [re100 `exeRun` L8604–L8676](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L8604-L8676) / [re100 `exeBrake` L8679–L8759](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L8679-L8759) / [re100 `exeTurn` L8762–L8831](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L8762-L8831)
@@ -2230,6 +2232,7 @@ animation終了 → Slide;
 - **`GravityWallSlide` 0.5**: step 4以降の毎frame、slide移動の補助関数へ重力として渡される。補助関数（下向きの加速・速度上限、stickでの左右移動）の中身は [未RE]。月面は0.2（`PlayerConstMoon`）。
 - 壁が水平に20°超・縦に30°超折れる所ではslideが切れる。開始判定（条件10）の「左右50の位置の壁が20° / 30°以内」と同じ角度。
 - `WallKeep` animationの長さ（Keep → Slide の切り替え）はromfs側で [未RE]。
+  - → [romfs 1.3.0推定] `WallKeep` は **26frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）。Keep nerveは step 0〜26 の **27frame**（step 0〜3 は静止、4〜26 はslide移動）で、animationが終わると `Slide` へ移る [Game code 1.0.0: `exeKeep` の `isAnimEnd`]。Keep の step 4以降と Slide は同じslide移動の補助関数を呼ぶので、切り替えで動きは変わらないと考えられる [Game code推定: 補助関数の中身は未解析]。
 
 元ソース: [re100_all.c `PlayerStateNormalWallSlide::appear` 〜 `exeSlide`（L6304–6646）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L6304-L6646) / [master PlayerStateNormalWallSlide.h（メンバー）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateNormalWallSlide.h)
 
@@ -3505,6 +3508,10 @@ Rollは9つのnerveを持つ。速度を作る処理はnerveで3種類に分か�
 
 Crouch Rollの `Start`（`RollingStart` animation中）では **Boost・Stand-up・Jump（LJ）をどれも判定しない**。GP Rollの `BoostStart` ではJumpだけ判定する。
 
+[romfs 1.3.0推定] `RollingStart` は **6frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）。`exeStart` はanimation終了で `Rolling` へ移り、再生速度の調整（`updateRollingAnimFrameRate`、`BoostStart`・`Rolling`・`UnRoll`・`Brake` だけが呼ぶ）は呼ばないので、`Start` は速さに関係なく step 0〜6 の **7frame** [Game code 1.0.0]。Crouch Rollの最初のBoostは `frame ≥ 15` の方が後に来るので、この長さはBoostの可能frameに効かない（§11.9）。
+
+元ソース: [re100_all.c `exeStart`（L7153–7237）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L7153-L7237) / [`updateRollingAnimFrameRate` の呼び出し元（`exeBoostStart` L7051、`exeRolling` L7318、`exeUnRoll` L7822、`exeBrake` L7947）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L7051)
+
 毎frame、exeの後に次のcounterを更新する。
 
 ```cpp
@@ -3880,7 +3887,7 @@ Stand-upは「Crouchを離している」「`frame ≥ SlopeRollingFrameMin` 45�
 
 GP RollのBoostも同じframe（32 frame後）から判定される（Wikiの「代表的に32f後」と一致）。Crouch RollのBoostは `frame ≥ 15` かつ `RollingStart` animationが終わってから（Wikiの16f）。差の1〜3 frameは、counterが増えるのがexeの後であることと、Crouch Rollでは移ったframeにcounterが進まないことで説明できる [Game code推定: frameの数え方]。
 
-Stand-up中（`StandUp`）の速度処理は `moveInertiaSlide`（前方向0.998＝`SlopeRollingBrake`、横は毎frame0、接地中の押し付け `Gravity` 3、空中は `GravityAir` 1.5・落下上限35）。Wikiの「0.2%/fr、into-ground 3」と一致。**Facingに対する横方向の速度は最初のframeで0になる**（Wiki記載なし）。stand-upが10fなのは `RollingStandUp` animationの長さと推定 [Game code推定]。
+Stand-up中（`StandUp`）の速度処理は `moveInertiaSlide`（前方向0.998＝`SlopeRollingBrake`、横は毎frame0、接地中の押し付け `Gravity` 3、空中は `GravityAir` 1.5・落下上限35）。Wikiの「0.2%/fr、into-ground 3」と一致。**Facingに対する横方向の速度は最初のframeで0になる**（Wiki記載なし）。stand-upが10fなのは `RollingStandUp` animationの長さと推定 [Game code推定]。 → [romfs 1.3.0推定] `RollingStandUp` は **9frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）で、step 0〜9 の **10f** と一致。`exeStandUp` はanimation終了で終わり、Rollのanimation再生速度の調整（`updateRollingAnimFrameRate`）は `StandUp` では呼ばれないので、速さで長さは変わらない [Game code 1.0.0]。RE裏付け: 一致（stand-up 10f）。
 
 残りの定数の用途: `SlopeRollingUnRollFrame` 5 は `UnRoll` の長さ、`SlopeRollingEndBrake` 0.95 は `Brake` の前方向減衰、`SlopeRollingEndBrakeEndSpeed` 10 は `Brake` からCrouchへ移る速さ（§11.9の減速終了）。`SlopeRollingStartSlideSpeed` 1 は `Start` の最初のframeに未解析の補助関数へ渡す値 [未RE]。
 
@@ -6712,6 +6719,18 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
 - 主な違いは重力系（Jump系・LJ・Spin Jump等がおおむね1/3〜1/4）と、`WallJumpInvalidateInputFrame` **30**（月面のWJ後の入力無効）。
 
 延長0のjumpでは初frameから重力が掛かるため、Movement Dataの「Initial vY」= 跳躍力 − 重力。
+
+**Spin Flower jump**（jump種別13、`JumpSpinFlower` nerve）[Decomp PR #1327 / Matching]（`PlayerStateJump::exeJumpSpinFlower` / `exeJumpSpinFlowerDownFall` / `updateNerveDownFall`）
+
+- 初速は**花の側から届くjump要求の値**（`mJumpMessageRequest->jumpPower`）で、PlayerConstには無い。開始frameに縦成分を捨て、上向きにその値を足す。花の側の値（VCの60、月50）は [未RE]。
+- 重力は**上昇中は `JumpGravity`**（1.5、月0.4）で、縦速度が0以下になると `SpinFlowerJumpGravity` **0.1**。下降に入ってから **80frame**（`SpinFlowerJumpStayFrame`）は落下上限が `SpinFlowerJumpStaySpeedMax` **1**、その後は `SpinFlowerJumpFallSpeedMax` **8**。上昇中は毎frameこのcounterを80に戻す。
+- 水平は `rs::moveParallelJump`（accel 1、上限 `SpinFlowerJumpVelMax` **9**）。stickを入れていないframeは水平速度×**0.95**（`SpinFlowerJumpNoInputBrake`）。
+- **Flower Spinpound**（GP、`JumpSpinFlowerDownFall`）: 最初のframeに重力方向（下向き）の速度を **15** に設定（`setVelocityToGravity`、月面は0）、以後毎frame +2（月1.5）、上限30。`DownFallFrameMin` 5 frame以上たってGPを離すと、空中ならSpin Flower jumpへ戻る。戻ったときはanimation `SpinJumpLoop` から始まり、下向きに8を足す。
+- 天井に当たると跳ね返す（他のjumpと同じ処理）。接地で終わる。
+
+RE裏付け: 一致（VCの「最初の40f / 月125f」= 初速 ÷ 上昇中の重力 = 60 / 1.5、50 / 0.4。`SpinFlowerJumpDownFallInitSpeed` 15 は下向き）。
+
+元ソース: [PR #1327 PlayerStateJump.cpp L188–L192（種別13）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L188-L192) / [L713–L781（`exeJumpSpinFlower` / `DownFall`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L713-L781) / [L783–L801（`updateNerveDownFall`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L783-L801)
 
 ### Vertical
 
