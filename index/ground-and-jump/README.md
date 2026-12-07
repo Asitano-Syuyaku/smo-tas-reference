@@ -54,6 +54,9 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | 着地で水平速度が減るのはなぜか（jumpの速度cap、斜めvectorの√2分） | [§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性) | [PlayerStateJump（Decomp PR #1327）][dpr-1327] |
 | LJ・Dive着地から直接Rollになる条件（ZL hold + 水平速度14.5） | [§3.10 Long Jump（LJ）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#310-long-jumplj)、[§4.9 Dive vertical timingの実用目安](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#49-dive-vertical-timingの実用目安) | [PlayerJudgeDirectRolling][odm-directrolling] |
 | 連続LJ counterは何に効くか | [§3.10 Long Jump（LJ）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#310-long-jumplj) | Decomp master `PlayerContinuousLongJump` |
+| Crouch開始の+20%と後ろ向き成分が消える条件（iceは例外） | [§3.3 Crouching](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#33-crouching) | [PlayerStateSquat][odm-squat] |
+| Running / Crouch Coyoteは何frameか（Run 4 + Squat 5） | [§3.5 Crouch Coyote / Long Jump前の猶予](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#35-crouch-coyote--long-jump前の猶予) | [PlayerJudgeSpeedCheckFall][odm-speedcheckfall] |
+| Sideflipの受付（QuickTurnから20frame） | [§3.11 Backflip / Sideflip](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#311-backflip--sideflip) | [PlayerCounterQuickTurnJump][odm-qtjump] |
 
 ## 元ソース
 
@@ -69,3 +72,6 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [dpr-1327]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp
 [dbr-turn]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/branch-PlayerActionTurnControl/files/src/Player/PlayerActionTurnControl.cpp
 [odm-directrolling]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeDirectRolling.cpp
+[odm-squat]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateSquat.cpp
+[odm-qtjump]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerCounterQuickTurnJump.cpp
+[odm-speedcheckfall]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeSpeedCheckFall.cpp

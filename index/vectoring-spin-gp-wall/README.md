@@ -45,6 +45,8 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | GPの空中停止は何で決まるか・GPに先行入力はあるか | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive)、[§8.5 Edge CT / Ground Pound timing](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#85-edge-ct--ground-pound-timing) | [PlayerStateHipDrop][odm-hipdrop] |
 | Diveの初速（水平20固定・縦28）と重力 | [§4.9 Dive vertical timingの実用目安](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#49-dive-vertical-timingの実用目安) | [PlayerStateHeadSliding][odm-headsliding] |
 | ledge grabになる条件（空中・足場から出たとき） | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab)、[§3.7 Waiting-state Coyote](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#37-waiting-state-coyote) | [PlayerJudgeWallCatchInputDir][odm-wallcatchinput] |
+| Spin判定の仕組み（31〜70f window、area 5、30f buffer） | [§7.1 Spin判定](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#71-spin判定) | [SpinInputAnalyzer][odm-spininput] |
+| Spindrillの6fとcancel後の速度 | [§7.3 Spindrill](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#73-spindrill) | PR #1327 `PlayerStateJump` |
 
 ## 元ソース
 
@@ -63,3 +65,4 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [odm-headsliding]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHeadSliding.cpp
 [odm-wallhistory]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerWallActionHistory.cpp
 [odm-wallcatchinput]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeWallCatchInputDir.cpp
+[odm-spininput]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Controller/SpinInputAnalyzer.cpp

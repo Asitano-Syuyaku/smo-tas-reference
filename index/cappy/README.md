@@ -69,6 +69,8 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | Framethrow（FT）とは何か・どのframeに投げるか | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性) | [exeFallの分岐順][pp-exefall]、[Marioの各stateの遷移条件と数値][pp-states] |
 | Jumpの着地でFTできないのはなぜか | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§3.9 先行入力・入力無効・state遷移の優先順](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#39-先行入力入力無効state遷移の優先順) | [exeJumpの分岐順][pp-exejump]、[Marioの各stateの遷移条件と数値][pp-states] |
 | 斜面でFTすると速度が落ちるのはなぜか | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§9.2 最初15fの5% decay](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#92-最初15fの5-decay) | Discord |
+| CB abilityが戻る（refresh）stateと戻らないstate、buffered Jumpで戻らない理由 | [§10.3.1 Refresh flags](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1031-refresh-flags)、[§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性) | [PlayerCapActionHistory][odm-capaction] |
+| CRJになる猶予（catch後何frameか） | [§8.9 Cap Return Jump (CRJ)](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#89-cap-return-jump-crj) | [PlayerCounterAfterCapCatch][odm-aftercapcatch] |
 
 ## 元ソース
 
@@ -88,3 +90,5 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [dpr-1359]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1359/files/src/Player/HackerJudgeNormalFall.cpp
 [pp-exefall]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeFall.s#L7-L81
 [pp-exejump]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeJump.s#L19-L71
+[odm-capaction]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerCapActionHistory.cpp
+[odm-aftercapcatch]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerCounterAfterCapCatch.cpp

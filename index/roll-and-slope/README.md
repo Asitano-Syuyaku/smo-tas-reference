@@ -39,6 +39,9 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | Motion RCJが5f早いのはなぜか | [§12.5 Motion RC](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#125-motion-rc)、[§8.2.1 投げフレーム・種類・先行入力（game code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#821-投げフレーム種類先行入力game-code) | [Cap Throwの種類・向き・投げフレーム・先行入力][pi-capthrow] |
 | Jumpfireの条件 | [§15.2 Jumpfire](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#152-jumpfire)、[§15.3 variants / Discord shorthand](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#153-variants--discord-shorthand)、[§15.4 観測speed（setup-specific）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#154-観測speedsetup-specific)、[§15.5 35.3°説は一般則ではない](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#155-353説は一般則ではない) | Discord |
 | RC後の着地で速度を保つには（Framethrow） | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§12.1 RC](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#121-rc) | Discord |
+| 上り坂・下り坂のRollの加速と、stickで減速を半分にできる理由 | [§11.2.1 坂の上のRollの式](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1121-坂の上のrollの式) | [PlayerActionSlopeSlideControl][odm-slopeslide] |
+| Roll中のsteering（0.4·r·sin）とFacing追従5°/fr | [§11.9 Roll steering / ledge / exit](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#119-roll-steering--ledge--exit) | [PlayerActionSlopeSlideControl][odm-slopeslide] |
+| slope slideの開始・速度・終了 | [§15.0 slope slide（Slope state）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#150-slope-slideslope-state) | [PlayerStateSlope][odm-slope] |
 
 ## 元ソース
 
@@ -47,3 +50,5 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [pi-capthrow]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md
 [pp-collision]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/collision.md
 [pp-const-tsv]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv
+[odm-slopeslide]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerActionSlopeSlideControl.cpp
+[odm-slope]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateSlope.cpp
