@@ -454,7 +454,7 @@ Marioの更新（`PlayerActorHakoniwa::movement`）の中の順序:
 - iceでは通常と違い、Facingに関係なくacceleration **0.233 u/fr²**。brakeはせずrunning decel 0.1167も同時にかかり得るため、横入力等で14を超えられる。
 - Run開始frameとJump/Crouchが同時の場合、action priorityによりJump/Crouchが1f遅れる。CTはRunningを上書きする。
 
-RE裏付け: 一致（定数のみ）— running cap `11r + 3` の端点 3 / 14 は `NormalMinSpeed` / `NormalMaxSpeed`、RunAfterTurn 17 は `RunAfterTurnSpeedMax`、ice 0.233 は 14 / `IceAccelFrame` 60 の既定値と一致（Appendix B-2）。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
+RE裏付け: 一致（定数のみ）— running cap `11r + 3` の端点 3 / 14 は `NormalMinSpeed` / `NormalMaxSpeed`、RunAfterTurn 17 は `RunAfterTurnSpeedMax`、ice 0.233 は 14 / `IceAccelFrame` 60 の既定値と一致（Appendix B-2）。14超での減速 7/60 も 14 / `StickOnBrakeFrame` 120 と一致し、`PlayerStateRunHakoniwa::exeRun` がこれらの定数を読む（§3.4）[Game code推定: 式の形]。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 #### Running中のrotation
 
@@ -594,11 +594,24 @@ Wikiの数値はすべてこの表と一致する。月面は `GravityAir` が1�
 - speedが14超ならcoyote中にもrunning decelが関係する。
 - VC表示では最初のcoyote frameが元speedを保つため、`n` frame表示に対してdecay適用回数が`n-1`になる形に注意。
 
-[未RE] coyote中の −7 u/fr 定速・decayの扱いはRun / Wait stateの中身が未解析でRE資料では確認できない（値の一致は §3.7）。
+[未RE] coyote中の −7 u/fr 定速・decayの扱いはRun / Wait stateの中身が未解析でRE資料では確認できない（値の一致は §3.7）。 → 下で部分的に裏付け。
+
+**ゲームコードとの照合**（Run stateの本体 `PlayerStateRunHakoniwa` と地上の移動制御 `PlayerActionGroundMoveControl::updateNormalMove` はdecomp未実装なので、確定は一部）:
+
+| 数値 | 根拠 | 確度 |
+|---|---|---|
+| **6f** | [Game code 1.0.0] `PlayerJudgeSpeedCheckFall`（master Matching）は、走れる角度の地面に当たっていないframeを数え（上限5）、5回目にFallにする。Runはstateの最初のframeにこのcounterを0に戻し、毎frame移動の後に判定する（§3.5）。地面を離れたframe（まだ接地として処理される）＋ その後の5frame で、Runの物理が6frame続く | 判定はコードで確定。frame境界の数え方は [Game code推定] |
+| 縦 **−7 u/fr 一定** | [Game code 1.0.0] `PlayerStateRunHakoniwa::exeRun` は `GravityMove`（既定7）を読む（LunaKit REの定数使用表）。decomp済みの地上の移動（`PlayerStateGroundSpin`・`PlayerStateSlope`・`PlayerActionSlopeSlideControl`、いずれもMatching）は毎frame `velocity = 面に沿った成分 − 法線 × GravityMove` と作り直すので、重力が積み重ならず −7 で一定になる。Runも同じ形なら coyote中の −7 定速を説明できる | 値と使用箇所は確定。式は [Game code推定]（同系統の関数から） |
+| 14超で **7/60** 減速 | `exeRun` が読む `NormalMaxSpeed` 14 ÷ `StickOnBrakeFrame` 120 = **0.116667 = 7/60**。同じ「14 ÷ frame数」の形で、Brakingの 1.4 u/fr²（= 14 ÷ `NormalBrakeFrame` 10、§3.11）と ice の加速 0.233（= 14 ÷ `IceAccelFrame` 60、§3.1）も出る | 値と使用箇所は確定。式は [Game code推定] |
+| 減速が `n−1` 回 | 地面を離れたframeは通常の地上frameとして処理される、という数え方と整合 | [推定] |
+
+7/60 は [Wiki]（§3.1）にも書かれており、VCだけが根拠ではない。式を確定させるには `PlayerActionGroundMoveControl::updateNormalMove` のRE（新規）が必要 [未RE]。
+
+元ソース: [master PlayerJudgeSpeedCheckFall.cpp L19–30](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeSpeedCheckFall.cpp#L19-L30) / [LunaKit RE `state_const_usage.tsv`（`PlayerStateRunHakoniwa::exeRun` が読む定数）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/state_const_usage.tsv) / [master PlayerStateGroundSpin.cpp L33–66](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateGroundSpin.cpp#L33-L66) / [master PlayerConst.cpp（`NormalMaxSpeed`・`StickOnBrakeFrame`・`NormalBrakeFrame`・`GravityMove`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp)
 
 captureの落下猶予（足場から出て何frame地上stateのままか）は §8.11.2。
 
-VCとの関係: この節の −7 定速・7/60 減速・n−1 回の数え方はVCの実装（[CoyoteTime.java L20–49](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/CoyoteTime.java#L20-L49)）由来で、VCとの一致はコードの裏付けにならない。
+VCとの関係: この節の −7 定速・7/60 減速・n−1 回の数え方はVCの実装（[CoyoteTime.java L20–49](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/CoyoteTime.java#L20-L49)）由来で、VCとの一致はコードの裏付けにならない（コードとの照合は上の表）。
 
 ### 3.5 Crouch Coyote / Long Jump前の猶予
 
