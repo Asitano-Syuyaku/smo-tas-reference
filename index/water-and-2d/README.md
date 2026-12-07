@@ -11,7 +11,7 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 
 | 用語・略語 | 正式名と説明 | 内部名 | MASTERの節 | RE裏付け | 元ソース |
 |---|---|---|---|---|---|
-| Water movement | 水泳全般 | `Swim` | [§16 Water Movement](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#16-water-movement) | 部分（Surface Swimmingの定数のみ） | Movement Data、[PlayerConst全615項目の既定値表][pp-const-tsv] |
+| Water movement | 水泳全般 | `Swim` | [§16 Water Movement](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#16-water-movement) | 部分（Surface Swimming・入水の減衰の定数のみ） | Movement Data、[PlayerConst全615項目の既定値表][pp-const-tsv] |
 | Surface CT | 水面でのCap Throw | `SwimSurfaceSpinCapSpeedMaxH`, `SwimSurfaceSpinCapFrame` | [§16.1 Surface Cap Throw](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#161-surface-cap-throw)、[Appendix B-2. PlayerConst既定値とMovement Data / Wikiの照合](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#b-2-playerconst既定値とmovement-data--wikiの照合) | 部分（frame数に1fの差異） | [PlayerConst全615項目の既定値表][pp-const-tsv] |
 | Quick Swim / Power Swim | 水泳の加速テク | — | [§16.8 Quick Swim](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#168-quick-swim)、[§16.9 Power Swim](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#169-power-swim) | 未RE | Movement Data / Discord |
 | Underwater GP / CB | 水中でのGP・GPJ・CB | — | [§16.6 Underwater GP / GPJ](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#166-underwater-gp--gpj)、[§16.7 Underwater CB](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#167-underwater-cb)、[§16.7.1 Surface-water Dive Cap Bounce](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1671-surface-water-dive-cap-bounce) | 未RE | Discord |
@@ -27,6 +27,8 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | Rocket Flower中にTJを連続させるには | [§4.10 Rocket Flower中の連続Triple Jump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#410-rocket-flower中の連続triple-jump)、[§16.13 Water surfaceからJump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1613-water-surfaceからjump) | [Rocket Flower中の連続Triple JumpとHosui][pp-rf] |
 | 水中・水面での移動 | [§16 Water Movement](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#16-water-movement) | Movement Data |
 | 2Dで振るとどうなるか | [§16A.12 2Dでの振り入力](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#16a12-2dでの振り入力) | [PlayerInputの判定関数一覧（ボタン / 振り）][pi-pi] |
+| Rollで入水して水面CTすると減衰が5%から2.5%になる理由、入水後9fのJumpとneutral | [§16.10 Falling / Rolling into Water](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1610-falling--rolling-into-water)、[§16.13 Water surfaceからJump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1613-water-surfaceからjump)、[§16.1 Surface Cap Throw](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#161-surface-cap-throw) | [PlayerConst全615項目の既定値表][pp-const-tsv]、[stateごとに読むPlayerConst][pp-stateconst] |
+| Lake・Seasideの波の高さはMarioが触れる水面に入るか | [§30.1.3 Seaside・Lakeの潮（OceanWave）とAirswim](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#3013-seasidelakeの潮oceanwaveとairswim) | [OceanWave][odm-oceanwave] |
 
 ## 元ソース
 
@@ -35,3 +37,5 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [pi-pi]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md
 [pp-const-tsv]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv
 [pp-rf]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md
+[pp-stateconst]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/state_const_usage.tsv
+[odm-oceanwave]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Play/Graphics/OceanWave.h

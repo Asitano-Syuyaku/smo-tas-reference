@@ -21,12 +21,13 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | Angular Velocity Storage | 回転の角速度が保持される現象 | — | [§6.4 Angular Velocity Storage](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#64-angular-velocity-storage) | 部分 | Discord |
 | Spinning | stick回しのspin判定 | — | [§7.1 Spin判定](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#71-spin判定) | 部分（開始frameの条件は未RE） | [Wiki「Spinning」](https://smo.wiki/Spinning)、[PlayerInputの判定関数一覧（ボタン / 振り）][pi-pi] |
 | SJ | Spin jump | — | [§7.2 Spin Jump](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#72-spin-jump) | 済 | [Wiki「Spinning」](https://smo.wiki/Spinning)、[Marioの各stateの遷移条件と数値][pp-states] |
-| Spindrill | spin中の急降下 | — | [§7.3 Spindrill](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#73-spindrill) | 未RE | [Wiki「Spindrill」](https://smo.wiki/Spindrill) |
+| Spindrill | spin中の急降下 | — | [§7.3 Spindrill](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#73-spindrill)、[§7.3.1 Moonの直前にSpindrillを始める](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#731-moonの直前にspindrillを始める) | 未RE | [Wiki「Spindrill」](https://smo.wiki/Spindrill) |
 | SP / SPJ | Spinpound / Spinpound jump | — | [§7.4 Perfect Spinpound](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#74-perfect-spinpound)、[§7.5 Soft / Silent Spinpound](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#75-soft--silent-spinpound) | 未RE | [Wiki「Spindrill」](https://smo.wiki/Spindrill) |
 | GP | Ground pound。空中停止 → 高速落下 → 着地 | `HipDrop`（Start / Fall / Land）, `HipDropHeight`, `HipDropLandCancelFrame` | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive) | 部分 | [Wiki「Ground pound」](https://smo.wiki/Ground_pound)、[Marioの各stateの遷移条件と数値][pp-states] |
 | GPJ | Ground pound jump。Land step 5〜30の先行入力Jump | `JumpHipDropPower`, `JumpHipDropPermitBegin/EndFrame` | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive) | 部分 | [Wiki「Ground pound jump」](https://smo.wiki/Ground_pound_jump)、[Marioの各stateの遷移条件と数値][pp-states] |
 | GP中Dive | GPのStart / Fall中にDive入力でDiveへ移る | — | [§7.6 Ground Pound / GPJ / GP中Dive](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#76-ground-pound--gpj--gp中dive) | 済 | [Marioの各stateの遷移条件と数値][pp-states] |
 | Wall Slide / WJ / Ledge Grab | 壁張り付き / Wall jump / 崖つかまり | `WallAir`, `WallCatch`, `WallKeepDegree`, `WallCatchDegree`, `WallJumpInvalidateInputFrame` | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab) | 部分 | [Wiki「Wall sliding」](https://smo.wiki/Wall_sliding)、[Wiki「Wall jump」](https://smo.wiki/Wall_jump)、[Marioの各stateの遷移条件と数値][pp-states] |
+| Yank | 動きの終わりに意図して真後ろをholdし、次の動きの初期速度角を横へ寄せる手法（Xiivlerの命名）。VCが解く | — | [§5.5.5 Yank（動きの終わりに真後ろをhold）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#555-yank動きの終わりに真後ろをhold)、[§23.1 役割](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#231-役割) | 未RE（Discord研究） | Discord、[Vector Calculator][vc] |
 
 ## 質問→参照先
 
@@ -54,6 +55,10 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | Pivotの回り方（n/10回転、最大10f）とMoving Pivot | [§6.1 Pivot](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#61-pivot)、[§6.2 Moving Pivot](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#62-moving-pivot) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 | wall slideの3f静止・slide中のFacing・trackingの式 | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
 | ledge grabの縁の探し方と、Ledge Release後に掴み直せない期間 | [§7.7 Wall Slide / Wall Jump / Ledge Grab](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#77-wall-slide--wall-jump--ledge-grab) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| Yank（動きの終わりに真後ろをhold）とは何で、いつ使うか | [§5.5.5 Yank（動きの終わりに真後ろをhold）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#555-yank動きの終わりに真後ろをhold) | Discord |
+| 地上で素早く向きを変えるのに何frameかかるか（slow turn、4fで約17°） | [§6.3 Quickturn](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#63-quickturn) | [1.0.0 Ghidra decompile（`re100_all.c`）][g100] |
+| Moonの直前にSpindrillを始めると取得の「warp」が縮むか | [§7.3.1 Moonの直前にSpindrillを始める](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#731-moonの直前にspindrillを始める) | Discord |
+| GP Moon地点（DigPoint）でSpinpoundしてもMoonが出ないのはなぜか | [§7.5.1 GP Moon地点（DigPoint）でMoonが出ないことがある](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#751-gp-moon地点digpointでmoonが出ないことがある) | Discord |
 
 ## 元ソース
 
@@ -74,3 +79,4 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 [odm-wallcatchinput]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgeWallCatchInputDir.cpp
 [odm-spininput]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Controller/SpinInputAnalyzer.cpp
 [g100]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c
+[vc]: https://github.com/xiivler/vector-calculator
