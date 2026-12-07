@@ -1489,7 +1489,7 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 
 | 項目 | 値 | source |
 |---|---|---|
-| 空中停止 | vY 0 を25f | [Movement Data] |
+| 空中停止 | vY 0 を25f | [Movement Data]。RE裏付け: 一致（`HipDropStart` 24frame + 切替frame。下） |
 | 落下 | −45（`HipDropSpeed` / `HipDropSpeedMax` 45） | Movement Dataと既定値一致 |
 | 着地硬直 | Land step **24** 以降でRun・CT・通常Jumpが可能（`HipDropLandCancelFrame`） | [Game code 1.0.0] |
 | GPJ受付 | Land step **5〜30** の先行入力Jump（`JumpHipDropPermitBegin/EndFrame`） | [Game code 1.0.0] |
@@ -1504,7 +1504,7 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 | `Fall` | 初frameに `HipDropSpeed` 45、毎frame `HipDropGravity` 45 を重力方向へ足し、`HipDropSpeedMax` 45 で止める → **Fall初frameから下向き45で一定** | 接地（`isOnGroundRunAngle`）で `Land` |
 | `Land` | 着地反動。地面に立っている間は地面へ押し付ける | animation `HipDropLand` が終わるか、足場を失ったらstate終了 |
 
-**空中停止の長さはPlayerConstではなく `HipDropStart` animationの長さ**で決まる（animationはromfs側のデータなので、Movement Dataの25fをコードから確かめることはできない [未RE]）。Start中は速度0のまま動かないので、GP開始時の水平速度はすべて失われる（WikiのGP/SPがmomentumを消すと一致）。
+**空中停止の長さはPlayerConstではなく `HipDropStart` animationの長さ**で決まる。[romfs 1.3.0推定]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` の skeletal animation の frame数） `HipDropStart` は **24frame**。`Start` は animationが終わったframe（step 24）に `Fall` へ移るので、空中停止は step 0〜24 の **25frame** になり、Movement Dataの「vY 0 を25f」と一致する [Game code推定: `isAnimEnd` が最終frameで真になる数え方]。ほかに `HipDropLand` 44、`JumpHipDrop`（GPJ）46、`SwimHipDropStart` 30（水中GPの停止）。Start中は速度0のまま動かないので、GP開始時の水平速度はすべて失われる（WikiのGP/SPがmomentumを消すと一致）。
 
 - GP中Diveの受付は `Start` と `Fall`（`isEnableHeadSliding`）、GP着地cancelは `Land` のstep 5〜30（`isEnableLandCancel`）、移動・CT・通常Jumpは `Land` のstep ≥ 24（`isEnableMove`）。既存の記述と一致。
 - 入水判定は `Start` 中は無効、`Fall` の2frame目（step ≥ 1）から有効。
@@ -1540,7 +1540,7 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 
 補足（Wiki内部の小差）: Triple jumpページは「full TJはGPJより **36.5u** 高い」と書き（550 − 36.5 = 513.5）、GPJページは **513u** と書く。どちらが正確かはWikiから判断できない。
 
-**未解明**: GP入力から空中停止開始までのframe（§8.5の「GPはinput後さらに1f」説）は部分解決（§8.5）。25fの空中停止は定数ではなく `HipDropStart` animationの長さ（romfs、[未RE]）。GP Rollの受付区間（Land全体かstep 5〜30か）[Game code推定]。
+**未解明**: GP入力から空中停止開始までのframe（§8.5の「GPはinput後さらに1f」説）は部分解決（§8.5）。25fの空中停止は定数ではなく `HipDropStart` animationの長さ（[romfs 1.3.0推定] 24frame → 25frame停止、§7.6本文）。GP Rollの受付区間（Land全体かstep 5〜30か）[Game code推定]。
 
 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.1（Wait中のGP着地cancel）・§2.2（HipDrop / `tryChangeNerveFromAir`）・§4 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
@@ -1982,7 +1982,7 @@ RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerv
 
 `Floatiness`は同じ時間Rollを続ける場合とのvertical/position差を距離として比較するためのMovement Data側指標。
 
-RE裏付け: 一致（Jump/GP可能列 = 投げフレーム + 1: Single 12+1、Single(air) 8+1、振り・Double 7+1、Triple 2+1。§8.2.1）。Fully Thrown・Home-able・Max Length の列は、Decomp PR #1415 の投げの式と [romfs 1.3.0推定] のActorParamから全種類で再現できる（§8.1の検算表）。2P Fakethrow 11・Floatiness・Horizontal lost・Ground throw anim は [未RE]。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.3 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1
+RE裏付け: 一致（Jump/GP可能列 = 投げフレーム + 1: Single 12+1、Single(air) 8+1、振り・Double 7+1、Triple 2+1。§8.2.1）。Fully Thrown・Home-able・Max Length の列は、Decomp PR #1415 の投げの式と [romfs 1.3.0推定] のActorParamから全種類で再現できる（§8.1の検算表）。Ground throw anim の列は [romfs 1.3.0推定]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` の skeletal animation の frame数）で、投げのanimationの長さ + 2 と全種類で一致する: `SpinCapStart` 22（Single 24）、`SpinCapStart2Left/Right` 32（Double 34）、`SpinCapStart3Left/Right` 42（Triple 44）、`SpinCapStartLeft/Right` 17（Motion 19）、`SpinCapStartDoubleUp/Down` 26（Up/Down 28）、`SpinCapStartDoubleLeft/Right` 44（Spin 46）。+2 は数え方（開始frameと終了後の遷移frame）の差と推定 [Game code推定]。2P Fakethrow 11・Floatiness・Horizontal lost は [未RE]。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.3 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1
 
 #### 8.2.1 投げフレーム・種類・先行入力（game code）
 
