@@ -55,7 +55,7 @@ VC README の「Current Limitations」は Skew を扱わないこと、地面・
 | 19 | GP Object/Enemy Bounce | 35、重力1.5 / 月0.4、**月でも35**（L635–641） | `TrampleHipDropJumpPower` 35 / **月30**、`TrampleHipDropGravity` 1.5 / 月0.4（B-2） | 地上一致、**月で差異（D2）** | 月: +404u・+25f |
 | 20 | Bouncy Object Bounce | 57、重力1.5、水平0（L832–836） | `TrampleJumpCodePower` 57、観測55.5 | 一致 | — |
 | 21 | 空中Cap Throw | vY 6 / 重力0.3（月も0.3）、cap 7、24fで Falling へ分割（L727–775、[MovementNameListPreparer.java L240–248](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/MovementNameListPreparer.java#L240-L248)） | `SpinAirJumpPower` 6 / `GravitySpinAir` 0.3（月の上書きなし）/ `SpinAirSpeedMax` 7、Movement Data「24f後Falling」 | 一致 | — |
-| 22 | Rainbow Spin | vY 10 / 重力0.8 / 月0.6、cap 7、31fでFalling（L778–786） | Movement Data 9.2 / 0.8、31f後Falling。定数は [未RE] | 一致（Movement Data）/ 月0.6とコード定数はVCのみ | — |
+| 22 | Rainbow Spin | vY 10 / 重力0.8 / 月0.6、cap 7、31fでFalling（L778–786） | Movement Data 9.2 / 0.8、31f後Falling。定数は [未RE] → [Game code 1.0.0] + [romfs 1.3.0推定]（2026-12-08）: Rainbow Spin は `PlayerStateCapCatchPop`（跳躍力10・重力0.8・水平上限7、MASTER §8.8・Appendix B）。月面は `PlayerConstMoon` の `CapCatchPopGravity` 0.6（`CapCatchPopPower` は上書きされず10） | 一致（Movement Data）/ 月0.6とコード定数はVCのみ → 一致（10・0.8・7・月0.6） | — |
 | 23 | Falling | cap `max(v0,11)`・上限30、落下上限 −35、直前movementの最終vYを継承（L788–795、[VectorMaximizer.java L1674–1677](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/VectorMaximizer.java#L1674-L1677)） | `JumpMoveSpeedMin` 11 / `JumpMoveSpeedMax` 30、`FallSpeedMax` 35。月のFall重力がどのキー（`GravityAir` 月1 か `JumpGravity` 月0.4 か）かは [未RE] | 一致（値）。月の重力0.4はVCのみ | — |
 | 24 | GP（Dive前） | 25f vY 0（`frameOffset 25`）の後 −45、水平0、月は 0 から重力1.5（L512–528） | Movement Data 25f停止、`HipDropSpeed` 45 / 月0、`HipDropGravity` 月1.5、`HipDropSpeedMax` 45 | 一致（25fの定数自体は [未RE]） | — |
 | 25 | Reverse Bonk | vY 12 / 0.95 / 月0.7、cap 2（L797–808） | `HopPowerDamage` 12、`GravityDamage` 0.95 / 月0.7、Bonk cap 2 | 一致 | — |
@@ -63,7 +63,7 @@ VC README の「Current Limitations」は Skew を扱わないこと、地面・
 | 27 | Uncapture | vY 20 / 1.5、既定水平5（L823–830） | Movement Data 18.5 / 1.5、default 5。定数は [未RE] | 一致（Movement Data）/ コード未RE | — |
 | 28 | Flower Bounce（Spin Flower） | 移動加速1、cap 9、Part 2 は80f・重力0.1・落下上限1、Part 3 は落下上限8（L839–877） | `SpinFlowerJumpMovePower` 1、`VelMax` 9、`StayFrame` 80、`StaySpeedMax` 1、`Gravity` 0.1、`FallSpeedMax` 8 | 一致（値。名前からの対応 [Game code推定]）。初速60 / 月50と最初の40f（月125f）はVCのみ | — |
 | 29 | Roll系の空中 | Crouch Roll 20・GP Roll 30・Roll Boost上限35、vY 12 → 重力1.5（L394–464） | `SlopeRollingSpeedStart` 20 / `SpeedBoost` 30 / `MaxSpeed` 35、`StartJumpPower` 12（§11、B-2） | 一致（値）。空中で 0.2%/fr の減衰が掛かるかは [未RE]（VCは掛けない） | — |
-| 30 | Pole/Fork Flick、Swinging Jump | 39.385849 / 43.324432 / 61.27、15 u/fr 11f 等（L895–964） | コード未RE | VCのみ | — |
+| 30 | Pole/Fork Flick、Swinging Jump | 39.385849 / 43.324432 / 61.27、15 u/fr 11f 等（L895–964） | コード未RE → [Game code 1.0.0]（2026-12-08、MASTER Appendix B）: Pole capture（`HackFork::shoot`）の発射の速さは定数で通常 55.7・Swinging Jump 61.27。39.385849 / 43.324432 は 55.7 / 61.27 × cos45°（45°に引いたときの成分、float32）と一致。「15 u/fr 11f」と capture でない Pole（`PoleClimb`）側は未RE | VCのみ → 一部一致（61.27・39.385849・43.324432） | — |
 
 ### 2.2 水平方向（初速・cap・軸・加速度）
 
@@ -120,8 +120,10 @@ VCの実装は [SimpleVector.java L149–240 `calcRotationStep`](https://github.
 **集計:** 60項目。各行を主な判定1つに数えた。
 
 - 一致 41: #1–3, #5–18, #20, #21, #23–25, #27–29, #31, #32, #35, #38–47, #52, #56, #59
+  - 2026-12-08 追記: #22 はコード・romfs で一致に変わった（一致 42）。#30 は一部一致（61.27・39.385849・43.324432）
 - 差異 8: #4, #19, #26, #33, #34, #48, #53, #54（計算結果に効くのは #4, #19, #26, #54。#33・#34・#48・#53 はVCの出力には効かない）
 - VCのみ・コード未RE 7: #22, #30, #50, #51, #55, #57, #58
+  - 2026-12-08 追記: #22 は一致へ、#30 は一部一致へ移った。残りは #50, #51, #55, #57, #58 の5件と #30 の「15 u/fr 11f」
 - 対象外 4: #36, #37, #49, #60
 
 一致の中にも、コード側が [未RE] で Movement Data・Wiki・Discord との一致にとどまるもの（#24の25f停止、#27, #40, #41）と、行の一部がVCのみのもの（#23の月重力、#28の初速、#38のCT→Falling軸reset）がある。
