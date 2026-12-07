@@ -598,6 +598,8 @@ Wikiの数値はすべてこの表と一致する。月面は `GravityAir` が1�
 
 captureの落下猶予（足場から出て何frame地上stateのままか）は §8.11.2。
 
+VCとの関係: この節の −7 定速・7/60 減速・n−1 回の数え方はVCの実装（[CoyoteTime.java L20–49](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/CoyoteTime.java#L20-L49)）由来で、VCとの一致はコードの裏付けにならない。
+
 ### 3.5 Crouch Coyote / Long Jump前の猶予
 
 TASではRunning CoyoteとCrouchingを組み合わせ、Long Jump直前のledge外滞在を伸ばせる。VCでの既知modelでは **Running最大5f + Crouch 1〜4f** の組み合わせで、LJ前に実質最大約9fのsetupを取れるケースがある。通常Running coyoteの6f表記とはaction開始frameの数え方が異なるため、最終scriptはVC/gameで確認する。
@@ -655,7 +657,7 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 - backwards Facingならledgeからより外側まで立てるgeometryを利用でき、そこからTJも可能。
 - Xiivlerのbackwards-TJ比較例では通常coyote TJより **18.5u前、10u低い、0.5 u/fr速い**状態になった。これはそのsetup固有の差で、Waiting coyote一般の固定bonusではない。
 
-通常の「Running Coyote」と別stateとして扱う。 「Facingがedgeへ向きすぎるとledge grabになる」は `PlayerJudgeWallCatchInputDir` で説明できる（stickなしだと背中側75を探す。§7.7）。RE裏付け: 一致（閾値の角度は [Game code推定] 60°）。VCの`Moonwalk` optionとも同一とは断定しない。
+通常の「Running Coyote」と別stateとして扱う。 「Facingがedgeへ向きすぎるとledge grabになる」は `PlayerJudgeWallCatchInputDir` で説明できる（stickなしだと背中側75を探す。§7.7）。RE裏付け: 一致（閾値の角度は [Game code推定] 60°）。VCの`Moonwalk` optionとも同一とは断定しない。VC READMEはMoonwalkを「idle animation中のcoyote」と説明し（[readme.md L63](https://github.com/xiivler/vector-calculator/blob/0fa6d00/readme.md#L63)）、式（減速なし・重力3）も一致するので、同じものを指している可能性が高い [推定]。
 
 [Game code推定] PlayerConstの既定値には `GravityMove = 7`（地上移動中に重力方向へ押し付ける量）と `Gravity = 3` がある。Running Coyoteの定速 **-7 u/fr** は `GravityMove`、Waiting / Moonwalk側の **-3 u/fr²** は `Gravity` と値が一致する。ただしcoyote中の各stateがどの定数を読むか（Run / Wait stateの中身）は未解析で、対応は値の一致からの推定にとどまる。 [未RE]
 
@@ -1494,6 +1496,7 @@ Facing = 入力方向へ最大 ω 度だけ回す（行き過ぎない）
 - **Facingが大きく傾いているとき（空中のみ）:** Marioの `up` と重力の逆向きのなす角が85°を超えると、Facingは入力方向へ**即座に一致**し、`ω = FastLimit`。入力なしなら今のFacing（`up` が下向きなら反転）。Skew中にQuickturnが使えない例（§6.3）と関係するかは未確認。
 - **Crouch Walkの移動方向:** 入力がFacingから95°超（`isOppositeDir`）で、stick履歴が無い（Walkに入った最初のframe等）か stickがほぼ止まっている（`δ̄ ≤ 1°`）間は、**velocityの向きは入力方向へ即座に切り替わり**、Facingだけが上の式で回る。それ以外はvelocityの向き = 旋回後のFacing。速さは常に `SquatWalkSpeed`（3.5）で stick長に依らない（master Matching）。
 - 注意: ブランチの読みのまま（比較が `≥`）だと、通常範囲で `ω` が上限 `k·Limit` にちょうど達した次のframeに「上限超過」の枝へ入り2.5°/fr²で減り、上限付近で鋸歯状に振れる。不自然なので実際は `>` の可能性がある。実機・VCの観測との照合が必要 [未RE]。
+- [Current code: VC 0fa6d00] 実測に合わせたVCの旋回は `ω ≥ 上限 − 0.001` で 2.5°/fr² の減衰に入る（`≥`）。空中Cap Throw中だけ `>`。ブランチの読みの傍証。
 
 元ソース: [PlayerActionTurnControl.cpp L36–344（`update`、作業ブランチ）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/branch-PlayerActionTurnControl/files/src/Player/PlayerActionTurnControl.cpp#L36-L344) / [L15–25（`setup` の引数順）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/branch-PlayerActionTurnControl/files/src/Player/PlayerActionTurnControl.cpp#L15-L25) / [LunaKit RE `AirMove_ctor.s` L38–89（JumpTurn定数での `setup`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/state/AirMove_ctor.s#L38-L89) / [master PlayerConst.cpp L201–207（JumpTurn既定値）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L201-L207) / [master PlayerStateSquat.cpp L190–240](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateSquat.cpp#L190-L240) / [master PlayerActionFunction.cpp L7–45（`accel` / `brake` / `isOppositeDir`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerActionFunction.cpp#L7-L45)
 
@@ -3943,6 +3946,9 @@ Cappyはhorizontal rangeには制限がある一方、Marioより下方向へは
 
 ### 23.1 役割
 
+VCのrepo: <https://github.com/xiivler/vector-calculator>（作者 Xiivler、Java。照合したのは commit `0fa6d00`、2026-10-14）。
+
+
 - midair physics simulator
 - Initial Angle設計
 - vectoring input列
@@ -3972,11 +3978,62 @@ Absolute Joystickを使うとcameraの微小差を気にせずabsolute game angl
 
 を別stateとして扱う。Moonwalkは本資料3.6参照。
 
+[Current code: VC 0fa6d00] VCは jump前のcoyoteを3種類の別movementとして扱う。
+
+| 種類 | VCの式 | ゲーム側との照合 |
+|---|---|---|
+| Running | vY −7 定速。速さ > 14 なら毎frame −7/60（下限14）。`n` frameで減速は `n−1` 回。最大6f | 7/60 は [Wiki] のrunning decel と一致。−7 は `GravityMove` 7 と値一致 [Game code推定]。§3.4 の記述自体がVC由来で、Run stateは [未RE] |
+| Moonwalk | 水平は速さ保持・加速なし、重力3（月も3）。最大5f | VC README は「idle animation中のcoyote」と説明しており、§3.7 の Waiting-state coyote（減速なし・−3 u/fr²）と同じものと読める。3 は `Gravity` 3（月の上書きなし）と値一致 [Game code推定] |
+| Crouching（LJ前） | Running後は −7 → 重力1.5、Moonwalk後は −3n から。水平は速さ保持（+20%なし）、最大4f | 縦は §3.3 の −8.5 の例と一致。+20% を入れないが、LJ初速は `min(v+4, 14)` なので結果は変わらない |
+
+Moonwalkの詳細は §3.6、Waiting-state coyoteは §3.7。
+
 ### 23.6 rotation model
 
 [要再検証]
 
 2026-08のAngular Velocity Storage研究がVCへ反映されつつある可能性がある。最終referenceではcurrent VC codeのrotation state・initial angular velocity条件を確認する。
+
+→ 確認済み（2026-12-07、下）。
+
+[Current code: VC 0fa6d00] 空中の旋回（`SimpleVector.calcRotationStep`）は §6.5 の `PlayerActionTurnControl` の読みとほぼ同じ形になっている。
+
+- 加速 0.3°/fr²、上限 6°/fr。入力とrotationの差 ≥ 135° で 25°/fr（solverは安全側に137°）。
+- `ω ≥ 上限` で −2.5°/fr²（上限付近で鋸歯状に振れる）。§6.5 の注意にある「`≥` か `>` か」について、実測に合わせて作られたVCは `≥` を採用しており、ブランチの読みの傍証になる。ただしVCは空中Cap Throw中だけ `>` にしている（「CT中は上限に届き切らない」とのコメント。理由は [未RE]）。
+- 差 < 1° と入力なしで −0.6°/fr²。stickを逆回しすると、加減速の前に `ω` を回した角度だけ減らす（0未満は0）。前frameと同じ向きに 3° 以上回し続けると回転方向を保つ（ゲームは `δ > 3°` または5frame平均 > 10°）。
+- stick長による `k` 倍（§6.5）は通常範囲の旋回に入れていない。VCが最小半径（0.11）を使うのはQuickturnのframeだけ（`k` に依らない）なので、出力には影響しない。
+- RCVのhook後の旋回は地上用で、加速 1.3°/fr²（小さい角度では 0.325）、上限 6.5°/fr。[Wiki] の Running rotation（上限6.5、差45〜95°で上限/5、0.5〜45°で上限/20）と一致する。VCはさらに摩擦項 `0.01°·n²` を入れている（VCのみ）。地上の旋回は [未RE]。
+
+### 23.7 VCの物理定数とゲームコードの照合
+
+[Current code: VC 0fa6d00] + [Game code 1.0.0] / PlayerConst既定値 / [romfs 1.3.0推定]
+
+VCは Movement Data と実測から作られたmodelだが、主要な定数と式はゲームコードと独立に一致する。
+
+- **Jump系の初速**: `calcJumpSpeed(v, 3, 14, pMin, pMax)` と同じ補間（Single 17〜19.5、Double 19.5〜21、Triple 19.5〜25、RF 18、CRJ 22）。hold延長は最大10f（`ExtendFrame`）で、その間 vY 一定。TJ max 550 / min 325 を再現する。
+- **水平**: 初速 `min(h, 24)`、cap `max(初速, 14)`、前・横の各軸を cap で制限（合計 `cap·√2`）。§3.8 の `PlayerActionAirMoveControl::setup` / `update` と一致（静止した足場のとき）。加速 0.5 / 1.0 / 0.3、stickの倒し具合 `m` で比例。
+- **各action**: Backflip、Sideflip、LJ、Spin Jump、Dive（20固定・横0.125・後ろ0.5）、Vault、2P Midair Vault、CB、NPC bounce、Bouncy Object、空中CT（6 / 0.3、cap 7、24fでFalling）、Falling（cap `max(v0,11)`、上限30、−35）、Reverse Bonk が PlayerConst既定値と一致。Dive CB の初速22・重力1（月0.6）・水平16は `CapHeadSpringJumpPowerHigh` / `CapHeadSpringJumpGravityHigh` / `CapHeadSpringSpeedMax` と値が一致する（Appendix B-2 の候補を補強。対応は [Game code推定]）。
+- **月面**: 各actionの月重力・跳躍力（Jump 0.4 / 0.4 / 0.3、RF 0.35、CRJ 0.6、GPJ 32、Vault 30、LJ 0.2、Backflip・Sideflip 0.45、Dive 17 / 18 / 0.8、Spin Jump 0.18、WJ 0.3・入力無効30f など）は PlayerConstMoon（Appendix B-2）と一致する。
+- **Cappy**: 発射frame（9 / 8 / 3）と Fully Thrown（30 / 29 / 16）、高さ70は §8.1–8.2.1 と一致。前方の到達位置（678 / 694）と横ずれ（MCCT ±6.988、上下MCCT 10.332）はVCの実測値で、コード側は [未RE]。
+
+### 23.8 VCとゲームコードの差異（注意点）
+
+[Current code: VC 0fa6d00] と ゲームコード / PlayerConst の照合で見つかった差。
+
+| 項目 | VC | ゲーム | 影響の例 |
+|---|---|---|---|
+| Facingが速度と逆向き（\|rotation\| > 90°）のjump初速 | `v = h·cos(rotation)` を符号付きで使い、負なら最小初速 | `v = |mVelocityFront|`（§4.3） | 速さ14の後ろ向きTJ（hold 10）で頂点 550 → 375.5u、滞空 −11f。Backwards TJ（§4.8）をVCで計算するときは注意 |
+| 月面の GP Object/Enemy Bounce | 初速35 | `TrampleHipDropJumpPower` 月30 | VCが頂点を約404u、滞空を25f多く見積もる |
+| 月面の Flip Forward（WJ / Pole系）の入力解禁後 | vY −0.75 から再開（地上の値） | 23 − 0.3×30 = +14 から続く | 解禁後20fで高さ −295u。VC内部の不整合 |
+| 着地frame | 最終速度は `√(F²+S²)`（最大 `cap·√2`） | 着地frameに合計を `min(合計, cap)` へ切る（§3.8） | VCの最終速度を次の初速に流用すると最大 9.94 u/fr 過大 |
+| Grounded CT（RCV）の最初15f | 速さ一定 | Facing成分に 5%/fr decay（§9.2 [Movement Data]） | Facingが直交から10°ずれると15fで約25u・速さ0.36の差。地上CTは [未RE] |
+| 軸ごとの制限 | 正方向だけ切る | 成分の長さで切る（正負とも） | VCの最適化入力では到達しない |
+
+VC README の既知の制限: Skewを扱わない、地面・液体の上のjump（月面・水上など）の計算は常に最適・確実ではない、Solveはcustom midairに非対応で距離だけを最適化する。2D area、動く足場の慣性（`JumpInertiaRate`）、Triple Jump成立条件（13.86 / 45°、月 6.93 / 90°）は判定しない。
+
+詳細と計算例: [research/vector-calculator-accuracy.md](research/vector-calculator-accuracy.md)
+
+元ソース: [VC Movement.java（各actionの定数）](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/Movement.java#L182-L977) / [VC SimpleVector.java L149–240（旋回）](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/SimpleVector.java#L149-L240) / [VC ComplexVector.java L50–91（軸ごとの加速と制限）](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/ComplexVector.java#L50-L91) / [VC CoyoteTime.java](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/CoyoteTime.java#L20-L49) / [VC GroundedCapThrow.java](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/GroundedCapThrow.java#L27-L283) / [VC readme.md L191–197（Current Limitations）](https://github.com/xiivler/vector-calculator/blob/0fa6d00/readme.md#L191-L197) / [PlayerStateJump.cpp L614–618・L654–661（PR #1327）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L614-L661) / [master ActorMovementFunction.cpp L609–619（`limitVelocityDir`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/LiveActor/ActorMovementFunction.cpp#L609-L619) / [PlayerActionTurnControl.cpp L36–344（作業ブランチ）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/branch-PlayerActionTurnControl/files/src/Player/PlayerActionTurnControl.cpp#L36-L344) / [LunaKit RE `PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
 ---
 

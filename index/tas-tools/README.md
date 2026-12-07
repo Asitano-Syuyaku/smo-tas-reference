@@ -42,6 +42,8 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | STASのmotion macroが振りとして成立するか | [§25.2 Motion](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#252-motion)、[§25.2.1 ゲームの振り判定（JoyPadAccelPoseAnalyzer）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2521-ゲームの振り判定joypadaccelposeanalyzer) | [振り判定（JoyPadAccelPoseAnalyzer）の解説][jpa]、[振り解析器の関数索引][an] |
 | ヒットストップ中の入力はどうなるか | [§29.6 ヒットストップ（scene stop）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#296-ヒットストップscene-stop)、[§24.8 TAS frameとgame更新回数の対応](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#248-tas-frameとgame更新回数の対応) | [hitstop（SceneStopCtrl）の仕組み][ss-hit] |
 | ロード時間でTASの入力位置がずれるか | [§29.9 stage遷移とロードのframe構造](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#299-stage遷移とロードのframe構造)、[§24.8 TAS frameとgame更新回数の対応](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#248-tas-frameとgame更新回数の対応) | [1フレームの呼び出し順と状況別の更新][fl-main]、[script frameとactor更新回数の対応][fl-map] |
+| Vector Calculatorの計算はゲームと合っているか・注意すべき差異 | [§23.7 VCの物理定数とゲームコードの照合](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#237-vcの物理定数とゲームコードの照合)、[§23.8 VCとゲームコードの差異（注意点）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#238-vcとゲームコードの差異注意点) | [VCの検証メモ](../../research/vector-calculator-accuracy.md)、[VCのrepo](https://github.com/xiivler/vector-calculator) |
+| VCのCoyote・旋回のmodel | [§23.5 VC Coyote model](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#235-vc-coyote-model)、[§23.6 rotation model](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#236-rotation-model) | [VCの検証メモ](../../research/vector-calculator-accuracy.md) |
 
 ## 元ソース
 
