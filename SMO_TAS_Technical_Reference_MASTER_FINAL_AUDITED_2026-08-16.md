@@ -640,6 +640,8 @@ buffered JumpでCB refreshが起きない点については、refresh flag（Cap
 
 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.3（`setNerveOnGround` の順序） / [LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md) §3（exeは前frameの衝突結果を読む） / [LunaKit RE `re-batch2/player-physics/collision.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/collision.md) §2（`isJustLand`）
 
+Fallの着地frameではCT判定が着地処理（`setNerveOnGround`）より先なので、そのframeに入れたCTは地上CTとして始まる（Framethrow、§8.12）。Jump・LJの着地frameでは着地処理が先。
+
 ### 3.9 先行入力・入力無効・state遷移の優先順
 
 [Game code 1.0.0]（`PlayerJudgePreInputJump` / `PlayerActorHakoniwa` 各state処理）
@@ -2091,7 +2093,109 @@ master decompで確認できる使用例はすべて `fallFrame = 5`（Parabones
 
 ---
 
+
+### 8.12 Framethrow（FT）
+
+[Wiki] 略語一覧（<https://smo.wiki/w/index.php?title=List_of_common_abbreviations&oldid=13071>）に **FT = Framethrow** の行がある。リンク先の `Framethrow` ページは未作成（redlink）で、Wikiの全文検索でも略語一覧以外にヒットしない（2026-12-07確認）。Grounded cap throw（rev 11068）・Roll cancel（rev 10864）のページにも記述は無い。**定義・frame・数値はWikiに無い。**
+
+#### 定義
+
+**着地したframeに帽子を投げ、空中で持っていた水平速度を地上の帽子投げ（Grounded CT、§9）へそのまま持ち込む技。** 普通に着地してからCTするよりも高い速度を地上で保てる。Roll Cancel（§12.1）が「Roll → Grounded CT」で速度を地上CTへ入れるのに対し、FTは「落下（Fall）→ 着地frameのGrounded CT」で入れる。
+
+この定義はWiki・Discordのどちらにも明文が無く、Discordの使われ方（下の各観測）とゲームコードの判定順から組み立てたもの [推定]。名前の "frame" は、受け付けが着地の1frameだけであることに由来すると思われるが、由来を述べた発言は見つかっていない [推定]。
+
+#### 入力と成立条件
+
+| 項目 | 内容 | 根拠 |
+|---|---|---|
+| 入力 | 着地frameにCT（Y/X、または振り）。投げの種類は普通のCTと同じ規則で決まる（§8.2.1）。MCCT・UTでのFTも話題に出ている | [Discord観測 Intral / Xiivler 2025-06-02] |
+| 入力frame | **接地した移動（updateCollider）の次のframe**。exeが読む接地は前frameの衝突結果なので、「位置が地面に触れたframe」より1f後（§3.8）。受け付けはこの1fだけ | [Game code推定]（下のcode参照） |
+| 早すぎる場合 | 落下中にCTできる状態なら、押したframeにそのまま**空中CT**になる（Fallは毎frame CTを判定する）。そのため先に押しておく（先行入力10fに頼る）方法ではFTにならない | [Game code推定] |
+| 遅すぎる場合 | 着地frameにCTが無ければ、Fallは同じframeで `setNerveOnGround`（Run / Wait / Squat / 先行入力Jump等、§3.8）へ移る。次のframeのCTは普通の地上CT | [Game code 1.0.0]（判定順）／効果の差は[未RE] |
+| 直前のstate | **Fall（落下）からの着地**であること。Fallになるのは、足場から歩いて・走って出たとき、空中CT（RC後の空中CTを含む）が終わったとき、など | [Game code 1.0.0]（判定順） |
+| Jump・LJからは不可 | Jump（Single/Double/Triple、Backflip等の各Jump）とLong Jumpは、着地でstateが終わるとそのframeに着地処理へ進み、CT判定まで行かない。押したCTは先行入力として残り、**次のframeのRun/Wait等で普通の地上CT**になる（着地で `min(合計, cap)` に切り詰められた後の速度、§3.8） | [Game code 1.0.0]（判定順）＋[Discord観測 Intral 2026-06-17]「u usually cant ft out of a jump」 |
+| Cappy | CTできる状態（Cappyを持っている）であること。Double FT（下）では2投目までにCappyが戻っている必要がある | [Game code 1.0.0]（`tryActionCapSpinAttackImpl` の条件、§8.2.1） |
+| 着地面 | 走れる角度の床でも、**急斜面（立てない坂）でも**成立する。Fallでは坂すべり判定よりCTが先なので、急斜面でも着地frameのCTはすべり出しより先に通る | [Game code 1.0.0]（判定順）＋[Discord観測 wyatt_theg0at / Parxio / Bela 2026-06-17] |
+
+着地frameにJumpの先行入力とCTが両方生きている場合: Fallの着地frameではCT判定が `setNerveOnGround`（先行入力Jumpを含む）より先なので、**CTが勝つ** [Game code 1.0.0（判定順）]。
+
+#### ゲームコード（なぜ着地frameだけCTが勝つのか）
+
+[Game code 1.0.0]（LunaKit REに保存された `PlayerActorHakoniwa::exeFall` / `exeJump` / `exeLongJump` / `exeSpinCap` の逆アセンブルの分岐順を読んだもの。新しいREではない）
+
+```cpp
+// PlayerActorHakoniwa::exeFall（落下中、毎frame）
+al::updateNerveState(this);
+tryActionCapReturn();
+if (tryActionCapSpinAttackImpl(true)) {            // CT入力（先行入力10fを含む）が成立
+    trigger->set(rs::isLandGroundRunAngle(...) ? 1 : 2);   // 走れる角度の床か
+    setNerve(SpinCap); return;                      // ↓の崖つかまり・坂すべり・着地より先
+}
+// 崖つかまり → ForceSlopeSlide → Slope → ForceRolling → 砂 → … → 着地なら setNerveOnGround
+
+// PlayerActorHakoniwa::exeJump / exeLongJump
+if (al::updateNerveState(this)) {                   // Jump / LongJump stateが終わった（着地）
+    setNerveOnGround();  return;                    // （LJは先にDirectRolling判定）CT判定へは進まない
+}
+… tryActionCapSpinAttackImpl → SpinCap              // 空中にいる間だけ
+```
+
+- `exeFall` は着地しているかどうかに関係なく**毎frame最初にCTを判定**する。着地frameに特別な処理をしているのではなく、「CTを判定する → 成立しなければ着地処理」という順序のため、着地を処理するframeに入れたCTだけが着地処理に勝つ。新しいSpinCap stateはそのframeの最後に始まり、衝突情報はまだ「接地」のままなので、地上の帽子投げとして始まると考えられる [Game code推定]。SpinCapが地上 / 空中のどちらで始まるかを決める処理（`PlayerStateSpinCap::appear`、decomp未着手）は [未RE]。
+- `exeFall` は `rs::isJustLand` も呼ぶが、逆アセンブル上その戻り値は分岐に使われていない。PlayerTriggerに渡す値は `isLandGroundRunAngle`（速度21以下なら60°、26以上なら70°までの坂を床とみなす判定。LunaKit RE `collision.md` §3）が真なら1、偽なら2。1・2の意味（`EActionTrigger` の名前）はdecompでも未命名 [未RE]。
+- 1frameの順序は「入力 → exe（判定と遷移）→ updateCollider（移動と衝突）」で、exeが読む `isJustLand` は前frameの衝突結果（§3.8）。したがってFTの入力frameは「接地した移動の次のframe」になる。
+- 空中CTの最中（SpinCap state中）に着地した場合: `exeSpinCap` は「再投げ可能（`isEnableReThrowCap`）でCT入力があれば再投げ」を着地処理より先に調べ、そうでなければ走れる角度の床で `setNerveOnGround` へ進む。SpinCap stateが空中で終わるとFallへ移るので、RC → 空中CT → 落下 → 着地、という流れでは通常Fallの着地frameがFTのframeになる。`isEnableReThrowCap` の条件は [未RE]。
+
+元ソース: [LunaKit RE `exeFall.s`（CT判定が先、L7–L24・L58–L81）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeFall.s#L7-L81) / [`exeJump.s`（state終了で `setNerveOnGround`、L19–L33。CT判定はL69–L71）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeJump.s#L19-L71) / [`exeLongJump.s`（L5–L29）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeLongJump.s#L5-L29) / [`exeSpinCap.s`（L6–L94）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/s/exe/exeSpinCap.s#L6-L94) / [LunaKit RE `states.md` §2.2（各exeの判定順）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md#L67-L78) / [`layout_and_frame.md` §3（exeは前frameの衝突結果を読む）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md#L146-L155) / [`collision.md` §3（立てる坂の角度）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/collision.md#L80-L90) / [`CapThrow.md` §1・§1.1（CT先行入力とImplの条件）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md#L20-L101)
+
+#### 数値・速度
+
+| 状況 | 結果 | 根拠 |
+|---|---|---|
+| 平らな地面でFT | 着地前の水平速度をそのまま保つ（例: 35 u/fr → 35） | [Discord観測 Xiivler 2025-06-02]（下の斜面の式から読める値） |
+| 傾き θ の斜面でFT | 「これから走る方向の速度だけが残る」。35 u/fr で30°の斜面なら **35·cos30° = 30.31 u/fr** | [Discord観測 Xiivler 2025-06-02] |
+| 下り斜面でFT | 上り斜面と**同じだけ悪い** | [Discord観測 Xiivler 2025-06-02] |
+| 柵（斜めの面）でFTしてから平らな橋へ着地 | 速度を保てない。斜面に着地するときもFTと同じ形で速度を失う | [Discord観測 wallonice / Xiivler 2025-06-02] |
+| FT後の地上CT中 | Grounded CTの規則がそのまま効く: 最初15fは**Facing方向成分に5%/fr decay**、以後 **-0.1167 u/fr²**（§9.2）。そのため速度方向から横（約90°）へ投げて保持する。FTを続けると進路はジグザグになる | [Movement Data]（§9.2）＋[Discord観測 Xiivler 2025-06-02]「zigzagging」／コードは[未RE] |
+| 着地前の速度の上限の目安 | 地上のRollは約35 u/fr で（緩く）capされ、Rollから落ちて空中になると30でcapされる。空中のcrouch roll（Rollのまま空中にいる場合）はcapされない | [Discord観測 Xiivler 2024-08-26] |
+| 受け付けframe | 1f（接地した移動の次のframe） | [Game code推定] |
+
+斜面での `cos θ` 倍は、地上CTが着地時の速度を地面に沿う方向へ直すと考えると合う形だが、地上SpinCapの速度処理はRE資料に無い [未RE]。
+
+#### 効果・用途
+
+- **RC → 空中 → FT**: RCで得た速度を着地後も保つ。どのRCを選ぶかは「最も遠くへ行けるRC」ではなく「FT時点で速度が多く残るRC」がよい場合がある [Discord観測 Xiivler 2024-07-18]。
+- **RCV → FT**: Cap Kingdom KFR（Koopa Freerunning）の開始でRCV後のFTを試したところ速度の残りが悪く、原因が斜面（柵・橋）でのFTだった。「FTはなるべく平らな地面で」 [Discord観測 Xiivler 2025-06-02]。
+- **Double framethrow**: FTの後、**次のCTをできるだけ早く**投げて、地上CTの速度保持をさらに延ばす（代わりに2回ジグザグする）。Bowser's KFRでは「ほぼ速い（約2f負け、うろ覚え）」だった [Discord観測 Xiivler 2025-01-22, 2025-06-02]。2投目を早く投げるためにCappyを早く戻す案として、DT（Downthrowの後はしばらく再投げできないので不可）、UT、MCCTを早くhomingする、「MCCTを右へhoming → 次に左へMCCT」が挙がり、Xiivlerは最後の案が最善だろうとしたが速さは未検証 [Discord仮説 Intral / Xiivler 2025-06-02]。
+- **急斜面（立てない坂）でのFT**: 急斜面に当たったframeにFTすると、すべり落ちずに地上CTになる。BTT（Best Theoretical Time）でBoundbowlのエリアへ入るのに使われている既知のtech [Discord観測 wyatt_theg0at / Parxio 2026-06-17]。急斜面の縁にちょうど当たったframeに投げたら、**すべらずにCB refreshが起きた**というRTAでの記憶もある（2024年頃、動画なし）[Discord観測 Bela 2026-06-17][要再検証]。
+- **FTの後のJump**: 急斜面FTの後にJumpできれば（RCB・DT・TTRCBにつなげれば）速いかもしれない、という案がある。未検証 [Discord仮説 Parxio / Intral / PlacidMink 2026-06-17]。
+- **Metro**: 「FTまでCappyを使わない」ルート案 [Discord観測 Parxio 2025-05-28]、「FTすればToadにほぼ即座に話しかけられる」 [Discord観測 PlacidMink 2026-07-17]。
+- **FT後のRoll**: 坂やFTで余分な速度を持っているときは、Rollのタイミングの良し悪しが時間に効く（そうでなければほとんど差が無い） [Discord観測 Xiivler 2025-04-05]。
+
+#### 関連技との関係
+
+| 技 | 関係 |
+|---|---|
+| Grounded CT（§9） | FTは「開始frameが着地frameと同じGrounded CT」。redirect規則・15fの5% decayは同じと考えられる [推定]。 |
+| RC（§12.1） | RC = Roll → Grounded CT、FT = Fall着地 → Grounded CT。どちらも高い速度を地上CTへ入れる入口。RC後の空中CTが終わって落下 → 着地でFT、という組み合わせが多い。 |
+| RCJ（§9.3、§12.4） | FT直後のJumpがRCJと同じく元の速度方向を保つかは未検証。 |
+| First Grounded Frame（§3.8） | FTは着地処理のframeそのものを使う。Fallの着地frameではCT判定が `setNerveOnGround`（先行入力Jumpを含む）より先。 |
+| CB refresh（§10.3.1） | 急斜面FTでCB refreshが起きたという観測がある（上）。理由は[未RE]。 |
+
+#### 未解明
+
+- Wiki・Discordに明示の定義・名前の由来が無い。本節の定義は使われ方とコードの判定順からの推定 [推定]。
+- 地上SpinCap（`PlayerStateSpinCap::appear` / `exeSpinGround`）が着地frameの速度をどう扱うか（斜面での `cos θ`、上限の有無、15f decay）[未RE]。
+- 着地frameにCTしなかった場合（Fall → Run / Wait）に速度をどれだけ失うか。FTの得をframe・速度で比べる基準が無い [未RE]。
+- `exeFall` がPlayerTriggerに入れる1 / 2（走れる角度の床か）がSpinCap側で何に使われるか、急斜面FTの後に何が起きるか [未RE]。
+- Double FTの2投目を最短何frameで投げられるか（`PlayerStateSpinCap::isEnableReThrowCap` / `isEnableCancelGround` の条件）[未RE]。
+- 急斜面FTでのCB refresh（Bela）の再現と理由 [要再検証][未RE]。
+- FT直後のJumpの方向・速度 [未検証]。
+
+元ソース（Discord）: smo-research（Xiivler・PlacidMink 2024-08-26、Xiivler・wallonice・Intral 2025-06-02、wyatt_theg0at・Parxio・Bela・Intral・PlacidMink 2026-06-17）／ strategy-routing（Xiivler 2024-07-18、Xiivler 2025-01-22、Parxio 2025-05-28、PlacidMink 2026-07-17）／ smo-related-help（Xiivler 2025-04-05）。
+
 ## 9. Grounded Cap Throw / Cap Throw Redirect
+
+着地したframeのCT（Framethrow、FT）は §8.12。
 
 [Wiki] <https://smo.wiki/Grounded_cap_throw>
 
@@ -2363,6 +2467,8 @@ RollをGrounded Cap Throwへcancelする。mechanicとしては:
 `Roll momentum + Grounded CT redirect + action transition`
 
 として理解する。実行は**X/Yを押し、その直後にA/B**（同時押しも可）。1PではCT側をわずかにbufferできるが、**2PではCTをbufferできないため2 inputを同時に入れる必要がある**。
+
+RC後に空中CT → 落下 → 着地frameにCTして速度を保つ使い方は Framethrow（§8.12）。
 
 ### 12.2 IRC
 

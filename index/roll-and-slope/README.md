@@ -38,6 +38,7 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | RC / RCV / RCJの仕組み | [§9 Grounded Cap Throw / Cap Throw Redirect](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#9-grounded-cap-throw--cap-throw-redirect)、[§12 Roll Cancel / IRC / RCJ / RCV / Motion RC](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#12-roll-cancel--irc--rcj--rcv--motion-rc) | [Wiki「Roll cancel」](https://smo.wiki/Roll_cancel) |
 | Motion RCJが5f早いのはなぜか | [§12.5 Motion RC](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#125-motion-rc)、[§8.2.1 投げフレーム・種類・先行入力（game code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#821-投げフレーム種類先行入力game-code) | [Cap Throwの種類・向き・投げフレーム・先行入力][pi-capthrow] |
 | Jumpfireの条件 | [§15.2 Jumpfire](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#152-jumpfire)、[§15.3 variants / Discord shorthand](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#153-variants--discord-shorthand)、[§15.4 観測speed（setup-specific）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#154-観測speedsetup-specific)、[§15.5 35.3°説は一般則ではない](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#155-353説は一般則ではない) | Discord |
+| RC後の着地で速度を保つには（Framethrow） | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§12.1 RC](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#121-rc) | Discord |
 
 ## 元ソース
 
