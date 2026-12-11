@@ -51,6 +51,21 @@
 - **試行** — Cappyを赤いスイッチへ落としながら、Marioは土管入口へ先行する。通常のMarioによるGround Poundと、海底の割れ目に入ってからMoon取得までを比較する。Cappyが水中でスイッチの上面に届くかを最初に確認する。
 - [通常のTimer Challenge 1](https://primagames.com/eguides/super-mario-odyssey-eguide/seaside-kingdom/power-moon-locations)・[2P Cappyの操作](https://smo.wiki/2P)・[スイッチの判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L84019-L84067)
 
+## 夜MetroのMechawigglerで再出現先のレールを予測する
+
+- **対象** — Any%で、Mechawigglerを2回目の壁フェーズで倒し切れず、地上突進を挟んでやり直す場面。
+- **確認した挙動** — 1.0.0の `Mofumofu::exeWallSinkRise` は直前のレールを除外する。最初の有効候補で呼ぶ `getRandom(1)` は常に0を返し、以降の有効候補は抽選なしで上書きする。したがって、最後に並ぶ有効レールが選ばれる。どの点から出るかと進行方向には乱数が残る。
+- **配置照合** — 手元の夜Metroの `CityWorldHomeStageMap` では、初期の `rail184`、通常の `rail183`、`rail182` の順に登録される。1.0.0の選択分岐を当てると、初期の次は `rail182`、そこから再出現するときは `rail183`。配置に対して高さ制限を適用した結果、両方の通常レールにそれぞれ11の出現候補がある。Wiki掲載の通常の第2フェーズの22パターンは、11地点と2方向の組み合わせに対応する。
+- **試行** — わざと第2フェーズを1回失敗し、突進後の再出現を録画する。先に `rail183` 側へ砲口を向けた場合と、出現を見てから向けた場合で、最初の有効弾と撃破時刻を比較する。現行バージョンのレール選択は未照合。
+- [Mechawigglerの既知パターン](https://smo.wiki/Mechawiggler#Patterns)・[レールの登録順](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_boss.c#L108864-L108923)・[再出現時の選択](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_boss.c#L115715-L115766)・[出現点の高さ制限](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_boss.c#L116293-L116433)
+
+## Woodedの縦並びの音符を種で取る
+
+- **対象** — All MoonsのTaking Notes: Stretching（#68）。Iron Cage下の北壁に音符が縦に並ぶ。
+- **確認した挙動** — 3Dの `NoteObj` は `SeedItemGet` でもト音記号を起動し、出現した音符を回収する。花の種などは、速度や状態の条件が合うとこの判定を送る。
+- **試行** — ト音記号に当てた種が同じ軌道で最初の音符にも届くかを確認する。種を使って片側の列を取りつつMarioは反対側へ移動し、UprootのCaptureと伸縮の回数を減らせるかを測る。種の調達にかかる時間と、ト音記号で送信が通った後も種が音符へ進むかを確認する。
+- [Taking Notes](https://smo.wiki/Taking_Notes)・[Wooded #68の通常手順](https://supermarioguides.com/guides/super-mario-odyssey/wooded-kingdom-power-moons-55-76-moon-rock/)・[音符の取得判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L111600-L111671)・[種の送信処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L7312-L7375)
+
 ## 照合で絞れた条件
 
 - **Cookatiel** — 空中Ground Poundのオブジェクト向け攻撃判定は、ボスが直接ダメージに使うGround Poundの判定と異なる。Lava Bubbleで腹に当てて吐くまでの待ちを短縮する手順はWiki掲載済み。 [Cookatiel](https://smo.wiki/Cookatiel)・[ボス側の判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_boss.c#L26279-L26364)・[Mario側の送信処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L37641-L37680)
