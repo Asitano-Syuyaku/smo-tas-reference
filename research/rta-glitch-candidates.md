@@ -1,0 +1,57 @@
+# RTA向けグリッチ・短縮候補
+
+2026-12-12時点の調査メモ。特記のないコード根拠はSMO 1.0.0。各手順の実機・エミュでの再現、入力猶予、実時間、現行RTAで使うバージョンへの適用は未確認。Wikiとの照合範囲は各節のリンク先。
+
+## Moon Escapeの門を移動中に攻撃する
+
+- **対象** — 1P Any%などのMoon Escape最終部屋。
+- **確認した挙動** — 4本目の柱が崩れ始めると、門はパンチと炎の壁命中を受け付ける。1発目が柱の崩壊演出に割り込むと透明壁が残り、外から炎を当てて門を攻撃し続けられる。門への6発目が5発目の演出完了より早い場合、床を下げるスイッチが飛ぶ。脱出用pylonの起動スイッチは17発目の演出完了時に別途入る。1.3.0でも門の攻撃受付と床の切り替えの構造を照合済み。
+- **試行** — 4本目の柱への最後の一撃を起点に、現行手順、門への早い初撃、6発目の早当てを比較する。pylonへのbindと発射を記録し、透明壁が残って中央へ入れない時間も含めて測る。
+- [1.0.0の門の処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L102971-L103190)・[1.3.0との照合](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/moon_basement_invisible_wall_opus.md)・[透明壁の公開報告](https://www.reddit.com/r/SuperMarioOdyssey/comments/12h4hn5/)・[MASTERの見えない壁の記述](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#206-object由来の見えない壁moon-kingdom地下-100-code)
+
+## MetroのRC籠で降車位置を使う
+
+- **対象** — Remotely Captured Carを取るルート。既知のScooter Clipでは乗車したまま車体を傾けてMarioの頭の判定を籠に入れる。
+- **確認した挙動** — 車体の接地衝突を集計した結果、前後両方の球に接触があると、降車時にMarioを車体のローカル座標 `(0, 50, -80)` に置いて衝突状態をリセットする。降車の受付はそのフレームの通常の車体姿勢更新より早い。
+- **試行** — 籠の端に車体後方を向け、籠方向にスティックを入れながらZLで降車する。通常の傾け、降車のみ、傾け直後の降車を同じ開始位置から比較する。候補地点での前後両球の接触、次フレームの押し戻し、Moon取得と入力猶予を記録する。
+- [Scooter Clip](https://smo.wiki/Scooter_Clip)・[降車処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L106701-L106776)・[衝突状態のリセット](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L63031)
+
+## MetroのHigh-Rise Buildingで回転バーから建物側へ離脱する
+
+- **対象** — All MoonsのHanging from a High-Rise。WikiにはシークレットMoon側から屋上へ行くMetroidと2P Skewがある。
+- **確認した挙動** — バーにぶら下がる `GrabCeil` 中は通常の移動衝突による押し出しが省かれる。バーの移動に追従し、離脱時は姿勢と衝突状態を更新する。
+- **試行** — 1組目の回転架台で建物に近い赤いバーを掴み、建物への最接近を前後して建物側へ振ってA/Bで離脱する。壁の反対側に残れるか、バーを1本飛ばして次の足場へ届くかを確認する。同じバーを掴んでから同じ足場に着地するまでを比較する。
+- [High-Rise Building](https://smo.wiki/High-Rise_Building)・[バーの場所と通常手順](https://primagames.com/eguides/super-mario-odyssey-eguide/metro-kingdom/power-moon-locations)・[衝突処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3004-L3270)・[離脱処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L69955-L70127)
+
+## SandでBullet Billを手放して木箱を壊す
+
+- **対象** — Reverse Jaxi後のInside a Block Is a Hard Place。
+- **確認した挙動** — 手動解除後のBullet Billは機首方向に加速しながら飛行を続ける。壁へ十分に向かって衝突すると爆発の判定を送る。
+- **試行** — 木箱への直線が通った時点でZL解除し、弾が向かう間にMarioをMoonの出現位置へ寄せる。現行の誘導手順と、同じ足場からMoon取得までを比較する。箱に届く高度、解除後の減速、誘導ルートに対するCaptureの所要時間も含める。
+- [Reverse Jaxi Skip](https://smo.wiki/Reverse_Jaxi_Skip)・[解除後の飛行](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L62810-L62855)・[衝突時の爆発](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L62676-L62717)
+
+## Ruined Dragonの弱点を2P Cappyで叩く
+
+- **対象** — 2PのRuined Dragon戦。Marioを弱点の真上に運ぶ時間を省ける可能性がある。
+- **確認した挙動** — 兜が外れ、頭の当たり判定が対象で、ダウン中の `Tired` か起き上がり予備動作の `UpSign` なら、竜はMarioのGround Poundに加えて `CapHipDrop` を受け付ける。CappyはGround Poundによる接地時、接触した地面のセンサーへその判定を送る。
+- **試行** — 最初のダウンで最後の杭を抜き、Marioを弱点から離したまま、2P Cappyを弱点の真上から落とす。通常手順と杭が抜けてからダメージが入るまでを測る。
+- [通常のRuined Dragon戦](https://www.mariowiki.com/Ruined_Dragon)・[竜のダメージ判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_boss.c#L35051-L35110)・[Cappyの接地判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L26403-L26426)
+
+## Pokioで回転輪からすぐ再突きする
+
+- **対象** — Bowser’s KingdomのOuter Wall。All MoonsのSpinning Towerでも同じ組み合わせを試せる。
+- **確認した挙動** — Pokioは刺した面の位置と法線を毎フレーム更新する。刺さりのstep 20以降に振り、曲げが0.7以上なら、逆曲げ方向の水平速度成分は37.5u/fr。振りで飛び出した直後からX/Yで再突きできる。振りジャンプ自体は公開済み。
+- **試行** — Outer Wall上段の回転輪で次の固定壁が見え始める位相から振りと再突きを重ね、中継の刺しを1回省けるか確認する。Spinning Towerでは最初の回転ブロックの外角から次の固定ブロックが候補。
+- [Pokio Skip](https://smo.wiki/Pokio_Skip)・[Spinning Tower](https://smo.wiki/Spinning_Tower)・[Pokioの振り操作](https://mario.mtwildwood.net/odyssey/captures/pokio/)・[刺さりと振りジャンプ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L118711)・[再突き](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L118366)
+
+## SeasideのTimer Challenge 1を2P Cappyで開始する
+
+- **対象** — Seaside Kingdom Timer Challenge 1（#27）。Hot Spring Island南側の海底に赤いスイッチと8-bit土管がある。
+- **確認した挙動** — `HipDropSwitchTimer` はCappyの `CapHipDrop` を受けて起動動作へ移る。スイッチへの判定が通ると、Marioの位置にかかわらず同じ起動処理に入る。この地点の配置と水中でのCappyの到達は未照合。
+- **試行** — Cappyを赤いスイッチへ落としながら、Marioは土管入口へ先行する。通常のMarioによるGround Poundと、海底の割れ目に入ってからMoon取得までを比較する。Cappyが水中でスイッチの上面に届くかを最初に確認する。
+- [通常のTimer Challenge 1](https://primagames.com/eguides/super-mario-odyssey-eguide/seaside-kingdom/power-moon-locations)・[2P Cappyの操作](https://smo.wiki/2P)・[スイッチの判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L84019-L84067)
+
+## 照合で絞れた条件
+
+- **Cookatiel** — 空中Ground Poundのオブジェクト向け攻撃判定は、ボスが直接ダメージに使うGround Poundの判定と異なる。Lava Bubbleで腹に当てて吐くまでの待ちを短縮する手順はWiki掲載済み。 [Cookatiel](https://smo.wiki/Cookatiel)・[ボス側の判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_boss.c#L26279-L26364)・[Mario側の送信処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L37641-L37680)
+- **Globe storage** — 1.0.0ではCappyを地球儀に載せた時点の未投入Moon数を保存し、クリア前の投入と解放判定に使う。最後の必要Moonを取る前に地球儀へ仕込む案は、追加分をそのまま投入できる前提が成立しない。 [Globe storage](https://smo.wiki/Globe_storage)・[Moon数を記録する処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L148956-L149024)・[投入を確定する処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L150587-L150655)

@@ -9,6 +9,7 @@ Super Mario Odyssey TASの技術reference。本文は [MASTER（本文はこの1
 - 状態ラベル（`[Wiki]`、`[Movement Data]`、`[Current code]`、`[Discord観測]`、`[Game code 1.0.0]`、`[Game code推定]` 等）の定義はMASTERの[状態ラベルの定義表](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#情報の状態ラベル)。
 - ゲームコード解析（RE）での裏付けは、MASTER本文の各節末尾の `RE裏付け:`（一致 / 差異）と `[未RE]` に書かれている。未RE項目は `grep -n '未RE' SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md`、裏付け済みの記載は `grep -n 'RE裏付け:' SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md` で探せる。未REの作業リスト（優先度A/B/C、MASTERの節、関係する関数）は [未RE作業リスト](research/re-todo.md)。
 - 原資料: [Discord export（5 channel、変更・整形上書き禁止）](sources/discord/raw)。[監査前の旧版](SMO_TAS_Technical_Reference_MASTER_pre_audit.md)は参照のみ。
+- [RTA向けグリッチ・短縮候補](research/rta-glitch-candidates.md)に、コードで確認した挙動、試す区間、比較する入力を記録している。
 
 カテゴリーREADMEの辞書の「RE裏付け」列: **済** = 主要な主張がゲームコードで確認済み / **部分** = 一部だけ確認済み、定数の一致のみ、または差異あり / **未RE** = RE資料で未解析 / **—** = tool仕様でRE対象外。MASTERの `RE裏付け:` / `[未RE]` の記載に従って付けた。
 
