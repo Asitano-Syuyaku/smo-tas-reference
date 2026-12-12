@@ -11,6 +11,10 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 
 | 用語・略語 | 正式名と説明 | 内部名 | MASTERの節 | RE裏付け | 元ソース |
 |---|---|---|---|---|---|
+| TempSaveData / ＋メニュー | 一時データとロード制限 | setPlayingFileId | [§24.10 TASの巻き戻しとセーブ](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2410-tasの巻き戻しとセーブ) | 部分 | [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) |
+| シナリオ開始カメラ | 実行時の再生済み判定 | isPlayScenarioCamera | [§24.11 シナリオ開始カメラの復元](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2411-シナリオ開始カメラの復元) | 部分 | [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) |
+| クリッピング球 | 描画登録と既定半径300 | ClippingActorInfo | [§30.6.1 クリッピング球と描画](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#3061-クリッピング球と描画) | 部分 | [ObserverCamera の球判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/camera/ObserverCamera.cpp) |
+| 初回movementのRNG | 再入場時の消費差 | SeRequest / BirdGatheringSpotDirector | [§30.8 再入場直後の乱数消費](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#308-再入場直後の乱数消費) | 部分 | [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) |
 | 状況別の更新 | pause・map・demo・hitstop・load中に何が止まり何が進むか | `Scene::movement`, `StageScene::control` | [§29.5 状況別: 何が止まり何が進むか](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#295-状況別-何が止まり何が進むか) | 部分（DemoTalk等は未RE） | [時間停止・ポーズ・デモ資料の要点][ss]、[1フレームの呼び出し順と状況別の更新][fl-main]、[Wiki「Pause buffering」](https://smo.wiki/Pause_buffering)、[Wiki「Snapshot buffering」](https://smo.wiki/Snapshot_buffering)、[Wiki「Moon animation skip」](https://smo.wiki/Moon_animation_skip) |
 | hitstop | scene stop。攻撃hit等でsceneを数frame止める。停止中のtriggerはMarioに読まれない。調べたreactionはどれも delay 2 で停止frame数 = `StopSceneFrame`（踏みつけ・Cappyのhitは2 frame、boss 10〜20。actor別の表あり） | `al::SceneStopCtrl`, `StopSceneFrame` | [§29.6 ヒットストップ（scene stop）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#296-ヒットストップscene-stop) | 部分（停止frame数は実機未計測。actor別の値はromfs 1.3.0推定） | [hitstop（SceneStopCtrl）の仕組み][ss-hit] |
 | menu / snapshotの開始判定 | ポーズ・マップ・スナップショットを開く判定の順序 | `StageScene::exePlay` | [§29.7 メニュー / スナップショット / デモの開始判定順](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#297-メニュー--スナップショット--デモの開始判定順) | 済 | [ポーズ・マップ・スナップショットの判定][ss-pause] |
@@ -50,6 +54,10 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 
 | 知りたいこと | MASTERの節 | 元ソース |
 |---|---|---|
+| ＋メニュー中にFile > Loadを使えないのはなぜか | [§24.10 TASの巻き戻しとセーブ](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2410-tasの巻き戻しとセーブ) | [File > Load の制限](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/devgui/homemenu/HomeMenuFile.cpp) |
+| 開始カメラの記録はいつ消えるか | [§24.11 シナリオ開始カメラの復元](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2411-シナリオ開始カメラの復元) | [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) |
+| ObserverCameraに映るactorは更新中か | [§30.6.1 クリッピング球と描画](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#3061-クリッピング球と描画) | [ObserverCamera の球判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/camera/ObserverCamera.cpp) |
+| 乱数を復元しても最初のframeでずれるのはなぜか | [§30.8 再入場直後の乱数消費](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#308-再入場直後の乱数消費) | [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) |
 | Moonを取った後、操作が戻ってからPlay扱いになるまで | [§29.12 Moon取得の記録とautosave（1.0.0 code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2912-moon取得の記録とautosave100-code)、[§29.8 デモ（cutscene）の仕組み](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#298-デモcutsceneの仕組み) | [smo-practice-3 ムーン取得後のnoclip調査](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/noclip_after_shine_get.md) |
 | 国間移動の行き先とデモはどう決まるか | [§29.13 国間移動（Odyssey飛行）とHomeStatus（1.3.0 code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2913-国間移動odyssey飛行とhomestatus130-code) | [smo-practice-3 reset stage第2段](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage2.md) |
 | 新しい国に着いたときの初到着デモ・scenario cameraが出る条件 | [§29.14 初到着デモ・scenario camera・到着会話（1.3.0 code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2914-初到着デモscenario-camera到着会話130-code) | [smo-practice-3 初到着の解析](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_first_arrivals_fable.md) |
@@ -106,6 +114,8 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | Moon取得のDemoEnd区間は何frameか（どのlayoutを待つか） | [§29.12 Moon取得の記録とautosave（1.0.0 code）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2912-moon取得の記録とautosave100-code)、[§29.5 状況別: 何が止まり何が進むか](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#295-状況別-何が止まり何が進むか) | [1.0.0 グループ別decompile `re100_scene.c`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c) |
 
 ## 元ソース
+
+LunaKit（port/smo130） [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) / [版別の実行時データ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/include/compat/Layout.h) / [描画登録の解除と復帰](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/include/camera/ObserverClippedDraw.h) / [ObserverCamera の球判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/camera/ObserverCamera.cpp)
 
 ゲームコード解析の元ソースは、LunaKit RE（private、commit `0d3eb30`、SMO 1.0.0）と smo-practice-3（private、commit `b8da10a`、大半はSMO 1.3.0）。全体の一覧は[索引トップの元ソース一覧](../../README.md#元ソース一覧)。
 
