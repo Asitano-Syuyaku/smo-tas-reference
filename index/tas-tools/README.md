@@ -36,7 +36,6 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 | 知りたいこと | MASTERの節 | 元ソース |
 |---|---|---|
 | 巻き戻しでセーブ以外に何を戻すか | [§24.10 TASの巻き戻しとセーブ](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2410-tasの巻き戻しとセーブ) | [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) |
-| 砂の国の出口で導入カメラが再生されるのはなぜか | [§24.11 シナリオ開始カメラの復元](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2411-シナリオ開始カメラの復元) | [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) |
 | Coyote（足場外の猶予）は何frameか | [§3.4 Running Coyote](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#34-running-coyote)、[§3.5 Crouch Coyote / Long Jump前の猶予](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#35-crouch-coyote--long-jump前の猶予)、[§3.6 Moonwalk Coyote（VC上の別state）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#36-moonwalk-coyotevc上の別state)、[§3.7 Waiting-state Coyote](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#37-waiting-state-coyote)、[§23.5 VC Coyote model](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#235-vc-coyote-model) | Wiki / VC |
 | Vectoringで最適なstick角は | [§5.1 基本](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#51-基本)、[§5.2 一般acceleration式](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#52-一般acceleration式)、[§5.5.3 Low-speedからのVectoring最適化](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#553-low-speedからのvectoring最適化)、[§23.2 Calculate / Solve](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#232-calculate--solve)、[§23.3 Initial Velocity Angle +90°](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#233-initial-velocity-angle-90) | [Wiki「Vectoring」](https://smo.wiki/Vectoring) |
 | CBが復活（refresh）する条件 | [§10.3.1 Refresh flags](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1031-refresh-flags)、[§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性)、[§24.9 TP後のMarioの状態](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#249-tp後のmarioの状態) | [TP（demo puppet経由）後の状態][pp-tp] |
@@ -68,7 +67,7 @@ MASTERは長いので、下の表のリンクから該当する節だけを読�
 
 ## 元ソース
 
-LunaKit（port/smo130） [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) / [File > Load の制限](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/devgui/homemenu/HomeMenuFile.cpp)
+LunaKit（port/smo130） [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp)
 
 ゲームコード解析の元ソースは、LunaKit RE（private、commit `0d3eb30`、SMO 1.0.0）と smo-practice-3（private、commit `b8da10a`、大半はSMO 1.3.0）。全体の一覧は[索引トップの元ソース一覧](../../README.md#元ソース一覧)。
 

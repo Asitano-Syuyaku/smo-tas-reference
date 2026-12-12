@@ -6954,15 +6954,11 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 | `TempSaveData` | `setPlayingFileId` で両方の一時データが消える。国間移動で入れ替わる2組のworld・scenarioと、world / minigame / scenario別のobjectのstage名・IDを退避する。 |
 | その他の実行時状態 | コイン数・HP・最大HP増加状態を別に記録する。入力もhold・trigger・release・repeatとrepeatの待ち時間を戻す。乱数は§30.8参照。 |
 
-[実行log 1.3.0] ゲームの＋ボタンのポーズメニューを開いたままLunaKitのFile > Loadでsceneを終了すると、ロード画面から進まなかった。このためメニュー中はこの操作を無効にしている。[未RE] 待ちが解消しない内部条件は未確認。
-
-元ソース: [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) / [セーブ関数の版別対応](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/syms/rewind.sym) / [File > Load の制限](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/devgui/homemenu/HomeMenuFile.cpp)
+元ソース: [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) / [セーブ関数の版別対応](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/syms/rewind.sym)
 
 ### 24.11 シナリオ開始カメラの復元
 
 [Game code 1.3.0] `GameDataFile::isPlayScenarioCamera` は開始カメラを再生済みかどうかを実行時のバイト列で判定する。`resetScenarioStartCamera` で記録が消えるため、セーブを読み直しても元の入場時と同じ分岐になるとは限らない。
-
-[実行log 1.3.0] ミニステージから `SandWorldHomeStage` に戻る場面を巻き戻すと、出口のカメラの代わりに国の導入カメラが再生され、最初のframeからずれた。LunaKitは両版とも `GameDataHolder::startStage` の呼び出し直後に16 byteを記録し、同じfile・stage名・scenarioへの再入場時に同じ位置で書き戻す。
 
 元ソース: [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) / [版別の実行時データ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/include/compat/Layout.h)
 
@@ -8640,9 +8636,7 @@ alの乱数APIは、どれも基本1回だけ乱数を進めて変換する。�
 
 LunaKitは両版で `GameDataHolder::startStage` の呼び出し前に共有乱数の4語を復元する。配置やactor初期化でも抽選があるため、最初のmovementの入口で乱数を合わせても、既に決まった配置や行動は戻らない。
 
-[実行log 1.3.0] ミニステージから戻る入場を再現した際、最初のmovementの入口で状態が一致しても、終了時にはチェックポイント4058で再生側が9回多く、3146では3回の差があった。初回movement中には効果音の新規要求 `al::SeRequest::setNew` による2〜3回の消費も観測された。この回数は全効果音に共通する固定値とは限らない。
-
-[Game code 1.0.0] `BirdGatheringSpotDirector::execute` はカメラ位置と各地点のclip判定に応じて抽選する（§30.6）。[Game code推定] 再入場時にカメラが違えば鳥の抽選回数も変わりうる。[未RE] 1.3.0の差を生んだ最初の要求元、効果音名、鳥の抽選が占める回数は未特定。
+[Game code 1.0.0] `BirdGatheringSpotDirector::execute` はカメラ位置と各地点のclip判定に応じて抽選する（§30.6）。[Game code推定] 再入場時にカメラが違えば鳥の抽選回数も変わりうる。[未RE] 1.3.0で入場直後の初回movementに乱数を引く要求元、効果音名、鳥の抽選が占める回数は未特定。
 
 元ソース: [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp)（初回movementの呼び出し元別計測） / [共有乱数の取得](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/include/smo-tas/TasRandom.h) / [1.0.0の乱数初期化](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/01_rng_core.md)
 
