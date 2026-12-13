@@ -2,6 +2,38 @@
 
 2026-12-13時点の調査メモ。特記のないコード根拠はSMO 1.0.0。各手順の実機・エミュでの再現、入力猶予、実時間、現行RTAで使うバージョンへの適用は未確認。Wikiとの照合範囲は各節のリンク先。
 
+## Any%・BowserのSmart Bombingで発射直後の初弾を横へ押す
+
+[Smart Bombingの進行条件](https://smo.wiki/3_to_4)に関わる5枚のうち、ブロック内のShardが対象。**発射前から砲口の横にCappyを置き、弾が地形と衝突し始める前にブロック側へ押す**。初弾を追って投げ返す移動や次弾待ちを省けるかを試す。既存走法との差と新規性は未確認。
+
+**romfs 1.3.0** — `SkyWorldWallZoneMap.szs` の配列要素1（先頭0）で、obj1683が数えるobj1666の `StoreObj` はobj1884。Zone内の座標は以下のとおり。2基とも+X向き、Speed 15、StartDelay 0、WaitFrame 150で、obj1955からobj1956を経て同じ起動信号を受ける。
+
+| 対象 | 配置座標 | ブロックとのZ方向の差 |
+|---|---|---|
+| ブロック obj1884 | (30800, 9150, -43150) | 0 |
+| 砲台 obj1806 | (30800, 9350, -43500) | 350 |
+| 砲台 obj1421 | (30800, 9350, -42600) | 550 |
+
+`ReflectBomb` のExplosion半径は200、`SkyWorldBreakParts000` のBody半径は175（Y補正+100）。この2球に限ると中心間距離375が目安。obj1806側でもZ差350を維持すると、XY平面で許されるずれは約135まで。実際の発射位置は砲台原点からずれるため、原点だけで爆風が届くとは判断できない。ブロックの `InitShineChipStorage.byml` は `AppearDelayTime=8`。
+
+**[Game code 1.0.0]** 砲台はStandBy中に弾を毎回 `BombPos` へ置き、step 30以上でLaunchへ遷移する。待機弾のBodyは爆発などには反応するが、CapReflectは受けない。発射時に弾のセンサーを有効にしてExplosionだけを無効にする。Shoot中のBodyはCapReflectでY速度を消し、吹き飛ばし速度を加える。地形衝突を有効にするのはShootのstep 10。したがって調べる区間は**Shootのstep 0〜9**。この10ステップ全てで帽子が当たる保証はない。
+
+**試行** — obj1806の砲口の−Z側から弾を+Z側へ押す。帽子を先に滞空させる場合と、発射直後に当てる場合、step 10以降に当てる場合を比較する。接触時の弾の座標、Z速度の符号、ブロック破壊、Shard取得を別々に記録する。帽子の待ち時間も含め、共通の進入地点から5枚目取得までが縮むかを見る。
+
+[砲台の準備と発射](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L91701-L91818)・[待機と発射の切替](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L90940-L91014)・[弾の受信判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L90758-L90878)・[地形衝突](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L91048-L91101)・[爆発判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L91254-L91280)
+
+## Any%・Capの塔でカエルの解除と扉への投げを早める
+
+[Inside Top-Hat Tower](https://smo.wiki/Inside_Top-Hat_Tower)をカエルで登る場合の候補。最終ジャンプの下降中、着地前に解除して扉を開け始められるかを試す。
+
+**romfs 1.3.0** — `CapWorldTowerStageMap.szs` のScenario1では、SwitchOnArea obj1482（−1803, 7150, −2446、概数）がobj1481をONにし、解除禁止エリアobj1359のSwitchKillにつながる。ほぼ同じ位置のHackerCheckKeepOnArea obj1103は別のobj1105につながる。扉obj1064は (−1750, 7250, −3350)。
+
+**[Game code 1.0.0]** 解除入力には天井チェックがあり、続いて `tryEscapeHack` が解除禁止の問い合わせを通過するとCancelHackを送る。カエルが問い合わせに使うのは本体の座標。CancelHack受信時は空中でも処理があり、カエルの鉛直速度を消す。扉は開けられる状態ならCapTouchWallとCapReflectのどちらでも開く処理へ進む。
+
+**試行** — Xを−1750付近に揃え、−Z方向へ進む。obj1481がONになる前後2FでZLを押す時点をずらし、解除後すぐ扉へ帽子を投げる。解除成功、扉の反応、部屋遷移を記録し、着地解除と比較する。スイッチと解除判定の更新順、空中でのエリア進入可否、既存の最速手順との差は未確認。
+
+[解除入力](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L36682-L36712)・[解除禁止の問い合わせ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L51176-L51209)・[カエル側の判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L147788-L147869)・[扉の反応](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L60128-L60209)
+
 ## MetroのRCレースで#32を残したまま#73を出す
 
 All MoonsなどでMoon Rock解放後に両方を取る場合、1戦目の報酬を取りに行ってNPCへ戻る往復を省ける可能性がある。[SMO WikiのMetro一覧](https://smo.wiki/Metro_Kingdom)はRC Car Champ!（#73）の前提にRC Car Pro!（#32）を挙げ、[Primaの攻略](https://primagames.com/eguides/super-mario-odyssey-eguide/metro-kingdom/power-moon-locations)も#32を先に取る手順を示す。検証点は**#32を出現させただけで次のレースに進めるか**。
@@ -29,6 +61,8 @@ All MoonsなどでMoon Rock解放後に両方を取る場合、1戦目の報酬�
 - **確認した挙動** — 4本目の柱が崩れ始めると、門はパンチと炎の壁命中を受け付ける。1発目が柱の崩壊演出に割り込むと透明壁が残り、外から炎を当てて門を攻撃し続けられる。門への6発目が5発目の演出完了より早い場合、床を下げるスイッチが飛ぶ。脱出用pylonの起動スイッチは17発目の演出完了時に別途入る。1.3.0でも門の攻撃受付と床の切り替えの構造を照合済み。
 - **試行** — 4本目の柱への最後の一撃を起点に、現行手順、門への早い初撃、6発目の早当てを比較する。pylonへのbindと発射を記録し、透明壁が残って中央へ入れない時間も含めて測る。
 - [1.0.0の門の処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L102971-L103190)・[1.3.0との照合](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/moon_basement_invisible_wall_opus.md)・[透明壁の公開報告](https://www.reddit.com/r/SuperMarioOdyssey/comments/12h4hn5/)・[MASTERの見えない壁の記述](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#206-object由来の見えない壁moon-kingdom地下-100-code)
+
+**Any%での計測点** — 1.3.0の `MoonWorldBasement004ZoneMap.szs` では門のSwitchBreakEndOn（obj3590）が外周側の可動床と落石の位置変更に、SwitchBreakFinalOn（obj3418）が中央床と電線obj3582のSwitchStartにつながる。電線のDemoAppearStepは120。1.0.0の[電線の起動・接触・演出処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L129391-L129526)では、出現準備と出現演出中は接触で入れず、指定step以上でWaitへ移る。6発目で床の移動を防げても、電線の演出短縮は見込めない。最終打撃時に中央へ寄せておき、Wait移行から電線に入るまでの遅れを比較する。
 
 ## MetroのRC籠で降車位置を使う
 
