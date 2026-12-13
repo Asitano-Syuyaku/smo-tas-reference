@@ -3613,6 +3613,14 @@ HCT可能期間: Cappyの `ThrowBrake`（Up/Down throw は `ThrowRollingBrake`�
 - targetがあればその位置へ向かう。無ければ**縦横のうち大きい方の成分だけの方向**（上下左右の4方向）へ向け、さらに**スティック入力中なら元の投げ方向を足した斜め前**へ向ける。
 - `ThrowAppend` では速度 `getThrowSpeedAppend()`（通常は `最高速度`、3投目・竜巻は `連続投げ速度`）で `floor(距離 / 速度)` frame進んでから `Return`。距離は**target有り 500u / 無し 300u**（`sThrowRangeAppend`）。
 
+[Game code 1.0.0] **斜めhoming（1P）**。元の投げ方向を `F`、上記の補正後の横軸を `R`、上方向を `U`、正規化した振り方向を `(x, y)` とする。target探索には `normalize(F + 2xR + yU)` を使う。斜めに振ると探索には縦横両方が効き、横成分は2回加算される。
+
+両方の探索でtargetが無いときは、`|x| > |y|` なら `D = xR`、**同値を含む**それ以外は `D = yU` を選ぶ。移動入力が有効で長さが **0.1以上**（`PlayerInput::isMove()`）なら進行方向は `normalize(F + D)`、それ以外は `normalize(D)`。スティックの向きや倒し量はこの加算の有無にしか使わない。正規化できない場合は `F` に戻る。
+
+したがって通常投げで `F` と選んだ軸が直交する単位ベクトルなら、移動入力ありで元の投げ方向から曲がる角度は `atan(max(|x|, |y|))`。真横・真上・真下に振れば45°、縦横が同じ強さなら上または下へ約35.26°になる。移動入力なしで斜めに振っても、target無しでは上下左右の1軸だけに進む。
+
+元ソース: [探索と進行方向の分岐](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L21266-L21360) / [振り方向の正規化](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/re-batch/analyzer/README.md#L30) / [移動入力の長さ判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L51990-L52015) / [入力無効時の扱い](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L53181-L53192)
+
 RE裏付け: 一致（1.0.0 decompile）。探す範囲（250u・90° / 80°、無ければ 180° / 180°）、振り方向の縦成分を投げの上・横成分を横軸へ割り当てる作り方、`floor(距離 / 速度)` frame進んで `Return` は同じ。補足: 横軸の左右の反転は「カメラの右と横軸が逆向き、かつ横軸がカメラの上と15°以内に並んでいないとき」に行う（`cos15°` の判定）。転がし投げの後のHCTでは、「投げの上」の代わりに「投げ方向 × 投げの上」を重力と逆向き（上）側へそろえたものを上方向に使う。[Game code 1.0.0] — 元ソース: [bulk `tryAppendAttack`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L21157-L21417) / [bulk `exeThrowAppend`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L23025-L23150)
 
 元ソース: [HackCap.cpp L4772–4864（`tryAppendAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L4772-L4864) / [L2710–2753（`exeThrowAppend`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L2710-L2753) / [L106–113（距離のテーブル）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L106-L113)
@@ -3882,7 +3890,7 @@ Cheep Cheep など、この表に無いcaptureは `HackerJudgeNormalFall` を使
 - capture中の移動は一歩ごとのnerveに分かれている: `HackMove` → `HackMoveAfter` → `HackMoveGround` → … → `HackMoveEnd`（ほかに `HackTurn`・`HackJump` 系）。
 - 歩きのanimationは左右の一歩（`MoveL` / `MoveR`、`MoveAfterL` / `MoveAfterR`）で、それぞれ Walk / Run / Dash の3つをblendする。blendの再生速度を計算する関数（`TRexFunction::calcBlendAnimFrameRateByIndex`）がある。
 - 移動が一歩単位のnerveとanimationのblendで作られているなら、速さは一歩の中で変わり、一定の値にならない。Discordの観測と整合する [推定]。
-- [未RE] 一歩の中の速度の式（`TRex::exeHackMove` / `exeHackMoveAfter` / `exeHackMoveGround` / `movement`。どれもNotDecompiled）。
+- 一歩の中の速度の式は、以下の3つのnerveについて確認した。
 
   → 部分解決 [Game code 1.0.0]（decompではNotDecompiled。Ghidra decompile、`TRex::exeHackMove` / `exeHackMoveAfter` / `exeHackMoveGround`、名前の無い関数 `0x195040` / `0x194e4c` / `0x1953f8`）: 一歩は「`HackMove`（踏み出し）→ 足が着く → `HackMoveAfter` または `HackMoveGround`」と進み、**前へ加速するのは `HackMove` の間だけ**。
 
@@ -3903,9 +3911,17 @@ Cheep Cheep など、この表に無いcaptureは `HackerJudgeNormalFall` を使
 
   - animation は「歩き」と「走り/Dash」の2つを blend し、Y/X を hold して前へ入力していると走り側へ毎frame寄せる（0.3 の lerp を2回）。再生速度も blend の重みで変わる（`0x194e4c`）。
   - **足が着くたびに速度が `×(0〜0.6)` に切られ**（歩きの重みが1なら0、走りの重みが1なら ×0.6）、`HackMoveAfter` / `HackMoveGround` は減衰だけなので、速さは一歩ごとに「踏み出しで上がり、着地で落ちる」を繰り返す。Discord の「dinoは一定速度で走らない」（Xiivler・PlacidMink）と一致する（RE裏付け: 一致）。
-  - `表[…]`（歩き・走りの加速、重力、減衰、animの再生速度）は実行ファイルのデータ領域の表（通常・水中・別の種類の3つ）にあり、Ghidra の疑似Cでは値を読めない [未RE]。
+  [Game code 1.0.0] `表[…]` の値は次のとおり。配置引数 `ParamType`（既定0）で陸上の表を選び、`isInWater` が真なら水中の表を優先する。SMO 1.0.0のデータ領域で確認すると、水中と陸上の `ParamType = 1` は別々の表に同じ値を持つ。
 
-  元ソース: [LunaKit Ghidra 1.0.0（`TRex::movement`・`exeHackMove`・`exeHackMoveAfter`・`exeHackMoveGround`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L1045-L1589) / [LunaKit Ghidra 1.0.0（加速 0x195040）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L106411-L106546) / [LunaKit Ghidra 1.0.0（blend 0x194e4c）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L106331-L106390) / [LunaKit Ghidra 1.0.0（足が着いたとき 0x1953f8）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L106547-L106618)
+  | 条件 | 歩き加速 | 走り加速 | 重力 | 減衰 | anim再生倍率 |
+  |---|---:|---:|---:|---:|---:|
+  | 陸上、`ParamType ≠ 1` | 2.25 | 4.5 | 1.5 | 0.9 | 1 |
+  | 陸上、`ParamType = 1` | 2 | 3.5 | 1.2 | 0.9 | 0.75 |
+  | 水中 | 2 | 3.5 | 1.2 | 0.9 | 0.75 |
+
+  例えば通常の陸上で正面に走ると、`HackMove` 中は平地で壁に当たらなければ毎frame前方速度が `(v + 4.5) × 0.9` になる。`HackMoveAfter` は水中でも重力1.5・縦減衰0.98が固定で、表から使う減衰は水平成分だけ。anim再生倍率は `HackMove` ではblendで求めた再生速度に掛ける。
+
+  元ソース: [配置引数 `ParamType`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L103815-L103817) / [3つの表の初期化](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L110313-L110330) / [LunaKit Ghidra 1.0.0（`TRex::movement`・`exeHackMove`・`exeHackMoveAfter`・`exeHackMoveGround`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L1045-L1589) / [LunaKit Ghidra 1.0.0（加速 0x195040）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L106411-L106546) / [LunaKit Ghidra 1.0.0（blend 0x194e4c）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L106331-L106390) / [LunaKit Ghidra 1.0.0（足が着いたとき 0x1953f8）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L106547-L106618)
 
 #### 8.11.4 Shiverian Racer（雪玉）の当たり判定
 
@@ -8866,7 +8882,7 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
 - **Uncapture**（`PlayerStateEndHack`）: capture終了のparameterが速度を直接渡さないとき、速度 = `倍率 × (5 × 水平の向き + 20 × 上)`。最初のframeに重力 `JumpGravity` 1.5 が掛かるので、表の **Initial vY 18.5 = 20 − 1.5**、水平の既定 **5** と一致。空中移動は水平の下限 `NormalMaxSpeed` 14（Appendix Aの `max(v0,14)`）、重力 1.5、延長frame数と倍率はcapture側のparameter（`HackEndParam`）。capture側が速度そのものを渡す経路もある。
 - **Rainbow Spin** = 空中で帽子を受け止めたときの **`PlayerStateCapCatchPop`**（§8.8 Cap Return Spin と同じstate、animation `JumpCapCatchAir`）[Game code推定: 名前の対応。数値はすべて一致]: 跳躍力 `CapCatchPopPower` **10**、重力 `CapCatchPopGravity` **0.8**（表の 9.2 = 10 − 0.8、重力 .8）、水平の上限と下限は `SpinAirSpeedMax` **7**（Appendix Aの `min(v1,7)`・7）。animationが終わり、かつ **step 30以上**で終わる（表の「31f後Falling」）。
   月面は `PlayerConstMoon` が `CapCatchPopGravity` だけを **0.6** に上書きし（跳躍力 10 と水平 7 は同じ）、Vector Calculator の月面の重力 0.6 と一致する [romfs 1.3.0推定]（`ObjectData/PlayerActorHakoniwa.szs` の `PlayerConstMoon.byml`）。RE裏付け: 一致（VC）。
-- **Pole（capture、`HackFork`）の flick** [Game code 1.0.0]（decomp master `HackFork::shoot`（NonMatchingMinor: 命令の順序と register だけの違い）・`exeHackBend`・`trySwingJump`）: Pole の capture から飛び出す速さは定数で、ActorParam ではない（romfs（1.3.0推定）`ObjectData/HackFork.szs` に ActorParam は無い）。通常の flick は **55.7**、振りで発射した（または引いている途中で振った。このときは `mEndHackDelay` = 60）**Swinging Jump は 61.27**。飛ぶ向きは引いた向きの反対で、引ける向きは Pole の軸から **45° 以内**（`getJumpRange`。`LimitterFree` の Pole は 180°）。真下側へ深く引いたときは前方向へ最大 8 の補正が加わる。Vector Calculator の 39.385849 / 43.324432 は、55.7 / 61.27 を45°に引いたときの成分（× cos45°）と float32 で一致する。RE裏付け: 一致（VC の 61.27・39.385849・43.324432）。発射後の Mario 側の空中移動（`endHackAirVelocity` → EndHack）と VC の「15 u/fr 11f」の対応、capture でない Pole（`PoleClimb`）からの jump は [未RE]。VC の「Pole Flick」「Fork Flick」がそれぞれ `HackFork` か `PoleClimb` かは VC のソースで未確認 [推定: `HackFork` の capture 対象が Pole であることは §24.9 の表の `Fork（HackFork）` と archive 名からの判断]。
+- **Pole（capture、`HackFork`）の flick** [Game code 1.0.0]（decomp master `HackFork::shoot`（NonMatchingMinor: 命令の順序と register だけの違い）・`exeHackBend`・`trySwingJump`）: Pole の capture から飛び出す速さは定数で、ActorParam ではない（romfs（1.3.0推定）`ObjectData/HackFork.szs` に ActorParam は無い）。通常の flick は **55.7**、振りで発射した**Swinging Jump は 61.27**。通常の引き始めには、引く向きと Pole の上下どちらかの軸との角度が **45° 未満**であることが必要（`exeHackWait` の内積の絶対値 > cos45°、`getJumpRange`。`LimitterFree` の Pole は 180°）。真下側へ深く引いたときは front の逆向きへ最大 8 の補正が加わる。Vector Calculator の 39.385849 / 43.324432 は、55.7 / 61.27 を45°に引いたときの成分（× cos45°）と float32 で一致する。RE裏付け: 一致（VC の 61.27・39.385849・43.324432）。発射後の Mario 側の空中移動（`endHackAirVelocity` → EndHack）と VC の「15 u/fr 11f」の対応は [未RE]。VC の「Pole Flick」「Fork Flick」がそれぞれ `HackFork` か `PoleClimb` かは VC のソースで未確認 [推定: `HackFork` の capture 対象が Pole であることは §24.9 の表の `Fork（HackFork）` と archive 名からの判断]。
 
   ```cpp
   // HackFork::shoot（発射の速度）
@@ -8877,7 +8893,13 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
   rs::endHackAirVelocity(…, velocity, mEndHackDelay);
   ```
 
-  元ソース: romfs（1.3.0推定）`ObjectData/HackFork.szs` / [master HackFork.cpp L359–388（`trySwingJump`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L359-L388) / [L412–414（`getJumpRange`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L412-L414) / [L428–467（`shoot`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L428-L467) / [L615–660（`exeHackWait` / `exeHackBend`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L615-L660)
+  `HackWait` の全 step と `HackBend` の step 0–15 では `trySwingJump` が優先される。振りを検出したとき、または記録済みの振りの経過カウンタが加算後も 10 以下なら、引く向きを再設定する。`mIsHorizontal` なら真下、それ以外なら水平に設定する。水平なら上の式で水平単位ベクトルに −Y が足され、反転後の水平速度と vY がともに 43.324432 になる。別経路として、`HackBend` で発射準備が済み、引く入力を保ったまま振りを検出すると、`mEndHackDelay` を 60 にして Swinging Jump に移る。この 60 は `trySwingJump` 成功時には設定されない。
+
+  元ソース: romfs（1.3.0推定）`ObjectData/HackFork.szs` / [master HackFork.cpp L359–388（`trySwingJump`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L359-L388) / [L412–414（`getJumpRange`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L412-L414) / [L428–467（`shoot`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L428-L467) / [L612–669（`exeHackWait` / `exeHackBend`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L612-L669)
+
+- **capture しない Pole からの jump** [Game code 1.0.0]（`PlayerStatePoleClimb`）: 側面の待機中と頂上の待機中は、つかんでいる面が有効なら移動・旋回より先に jump を判定する。頂上に上がる途中（`TopStart`）も animation 終了を待たずに跳べる。側面の `Jump` は **step 1 から**、頂上の `TopJump` は **step 0 から** `isPoleJump` と `isEnableTrample` がともに真になる。ここから Mario は空中の遷移判定（`tryChangeNerveFromAir`）に入り、踏みつけも許可される。初速・重力・入力制限が WJ と共通かは [未RE]。
+
+  元ソース: [LunaKit 1.0.0（側面の待機）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L74774-L74807) / [頂上への移行と待機](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L75175-L75268) / [jump と踏みつけの判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L74297-L74367) / [空中遷移](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L35236-L35265)
 
 PlayerConstのgetter名はvtableの並びから当てた [Game code推定]（値が観測と一致することで確認）。
 元ソース: [LunaKit Ghidra 1.0.0（capture終了の速度 `receiveMsg`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L38485-L38516) / [LunaKit Ghidra 1.0.0（`PlayerStateEndHack::exeJump`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L68393-L68449) / [LunaKit Ghidra 1.0.0（`PlayerStateCapCatchPop::exePop`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L67004-L67048) / [master PlayerConst.cpp L251–L252（`CapCatchPop`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L251-L252)
@@ -8957,17 +8979,28 @@ PlayerConstのgetter名はvtableの並びから当てた [Game code推定]（値
 
 **Spin Flower jump**（jump種別13、`JumpSpinFlower` nerve）[Decomp PR #1327 / Matching]（`PlayerStateJump::exeJumpSpinFlower` / `exeJumpSpinFlowerDownFall` / `updateNerveDownFall`）
 
-- 初速は**花の側から届くjump要求の値**（`mJumpMessageRequest->jumpPower`）で、PlayerConstには無い。開始frameに縦成分を捨て、上向きにその値を足す。花の側の値（VCの60、月50）は [未RE]。
+- 初速は**花の側から届くjump要求の値**（`mJumpMessageRequest->jumpPower`）で、PlayerConstには無い。開始frameに縦成分を捨て、上向きにその値を足す。
 
-  → 部分回答 [Game code 1.0.0]: Spin Flower jumpの要求（`rs::sendMsgRequestPlayerSpinJump(…, 跳躍力)`）を送るのは **`CapTrampoline`**（帽子を当てて回す花。配置の `IsMoon` を持つ）と、bossの `CapThrowerCap`。`CapTrampoline` は、Marioの速さが **1.45以上** で花の方へ向かって踏み、前回から待ち時間が過ぎているとき、**`IsMoon` で選ぶ2つの定数**（通常 / 月）を跳躍力として送る。定数そのものはデータ領域にあり、decompileの出力には出ない [未RE: 値]。VCの60 / 50がこの2つに当たると推定 [推定]。`CapThrowerCap` は `lerp(P, 1.3P, 水平距離 / 2300)` で距離に応じて最大1.3倍にする。`CapTrampoline` がSpin Flowerであることは、`IsMoon` と `sendMsgRequestPlayerSpinJump` からの [Game code推定]。
-  元ソース: [LunaKit Ghidra 1.0.0（`CapTrampoline::attackSensor`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L42250-L42321)
+  [Game code 1.0.0] **`CapTrampoline`** は、配置引数 `IsMoon` と踏み方に応じて次の初速を `rs::sendMsgRequestPlayerSpinJump` で送る。数値はSMO 1.0.0のデータ領域にある2つの定数表で確認した。
+
+  | `TrampleHit` での判定経路 | 通常 | 月（`IsMoon`） |
+  |---|---:|---:|
+  | `attackSensor`（速さ1.45以上、再発動の待ち時間が終了） | 60 | 50 |
+  | `receiveMsg`（速さ8.5以上、Rolling・踏みつけ・Sphinx Jump Attack） | 60 | 50 |
+  | `receiveMsg`（速さ8.5以上、`isMsgPlayerAndCapObjHipDropAll` が真） | **68** | **55** |
+
+  いずれも花のstateによる制限があり、接触した側の3次元速度と花へ向かう方向の内積が0以上のときに判定を通る。Hip Drop系で初速が上がるのは、花を踏むときの判定。跳んだ後のFlower Spinpoundの下降初速とは別に決まる。
+
+  `CapTrampoline` がSpin Flowerであることは、`IsMoon` と `sendMsgRequestPlayerSpinJump` からの [Game code推定]。bossの `CapThrowerCap` も同じjump要求を送り、`lerp(P, 1.3P, 水平距離 / 2300)` で距離に応じて最大1.3倍にする。
+
+  元ソース: [LunaKit Ghidra 1.0.0（`IsMoon` の読み込み）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L42174-L42199) / [`CapTrampoline::attackSensor`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L42250-L42321) / [`receiveMsg` のHip Drop分岐](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L42322-L42405)
 
 - 重力は**上昇中は `JumpGravity`**（1.5、月0.4）で、縦速度が0以下になると `SpinFlowerJumpGravity` **0.1**。下降に入ってから **80frame**（`SpinFlowerJumpStayFrame`）は落下上限が `SpinFlowerJumpStaySpeedMax` **1**、その後は `SpinFlowerJumpFallSpeedMax` **8**。上昇中は毎frameこのcounterを80に戻す。
 - 水平は `rs::moveParallelJump`（accel 1、上限 `SpinFlowerJumpVelMax` **9**）。stickを入れていないframeは水平速度×**0.95**（`SpinFlowerJumpNoInputBrake`）。
 - **Flower Spinpound**（GP、`JumpSpinFlowerDownFall`）: 最初のframeに重力方向（下向き）の速度を **15** に設定（`setVelocityToGravity`、月面は0）、以後毎frame +2（月1.5）、上限30。`DownFallFrameMin` 5 frame以上たってGPを離すと、空中ならSpin Flower jumpへ戻る。戻ったときはanimation `SpinJumpLoop` から始まり、下向きに8を足す。
 - 天井に当たると跳ね返す（他のjumpと同じ処理）。接地で終わる。
 
-RE裏付け: 一致（VCの「最初の40f / 月125f」= 初速 ÷ 上昇中の重力 = 60 / 1.5、50 / 0.4。`SpinFlowerJumpDownFallInitSpeed` 15 は下向き）。
+RE裏付け: 一致（通常の踏み方でVCの初速60 / 月50と一致。「最初の40f / 月125f」= 初速 ÷ 上昇中の重力 = 60 / 1.5、50 / 0.4。`SpinFlowerJumpDownFallInitSpeed` 15 は下向き）。
 
 元ソース: [PR #1327 PlayerStateJump.cpp L188–L192（種別13）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L188-L192) / [L713–L781（`exeJumpSpinFlower` / `DownFall`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L713-L781) / [L783–L801（`updateNerveDownFall`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L783-L801)
 
