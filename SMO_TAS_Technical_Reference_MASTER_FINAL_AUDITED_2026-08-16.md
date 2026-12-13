@@ -7713,10 +7713,10 @@ RE裏付け: 差異（Discordは「1 coin・3 coin・heart」。codeは1・2・3
 [Game code 1.0.0]
 
 - デモは actorの要求 → `StageScene::tryChangeDemo` で種類別nerveへ切り替わり、**要求成立の次frameから**動く。
-- Marioはdemo puppet（`startDemoPuppetable`）でstate machineがDemo（中身なし）に固定され、位置・animationはデモ側が動かす。Marioが更新されるかはpuppetではなくStageSceneのデモ種類で決まる（§29.5）。puppet開始時に持ち物は離され、stickの移動方向keep状態はresetされる [推定]。
+- `WithPlayer` 系ではMarioはdemo puppet（`startDemoPuppetable`）でstate machineがDemo（中身なし）に固定され、位置・animationはデモ側が動かす。Marioが更新されるかはpuppetではなくStageSceneのデモ種類で決まる（§29.5）。puppet開始時に持ち物は離され、stickの移動方向keep状態はresetされる [推定]。
 - **デモの長さは処理落ち・音と無関係**（音側をデモに合わせて止めるだけ）。
 
-**デモ明けのstate**（`endDemoPuppetable`）: Bind中ならBind、水中判定ならSwim、それ以外は重力方向へ1回押し付けて接地判定し、接地ならWait（`EDemoEndTrigger`を立てる）、非接地ならFall。**デモ明け1 frame目のstateはこの判定で決まる**。puppet終了時に `PlayerCapActionHistory::clearLandLimit` も呼ばれる（[Game code推定] 着地まで1回系のCappy action制限のclear、中身未読）。
+**デモ明けのstate**（`endDemoPuppetable`）: Bind中ならBind、水中判定ならSwim、それ以外は重力方向へ1回押し付けて接地判定し、接地ならWait（`EDemoEndTrigger`を立てる）、非接地ならFall。**この終了処理を通る場合、デモ明け1 frame目のstateはこの判定で決まる**。puppet終了時に `PlayerCapActionHistory::clearLandLimit` も呼ばれる（[Game code推定] 着地まで1回系のCappy action制限のclear、中身未読）。
 
 **Bind（`PlayerPuppet`）とデモ**（[Decomp PR #1316 / Matching]）: 土管・乗り物などMarioを掴む物体は `rs::startPuppet(物体のsensor, Marioのsensor)` で `PlayerPuppet` を取得してMarioを操り、Marioのstateは `Bind`（`PlayerStateBind`）。上の demo puppet（state `Demo`）とは別の仕組み。
 
@@ -7780,8 +7780,8 @@ RE裏付け: 差異（Discordは「1 coin・3 coin・heart」。codeは1・2・3
 元ソース: [smo-practice-3 reset stage第4段（都市昼のskip log）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage4_cap_metroday.md)
 
 - デモ中もhitstop counterは減り、play timeは加算される。
-- TASでの影響: デモ明けのstateが接地判定で決まるため、デモ前のaction・速度は原則引き継がれず、Wait/Fallから再開する。Regaining Control（Appendix D）の数値はこの再開state以降のaction可能frame。
-- 未解明: どのデモがMario込みかの個別一覧、skip可能になるstep数、puppet開始/終了をゲーム側で誰が呼ぶか。 [未RE]
+- TASでの影響: 通常のpuppet終了時はデモ前のaction・速度を原則引き継がず、Bind中・水中を除いてWait/Fallから再開する。Regaining Control（Appendix D）の数値はこの再開state以降のaction可能frame。
+- デモの要求元の例、skipの受付、puppetの開始と終了は以下のとおり。
 
   → 部分回答 [Game code 1.0.0]:
 
@@ -7800,7 +7800,23 @@ RE裏付け: 差異（Discordは「1 coin・3 coin・heart」。codeは1・2・3
 
   **skip可能になるstep数**: guideの `Appear` animationの長さ（romfs）で決まる（§29.5 の追記）。
   → 解決 [romfs 1.3.0]: guideの `Appear` animationは8 frame（§29.5 の追記）。
-  **puppetの開始 / 終了の呼び出し元**: `rs::requestStartDemoWithPlayer` は `ProjectDemoDirector::requestStartDemo` を呼んでactorをデモに加えるだけで、`startDemoPuppetable`（仮想関数）を呼ぶのは `ProjectDemoDirector` 側と推定 [Game code推定]。`ProjectDemoDirector` は今回のdecompile出力に無く [未RE]。
+  **puppetの開始 / 終了の呼び出し元** [Game code 1.0.0]。RE裏付け: 一致（`ProjectDemoDirector` からの仮想呼び出し）。`requestStartDemo` は最初に全playerの `isEnableDemo` を調べる。Marioが圧死（`Press`）中か `isPlayerDeadStatus` が真なら開始できない。既にデモが進行中の場合も拒否する。基底クラスが開始を受け付けると、同じ呼び出しの中で各playerの開始処理を呼ぶ。§29.5のsceneの更新リストが切り替わる時点とは区別する。
+
+  | DemoType | 要求の例 | Mario側の開始 / 終了処理 |
+  |---|---|---|
+  | 1・2・9 | 1 Normal・NormalTalk、2 NormalWithCinemaFrame、9 SceneStartPlayerWalk | `startDemo` / `endDemo`。この開始処理自体はpuppetを開始しない |
+  | 3・4 | 3 WithPlayer・WarpToCheckpoint・HackStart、4 WithPlayerCinemaFrame・同Talk | `startDemoPuppetable` / `endDemoPuppetable` |
+  | 5 | 通常のShineGet・AchievementShineGet・ShineDotGet | `startDemoShineGet` / `endDemoShineGet` |
+  | 6 | ShineMainGet・ShineGrandGet | `startDemoMainShineGet` / `endDemoMainShineGet`。開始時に汚れ処理へ通知し、開始・終了ともPuppetableの処理に進む |
+  | 7 | WithPlayerKeepCarry・UseCoin・Warp | `startDemoKeepCarry` / `endDemoKeepCarry`。持ち物がなければ開始はPuppetableと同じ |
+  | 8 | KeepHackTalk | `startDemoHack` / `endDemoHack`。capture側にデモ開始を伝え、Marioの速度を0にする |
+  | 10 | WithPlayerKeepBindTalk | `startDemoKeepBind` / `endDemoKeepBind`。Bind中は相手に開始を通知してpuppetを開始する |
+
+  RE裏付け: 差異（名称）。decompヘッダの `ShineGet = 6` は通常取得の番号として使えない。1.0.0では通常取得が5、Main・Grandが6。上表の3〜8・10では、開始処理直後にcapture中でも2Dでもない場合にMarioとCappyのeffectを消す。`requestEndDemo` は保存していた種類とカウンタをクリアし、終了要求の引数の種類で終了処理を選ぶ。
+
+  **デモと同期するイベント**。開始成功時のカウンタは0。`updateDemoActor` は呼び出し時にデモが有効なら1を足し、基底クラスのactor更新を実行する。更新後もデモが有効で同期イベントの管理対象があれば、そのカウンタを渡す。したがって更新中にデモが終了した回は同期イベントを進めない。種類1・2・9の終了処理はplayerの処理後に戻るため、この関数末尾の同期イベント終了処理を通らない。
+
+  元ソース: [デモ開始と受付条件](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/re100_demo_picture.c#L27-L203) / [終了時の分岐](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/re100_demo_picture.c#L206-L319) / [actorと同期イベントの更新順](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/re100_demo_picture.c#L2-L24) / [Mario側の判定と開始・終了処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/re100_bulk.c#L32545-L33245) / [各要求の引数](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/re100_bulk.c#L93610-L94860) / [仮想関数とMain・Grandの照合](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/README.md#L22-L28) / [decompのDemoType定義](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/OdysseyDecomp/src/Demo/ProjectDemoDirector.h#L19-L31)
 
   元ソース: [LunaKit Ghidra 1.0.0（`StageScene::tryChangeDemo`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L29130-L29285) / [LunaKit Ghidra 1.0.0（`rs::requestStartDemoWithPlayer`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L93739-L93768)
 
@@ -8404,16 +8420,25 @@ Picture Matchの会話flowは、次の判定で分岐する（判定の中身は
 
 - 1つ目のMoonを取った後は「I made it a little harder!」（`ClearAndNextGame`）で次のlevelを勧める。合格点はmessageの中で `SuccessScore` という値で差し込まれ、romfsには数値が無い。levelごとの合格点はcode側で決まる（→ Lv2は80 [Game code 1.0.0]、Lv1はconstructor [未RE]。下）。 → Lv1は60 [Game code 1.0.0]（下）。
 - したがって**取得済みMoonのflag（save data）を変えると、会話の分岐と挑戦するlevelが変わる**。psyGamerの「必要scoreと会話に影響する」（2026-10-29 `1565315389607645225` `1565351550086422669`）と一致。
-- → 下で解決（Lv1の合格点とNPCごとのflagを除く）。旧記述: [未RE] levelの決め方（`FukuwaraiNpc::getNextLv`）、合格点と5段階の境界（`FukuwaraiNpc::judgeQuery` / `FukuwaraiWatcher::calcTotalScore`）。どれもNotDecompiled。 → Lv1の合格点は解決、NPCごとのflagは部分回答（下）。
+- → 下で解決（Lv1の合格点・顔ごとのflag・配点を含む）。旧記述: [未RE] levelの決め方（`FukuwaraiNpc::getNextLv`）、合格点と5段階の境界（`FukuwaraiNpc::judgeQuery` / `FukuwaraiWatcher::calcTotalScore`）。どれもNotDecompiled。 → Lv1の合格点とNPCごとのflagは下記で確認。
 
 [Game code 1.0.0]（`FukuwaraiNpc::getNextLv` / `judgeQuery` / `init` / `receiveEvent`、`FukuwaraiWatcher::calcTotalScore`）+ decomp master（`FukuwaraiFaceParts`）
 
-**level**: `Lv2` になるのは「1つ目のMoon（配置の `ShineActor`）を取得済み」かつ「Moon Rockが開いている、またはNPCごとのflagが立っている」とき。それ以外は `Lv1`。flagはconstructorが受け取る値で、中身は [未RE]。flagの無いNPCでは、**1つ目を取っていてもMoon Rockを開くまでLv1のまま**（2つ目のMoonは `ShineActorMoonLockOpened` = Moon Rock後のMoon）。
+**level**: `Lv2` になるのは「1つ目のMoon（配置の `ShineActor`）を取得済み」かつ「Moon Rockが開いている、またはNPCごとのflagが立っている」とき。それ以外は `Lv1`。flagは顔モデルから決めてconstructorに渡す。flagの無いNPCでは、**1つ目を取っていてもMoon Rockを開くまでLv1のまま**（2つ目のMoonは `ShineActorMoonLockOpened` = Moon Rock後のMoon）。
 
-→ 部分回答 [Game code 1.0.0]: flagはconstructor `FukuwaraiNpc(名前, FukuwaraiWatcher*, LiveActor*, bool)` の最後の `bool` をそのまま持つ。NPCを作るのは `FukuwaraiWatcher::init` と推定されるが、今回のdecompile出力に無く、どのNPC（Mushroom・Bowser's・Moonなど）に真を渡すかは [未RE]。
+[Game code 1.0.0] `FukuwaraiWatcher::init` はリンク先 `FukuwaraiFace` のモデル名が `FukuwaraiMarioFace` と一致したときだけ、`FukuwaraiNpc` の最後の引数にtrueを渡す。同じ値を各パーツの採点表の選択にも使う。RE裏付け: 一致（1つ目のMoon取得が両方に必要）。顔によってMoon Rockの条件が変わる。
+
+| 顔 | 1つ目が未取得 | 取得済み・Moon Rock未開放 | 取得済み・Moon Rock開放済み |
+|---|---|---|---|
+| Mario | Lv1（60点） | **Lv2（80点）** | Lv2（80点） |
+| Goomba（Kuribo） | Lv1（60点） | **Lv1（60点）** | Lv2（80点） |
+
+[romfs 1.3.0] 両ステージの配置データを各15要素すべて確認した。顔はそれぞれ `FukuwaraiMarioFace` と `FukuwaraiKuriboFace`。2つ目のMoonへのリンク `ShineActorMoonLockOpened` はMarioでは全15要素にあり、Kuriboでは配列の4番目だけにある。リンクの有無と、コードのlevel判定に使う顔のflagは別の値。
+
+元ソース: [顔のモデル名とNPCの生成](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/re100_demo_picture.c#L397-L420) / [初期化時のMoon判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/re100_bulk.c#L12959-L12982) / [次のlevel](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/re100_bulk.c#L12998-L13024) / romfs 1.3.0 `StageData/FukuwaraiMarioStageMap.szs`・`StageData/FukuwaraiKuriboStageMap.szs` 内の同名BYML（`ObjectList` → `FukuwaraiWatcher` → `Links`）
 元ソース: [LunaKit Ghidra 1.0.0（`FukuwaraiNpc::FukuwaraiNpc`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L1189-L1247)
 
-**合格点（`SuccessScore`）**: Lv2のときは **80**（初期化時と、会話の `End` のたびに設定し直す）。Lv1の値はconstructorで入る [未RE]。
+**合格点（`SuccessScore`）**: Lv2のときは **80**（初期化時と、会話の `End` のたびに設定し直す）。Lv1の値はconstructorで入る。
 
 → 解決 [Game code 1.0.0]: constructorが合格点（`SuccessScore`）を **60** にし、`init`（と会話の `End`）はLv2のときだけ80にする。80から60へ戻す処理は無い。したがって **Lv1は60点以上で成功**（60〜89が `Good`、90以上が `VeryGood`）、50〜59が `Normal`（失敗）。
 元ソース: [LunaKit Ghidra 1.0.0（`FukuwaraiNpc::FukuwaraiNpc`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L1189-L1247) / [LunaKit Ghidra 1.0.0（`FukuwaraiNpc::init` のLv2で80）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L12970-L12982)
@@ -8432,7 +8457,7 @@ Picture Matchの会話flowは、次の判定で分岐する（判定の中身は
 
 **合計点**: 置いた各パーツの点を足して **+0.5 してから0〜100に収め、整数に切り捨てる**（= 四捨五入）。各パーツの点は `基本点 + 位置の点 × 位置の率 + 角度の点 × 角度の率`（decomp master、`calcScore` はNonMatchingMajor）。
 
-| 顔 | パーツ | 基本 / 角度 / 位置の点（満点） |
+| 顔 | パーツ | 基本 / 位置 / 角度の点（満点） |
 |---|---|---|
 | Mario | 眉L・眉R・目L・目R・口・ひげ | 3 / 9 / 3（15） |
 | Mario | 鼻 | 2 / 6 / 2（10） |
@@ -8441,7 +8466,12 @@ Picture Matchの会話flowは、次の判定で分岐する（判定の中身は
 - 位置の率 = `(1 − min(水平距離 / 500, 1))²`（目標位置との水平距離。高さは無視）。
 - 角度の率 = `1 − 角度差 / 180`（差は最大180°）。**Marioの鼻だけは180°対称**で `1 − min(差, 180−差) / 90`。
 - 置いていないパーツは0点、名前が一致しないパーツは −5点。満点はどちらの顔も100。
-- 配点の「角度9・位置3」の割り当ては decomp の構造体のfield名による。`calcScore` がNonMatchingMajorなので、どちらが角度かは1.0.0の命令で再確認したい [要再検証]。
+
+RE裏付け: 差異 [Game code 1.0.0]。旧表の「角度9・位置3」はdecompの構造体のfield名に従ったもの。1.0.0の `calcScore` で各係数がどの率に掛かるかを全12パーツの定数表と照合すると、**位置の配点が角度の3倍**。上表は訂正済み。例えばMarioの眉は角度が正しくても水平距離が500u以上なら6点、位置が正しく角度が180°ずれていれば12点になる。
+
+全パーツを正しい顔の採点対象として置いた場合、どちらの顔も基本点20・位置60・角度20。**水平位置が全て正確なら角度の得点が0でも80点でLv2に合格する**。逆に全ての水平距離が500u以上なら、角度が全て正しくても40点でLv1に届かない。
+
+元ソース: [1.0.0の採点式](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/re100_player.c#L1046-L1187) / [定数表との照合](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/re/ghidra100/README.md#L22-L28) / [decompのfield順](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f170dc1/research/OdysseyDecomp/src/Npc/FukuwaraiFaceParts.h#L12-L18)
 
 RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会話に影響する」。Moonのflagでlevelが変わり、Lv2で合格点80）。
 
