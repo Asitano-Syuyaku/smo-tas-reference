@@ -1,6 +1,27 @@
 # RTA向けグリッチ・短縮候補
 
-2026-12-12時点の調査メモ。特記のないコード根拠はSMO 1.0.0。各手順の実機・エミュでの再現、入力猶予、実時間、現行RTAで使うバージョンへの適用は未確認。Wikiとの照合範囲は各節のリンク先。
+2026-12-13時点の調査メモ。特記のないコード根拠はSMO 1.0.0。各手順の実機・エミュでの再現、入力猶予、実時間、現行RTAで使うバージョンへの適用は未確認。Wikiとの照合範囲は各節のリンク先。
+
+## MetroのRCレースで#32を残したまま#73を出す
+
+All MoonsなどでMoon Rock解放後に両方を取る場合、1戦目の報酬を取りに行ってNPCへ戻る往復を省ける可能性がある。[SMO WikiのMetro一覧](https://smo.wiki/Metro_Kingdom)はRC Car Champ!（#73）の前提にRC Car Pro!（#32）を挙げ、[Primaの攻略](https://primagames.com/eguides/super-mario-odyssey-eguide/metro-kingdom/power-moon-locations)も#32を先に取る手順を示す。検証点は**#32を出現させただけで次のレースに進めるか**。
+
+**[Game code 1.0.0]** Moon Rock解放後は両方の報酬がリンクされる。両方未取得なら、初回の成功時に `RadiConRaceWatcher::tryAppearShine` は#32の出現フラグを立ててから#32を出し、そこで報酬判定を終える。次の判定時にこのフラグが残っていれば#32の取得確認を飛ばし、タイムが第2基準未満かつ#73が非出現なら#73を出す。結果演出から待機へ戻る処理にはフラグの解除が見当たらない。NPCがこの状態で再Captureを受け付けるかは未確認。
+
+**romfs 1.3.0** — `ObjectData/RadiConRaceWatcher.szs` の `ActorParam.byml` では基準が35秒と26秒。`StageData/RadioControlExStageMap.szs` のMap BYML全15要素中、両方のリンクがあるのは先頭を0とした要素7のみ。以下は配置値で、演出後の実測位置や1.3.0のコード分岐は未確認。
+
+| 対象 | 配置ID | 座標 (X, Y, Z) |
+|---|---|---|
+| RadiconNpc | obj270 | (-800, 350, -3500) |
+| obj279のShineActor（#32） | obj280 | (-1200, 400, -3500) |
+| obj279のShineActorLv2（#73） | obj337 | (-1000, 500, -3500) |
+
+1. 両方未取得の状態で、まず3周を26.00〜34.99秒で走り、#32だけが出たことを確認する。
+2. #32に触れず、退室せず、Capture解除後すぐ同じNPCを再Captureする。次の3周を26秒未満で走る。
+3. #32が未取得のまま#73が出るか、NPCに近い#73から取って#32も回収できるかを記録する。再挑戦できない、#32が消える、#73が出ない場合はどこで止まったかを分ける。
+4. 成立したら、#32を先に回収してすぐ再挑戦する手順と比較する。2戦目の走行タイムを揃え、1戦目の結果表示から2枚回収後の退室までを測る。
+
+[報酬リンク](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L126737-L126747)・[出現条件と待機処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L126924-L127011)・[結果演出](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L127173-L127247)・[Capture解除](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L152468-L152495)
 
 ## Moon Escapeの門を移動中に攻撃する
 
@@ -67,6 +88,9 @@
 - [Taking Notes](https://smo.wiki/Taking_Notes)・[Wooded #68の通常手順](https://supermarioguides.com/guides/super-mario-odyssey/wooded-kingdom-power-moons-55-76-moon-rock/)・[音符の取得判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L111600-L111671)・[種の送信処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L7312-L7375)
 
 ## 照合で絞れた条件
+
+- **Woodedのトンネルのナッツ** — 1.3.0の `ForestWorldHomeStageMap.szs` の先頭要素にはMoon入りの `TreasureBoxWood` が9個ある。1.0.0では[Ground Pound系の判定で直接開く](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L179727-L179773)。Marioの到着前に2P CappyでトンネルのナッツにGround Poundする案は[2025年のDiscord記録](../sources/discord/raw/strategy-routing_2024-05-20_to_2026-07-17.json#L32992-L33001)に既出。
+- **MetroのShermで奥のMoon Shardを1発で2枚取る案** — 1.3.0の `ShootingCityExStageMap.szs` でobj63の配置点 `(-800,1700,-9500)` からobj61の `(-1000,2700,-11450)` へ線分を引くと、約10.3%の地点 `(-820.5,1802.7,-9700.3)` でobj1714の地形（`ShootingCityExStep000.kcl`）と交差する。両配置点を直線で通す射線は見送り。取得判定の端をかすめる射線や実際の弾の衝突は未検証。[1.0.0の弾側](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L100368-L100389)・[Shard側](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L9604-L9631)
 
 - **Cookatiel** — 空中Ground Poundのオブジェクト向け攻撃判定は、ボスが直接ダメージに使うGround Poundの判定と異なる。Lava Bubbleで腹に当てて吐くまでの待ちを短縮する手順はWiki掲載済み。 [Cookatiel](https://smo.wiki/Cookatiel)・[ボス側の判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_boss.c#L26279-L26364)・[Mario側の送信処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_bulk.c#L37641-L37680)
 - **Globe storage** — 1.0.0ではCappyを地球儀に載せた時点の未投入Moon数を保存し、クリア前の投入と解放判定に使う。最後の必要Moonを取る前に地球儀へ仕込む案は、追加分をそのまま投入できる前提が成立しない。 [Globe storage](https://smo.wiki/Globe_storage)・[Moon数を記録する処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L148956-L149024)・[投入を確定する処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L150587-L150655)
