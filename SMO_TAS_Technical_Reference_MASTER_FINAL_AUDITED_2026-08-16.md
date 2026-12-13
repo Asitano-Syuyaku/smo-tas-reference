@@ -7421,7 +7421,7 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 
 ### 29.6 ヒットストップ（scene stop）
 
-[Game code 1.0.0] 攻撃hit等でsceneを数frame止める仕組みは `al::SceneStopCtrl`（`{stop, delay}`）1つだけで、要求元はHitReaction（actorごとのBYML `ActorHitReactionCtrl` の `StopSceneFrame` / `IsStopSceneForHitEffect`）だけ。delayは `IsStopSceneForHitEffect` なら2、それ以外は0。どのreactionが `StopSceneFrame` を持つかはromfs未調査。→ 下の [romfs 1.3.0推定] の表と追記で、主な actor・boss を調べた（どれも delay 2）。
+[Game code 1.0.0] 攻撃hit等でsceneを数frame止める仕組みは `al::SceneStopCtrl`（`{stop, delay}`）1つだけで、要求元はHitReaction（actorごとのBYML `ActorHitReactionCtrl` の `StopSceneFrame` / `IsStopSceneForHitEffect`）だけ。delayは `IsStopSceneForHitEffect` なら2、それ以外は0。下の主なactor・bossの抜粋はdelay 2。全件の照合ではdelay 0も4件ある。
 
 - 残りはscene更新1回ごとに1減る（delayが残っていればdelayから）。sceneのnerve（ポーズ・デモ）と無関係に減る。
 - 停止中に別の要求が来ても加算されず、`max(残り, N)` に延長されるだけ。
@@ -7461,7 +7461,7 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 - Goombaの踏まれ・capture開始（`憑依開始`）・帽子での吹き飛びには `StopSceneFrame` が無い。要求が重なっても `max` なので、Goombaを踏んだときの停止はMario側の2（= 1frame）。
   → RE裏付け: 差異（上の訂正）: delay 2 なので、Goombaを踏んだときの停止は Mario 側の2 = **2 frame**。
 - 他の敵・objectのreactionは、romfs全体を読む必要があるので未確認 [未RE]。
-  → 解決 [romfs 1.3.0推定]（`ObjectData/<表のarchive>.szs` の `ActorHitReactionCtrl.byml`。MASTER に名前が出る actor・主な capture 対象・boss に絞った。全 archive は読んでいない）: **`StopSceneFrame` を持つ reaction はすべて `IsStopSceneForHitEffect: true`（delay 2）で、停止frame数 = `StopSceneFrame`**。どれも要求の2 frame後（F+2）から止まる。
+  → 解決 [romfs 1.3.0推定]（`ObjectData/<表のarchive>.szs` の `ActorHitReactionCtrl.byml`。MASTER に名前が出る actor・主な capture 対象・boss に絞った。全件は下記）: **この抜粋で `StopSceneFrame` を持つ reaction はすべて `IsStopSceneForHitEffect: true`（delay 2）で、停止frame数 = `StopSceneFrame`**。どれも要求の2 frame後（F+2）から止まる。
 
   | actor（archive） | reaction | `StopSceneFrame` = 停止frame数 |
   |---|---|---:|
@@ -7498,6 +7498,98 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
   - 要求は `max` で延長されるだけなので、同じframeに Mario の `踏みつけヒット`（2）と相手の reaction が重なれば長い方になる。
   - TAS で効くもの: Pokio の突き（3）、Sherm を GP したとき（10）、Chain Chomp が吹き飛んで壁などに当たったとき（10）、boss のダメージ（10〜20）。Bullet Bill・Uproot・Glydon・Chargin' Chuck・Hammer Bro などは hitstop を起こさない。
   元ソース: romfs（1.3.0推定）`ObjectData/<表のarchive>.szs` の `ActorHitReactionCtrl.byml` / [LunaKit Ghidra 1.0.0（`HitReactionKeeper::start` の `stopScene`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84468-L84471) / [LunaKit Ghidra 1.0.0（ctor が `StopSceneFrame`・`IsStopSceneForHitEffect` を読む）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84635-L84636)
+
+**ObjectData全件の照合** [romfs 版未確定 / Game code 1.0.0]。調査した `ObjectData/*.szs` 全3,637件のうち、588件が `ActorHitReactionCtrl.byml` を含み、84件で計178 reactionに正の `StopSceneFrame` がある。同名reactionもarchiveごとに数えた。
+
+RE裏付け: 差異（上の抜粋での「すべてdelay 2」は全体には当てはまらない）。`IsStopSceneForHitEffect` は166件が明示的に true、4件が false、8件がキー省略。1.0.0の `HitReactionKeeper` はこのフラグを **true で初期化**してからBYMLを読む。省略時もこの既定値を使うと、174件がdelay 2、次の4件だけがdelay 0になる。
+
+| archive | reaction | 設定 N | delay | 単独で要求した場合の停止区間（計算） |
+|---|---|---:|---:|---|
+| `FireBlower` | `帽子はずれる` | 6 | 0 | F+1〜F+5（5 frame） |
+| `KoopaCap` / `KoopaCapPlayer` / `KoopaCapRsv` | `スピン跳ね返し[強]` | 3 | 0 | F+1〜F+2（2 frame） |
+| `MoonBasementPillar` / `MoonBasementPillarBridge` | `ひび割れ1`〜`ひび割れ4`（キー省略） | 5 | 2 | F+2〜F+6（5 frame） |
+
+例えば `FireBlower` の `ダメージ` はdelay 2で10 frame。同じactorでもreactionごとに停止開始が変わる。以下は設定値で、ゲーム内での呼び出しや、他の要求と重なった場合の実際の停止時間は未計測。
+
+<details>
+<summary>全84 archiveのreaction別設定値（178件）</summary>
+
+表の数値は `StopSceneFrame`。注記なしは明示的なdelay 2。「省略」は `IsStopSceneForHitEffect` キーがないもの。同じ設定のarchiveを1行にまとめた。
+
+| archive | reaction → 設定値 N |
+|---|---|
+| `BombTail` | `帽子反射[ゲートキーパー]` → 3、`踏まれ` / `UFOダメージ` → 6、`ダメージ` → 7 |
+| `BombTailBomb` | `反射` → 2、`反射[チャンス]` → 6 |
+| `BossForest` | `ダメージ` / `死亡` → 10 |
+| `BossKnuckleBody` / `BossRaid` / `Joku` / `SmallWanderBoss` | `ダメージ` → 10 |
+| `BossKnuckleL` | `命中` → 20 |
+| `BossMagma` | `バブルでダメージ` → 15、`バブルで触った` → 4 |
+| `BossRaidRivet` / `StakeLava` | `ON` → 2 |
+| `BreedaWanwan` | `ブリーダにヒット` → 10、`帽子飛ばされ` → 3 |
+| `Bubble` | `金網通過` → 2 |
+| `CactusMini` | `コンボ4以上` / `コンボ2以上` → 3 |
+| `CapSwitch` | `起動` → 5 |
+| `CapThrower` | `踏まれ` → 8、`反撃中：帽子くらい` → 4、`反撃中：踏まれ` → 7 |
+| `CapThrowerCap` | `踏まれ` → 3 |
+| `CarryMeatSalt` | `ダメージ` → 1、`破壊` → 2 |
+| `Chorobon` | `帽子通過` → 1 |
+| `ChurchDoor` | `ヒット1回目` → 2、`ヒット2回目` → 3、`ヒット3回目` → 4 |
+| `CollapseSandHill` | `破壊` → 4 |
+| `CrystalBreakableIce` / `CrystalSmallBreakableIce` | `破壊` → 1 |
+| `DonkeyKong2D` | `ダメージ` → 3、`ダウン` → 30 |
+| `Donsuke` | `踏みつけヒット` → 10、`踏みつけはじめ` → 1、`刺しヒット` → 5 |
+| `DoorAreaChange` | `ヒット` → 2 |
+| `FireBlower` | `ダメージ` → 10、`帽子はずれる` → 6（delay 0） |
+| `Frog` | `[初キャプチャーデモ用]帽子ヒット` → 4 |
+| `GiantWanderBoss` | `ヒップドロップ着地` → 8、`ダメージ` → 15 |
+| `GolemClimb` | `ダメージ` / `命中` / `装甲壊れ(左足)` / `装甲壊れ(右足)` → 2、`弱点ヒット` → 8 |
+| `GrowFlowerBerry` / `GrowFlowerCoinBerry` | `接触` → 1 |
+| `HipDropSwitch` | `ヒップドロップされた` → 1、`スイッチ押しこみ終わり` → 6 |
+| `Jango` | `ヒット` → 4 |
+| `KickStone` | `キック` → 2 |
+| `Koopa` / `KoopaRsv` | `バリア破壊` → 3、`ダメージ` → 5、`ダメージとどめ` → 2、`壁衝突` → 4 |
+| `KoopaBig` | `ヒップドロップ着地[復帰]` / `しっぽ反撃予兆` → 8、`ダメージ` → 10、`ダメージとどめ` → 15、`壁衝突` → 12 |
+| `KoopaCap` / `KoopaCapRsv` | `ノックバック` → 10、`ヒップドロップつぶされ` / `クッパ左とどめパンチアタック` / `クッパ右とどめパンチアタック` → 5、`スピン跳ね返し[強]` → 3（delay 0） |
+| `KoopaCapPlayer` | `ノックバック` / `クッパ左とどめパンチアタック` / `クッパ右とどめパンチアタック` → 6、`ヒップドロップつぶされ` → 5、`スピン跳ね返し[強]` → 3（delay 0）、`クッパとどめパンチ＋飛行` → 18 |
+| `KoopaDamageBall` | `命中` → 4 |
+| `KoopaDamageBallBomb` | `爆発` → 3、`命中` → 4 |
+| `KoopaFireBall` / `KoopaFireBallRsv` / `KoopaHackFireBall` | `パンチヒット` → 2 |
+| `KoopaHack` / `KoopaHackRsv` | `[初キャプチャーデモ用]帽子ヒット` → 8 |
+| `KoopaHackStart` | `出現` → 8 |
+| `Kuribo` | `吹き飛びヒット[硬直]` → 2 |
+| `MarioCapCommonInfo` | `帽子ヒット` / `帽子反射ヒット` → 2 |
+| `MofumofuHead` | `パニック開始` → 3、`ダメージ` → 7 |
+| `MoonBasementFinalGate` | `柱ヒット4` → 3、`ひび割れ1` / `ひび割れ2` / `ひび割れ3` / `ひび割れ4` → 7、`ひび割れ5` / `ひび割れラスト1` / `ひび割れラスト2` / `ひび割れラスト3` / `ひび割れラスト4` / `ひび割れラスト5` / `ひび割れラスト6` / `ひび割れラスト7` / `ひび割れラスト8` → 8、`ひび割れラスト9` → 9、`ひび割れラスト9-2` → 10、`ひび割れラスト9-3` → 11、`とどめ開始` → 17、`破壊` → 13 |
+| `MoonBasementGate` | `破壊` / `破壊[壁]` → 3 |
+| `MoonBasementGateHard` | `破壊` → 15、`ひび割れ1` / `ひび割れ2` / `ひび割れ3` / `ひび割れ4` → 8、`ひび割れ4-2` → 9、`ひび割れ4-3` → 10 |
+| `MoonBasementGatePartsA` / `MoonBasementGatePartsB` / `MoonBasementGatePartsC` | `破壊` → 5 |
+| `MoonBasementPillar` / `MoonBasementPillarBridge` | `ひび割れ1` / `ひび割れ2` / `ひび割れ3` / `ひび割れ4` → 5（省略）、`ひび割れ5` → 9 |
+| `MoonBasementRock` | `破壊` → 2 |
+| `MoonRock` | `ヒット` → 3 |
+| `PackunFireFireBall` | `炎攻撃[ひょうい]ヒット` → 1 |
+| `PackunPoisonBall` | `毒攻撃[ひょうい]ヒット` → 1 |
+| `PlayerActorHakoniwa` / `PlayerActorHakoniwaRsv` | `踏みつけヒット` / `踏みつけヒット[2D]` → 2、`泡復帰開始` → 3 |
+| `PlayerActorYoshi` | `ヨッシー食べる` → 2 |
+| `Pukupuku` | `命中` → 1 |
+| `Rabbit` | `投げ物ヒット` / `接触` → 2 |
+| `RocketFlower` / `RocketFlowerRsv` | `花が取れた` → 2 |
+| `SneakingManCore` | `ヒップドロップ食らい` → 6 |
+| `SphinxRide` | `スフィンクス突進ヒット` → 1、`スフィンクス壁突進` → 3 |
+| `Stacker` | `踏まれ` / `背中踏まれ` → 10、`帽子飛ばされ` → 2 |
+| `Stake` | `ON` → 4 |
+| `StatueJizo` | `地蔵ドロップ` → 4 |
+| `TRex` | `小ジャンプ両足着地` → 1 |
+| `Tank` | `ヒップドロップされた` → 10 |
+| `Tsukkun` | `突きヒット` / `突きヒット[敵]` / `突き反射攻撃成功` → 3 |
+| `VolleyballBall` | `スマッシュ` → 2 |
+| `Wanwan` | `吹き飛びコリジョンヒット` → 10 |
+| `WanwanBig` | `吹き飛びコリジョンヒット` → 10、`吹き飛び連続コリジョンヒット` → 3 |
+| `YoshiFruit` | `土管の栓引っ張り` → 10 |
+| `YoshiTongue` | `ヨッシー舌ヒット` / `ヨッシー舌接着` → 2 |
+
+</details>
+
+元ソース: romfs（版未確定）`ObjectData/<archive>.szs` 内の `ActorHitReactionCtrl.byml` / [1.0.0の初期値とBYML読み込み](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84581-L84636) / [停止要求時のdelay計算](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84468-L84471)
 - 未解明: 停止frame数の実機計測。
 
 ```cpp
@@ -8798,7 +8890,7 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | 被弾後に立てない物 | [Discord観測]（wallonice 2026-10-24 `1563580968713986151` `1563662829221970001` `1563662851191873660`、Grey `1563651338892738652`、Intral `1563652268673474745`、psyGamer `1563653284533772479`）: Sandのscriptで、被弾した物（Checkerchampによれば箱）に着地してwarpする案は、被弾後はcollisionが無く立てないので成立しない（walloniceが確認）。Cappyは被弾後も当たる（Grey）。対象actorは未特定。decompでは被弾・破壊時に `al::invalidateCollisionParts` を呼ぶ物がある（例 `BlockQuestion`、`PoleClimbParts` の壊れる版）が、この物がどれかは分からない。[未RE] |
 | Night Metroの見えない坂 | [Discord観測]（ajcmzlx_ 2026-11-27 `1575848552565837864`、wallonice `1575849293611401217`、Bela `1575849382534975611`、Vivian (jolly) 2026-11-29 `1576620568361435167`）: 坂（ramp）があり歩けるが、Night Metroでは見えない。Day Metroではtextureがある。smallantが紹介した既知の現象。[romfs 1.3.0推定] Metro homeの配置では、夜（scenario 1）と昼（scenario 2）で地形部品の組が別（夜だけ `CityWorldHomeGround000`・`CityWorldHomeWall000`〜`007`・`CityWorldHomeStep015`/`020`、昼だけ `CityWorldHomeGround003`・`CityWorldHomeStep002`〜 など）なので、夜の部品のmodelとKCLが一致していない箇所がある、という説明は立つ [推定]。坂の場所が分からないため、どの部品かは特定していない。[未確認] |
 
-| Hitstop frame数 | `StopSceneFrame` N に対し delay 0 で N−1、delay 2 で N frame停止という規則上の計算。実機計測と、どのreactionがNを持つか（romfs）は未確認。 → [romfs 1.3.0推定 / Game code 1.0.0]: 調べた reaction はどれも `IsStopSceneForHitEffect: true`（delay 2）で、停止frame数 = `StopSceneFrame`。敵を踏んだとき・Cappyが当たったときは1 frameではなく **2 frame**（RE裏付け: 差異、§29.6）。主な actor・boss の値は §29.6。実機計測は未。 |
+| Hitstop frame数 | `StopSceneFrame` N に対し delay 0 で N−1、delay 2 で N frame停止という規則上の計算。reactionごとの設定値は§29.6の全件表を参照。 → [romfs 1.3.0推定 / Game code 1.0.0]: 当初の抜粋はどれも `IsStopSceneForHitEffect: true`（delay 2）で、停止frame数 = `StopSceneFrame`。敵を踏んだとき・Cappyが当たったときは1 frameではなく **2 frame**（RE裏付け: 差異、§29.6）。全件照合でdelay 0が4件（FireBlowerとKoopaCap系、§29.6）。実機計測は未。 |
 | LunaKit開始直後の1更新 | `FRAME 0` 始まりのscriptで開始後最初の更新がcommandなし（実入力holdが残る）になるsource上の推論。実機未計測。 |
 | 国移動演出のframe数 | オデッセイ移動・ワープ穴演出の長さが読み込み時間で変わり、その間TAS frameが進む。ばらつきの大きさは未計測。 |
 | BGM拍依存object | 2Dコイン等が拍を読む。拍が実再生位置由来ならspeedup/処理落ちで再現性が変わる。取得元未確認。 |
