@@ -2,7 +2,7 @@
 
 対象: [xiivler/vector-calculator](https://github.com/xiivler/vector-calculator) commit `0fa6d00`（2026-10-14 23:35 −0400）。読んだのは物理部分（`Movement` / `SimpleMotion` / `SimpleVector` / `ComplexVector` / `ComplexNonvector` / `CoyoteTime` / `GroundedCapThrow` / `DiveTurn` / `VectorMaximizer` の速度受け渡し部分 / `MovementNameListPreparer`）と `readme.md` / `explanation.md`。VCのビルド・実行はしていない（値と式はソースを読んで確認し、影響量は同じ式をPythonで再計算した）。
 
-照合先: [MASTER](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md)（§番号で参照）、PlayerConst既定値（[LunaKit RE `PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)）、PlayerConstMoon・ActorParam の romfs 実値（MASTER Appendix B-2・§8.1、[romfs 1.3.0推定]）、OdysseyDecomp（master と未マージPR、LunaKit commit `3e71f89` に保存）。対象versionはSMO 1.0.0（romfs値は1.3.0推定）。
+照合先: [MASTER](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md)（§番号で参照）、PlayerConst既定値（[LunaKit RE `PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)）、PlayerConstMoon・ActorParam の romfs 実値（MASTER Appendix B-2・§8.1、[romfs 1.3.0]）、OdysseyDecomp（master と未マージPR、LunaKit commit `3e71f89` に保存）。対象versionはSMO 1.0.0（romfs値は1.3.0）。
 
 VC側のリンクは `https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/<ファイル>#L<a>-L<b>`。以下では `VC:Movement.java L226–256` のように書き、表では主要なものだけリンクにする。
 
@@ -55,7 +55,7 @@ VC README の「Current Limitations」は Skew を扱わないこと、地面・
 | 19 | GP Object/Enemy Bounce | 35、重力1.5 / 月0.4、**月でも35**（L635–641） | `TrampleHipDropJumpPower` 35 / **月30**、`TrampleHipDropGravity` 1.5 / 月0.4（B-2） | 地上一致、**月で差異（D2）** | 月: +404u・+25f |
 | 20 | Bouncy Object Bounce | 57、重力1.5、水平0（L832–836） | `TrampleJumpCodePower` 57、観測55.5 | 一致 | — |
 | 21 | 空中Cap Throw | vY 6 / 重力0.3（月も0.3）、cap 7、24fで Falling へ分割（L727–775、[MovementNameListPreparer.java L240–248](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/MovementNameListPreparer.java#L240-L248)） | `SpinAirJumpPower` 6 / `GravitySpinAir` 0.3（月の上書きなし）/ `SpinAirSpeedMax` 7、Movement Data「24f後Falling」 | 一致 | — |
-| 22 | Rainbow Spin | vY 10 / 重力0.8 / 月0.6、cap 7、31fでFalling（L778–786） | Movement Data 9.2 / 0.8、31f後Falling。定数は [未RE] → [Game code 1.0.0] + [romfs 1.3.0推定]（2026-12-08）: Rainbow Spin は `PlayerStateCapCatchPop`（跳躍力10・重力0.8・水平上限7、MASTER §8.8・Appendix B）。月面は `PlayerConstMoon` の `CapCatchPopGravity` 0.6（`CapCatchPopPower` は上書きされず10） | 一致（Movement Data）/ 月0.6とコード定数はVCのみ → 一致（10・0.8・7・月0.6） | — |
+| 22 | Rainbow Spin | vY 10 / 重力0.8 / 月0.6、cap 7、31fでFalling（L778–786） | Movement Data 9.2 / 0.8、31f後Falling。定数は [未RE] → [Game code 1.0.0] + [romfs 1.3.0]（2026-12-08）: Rainbow Spin は `PlayerStateCapCatchPop`（跳躍力10・重力0.8・水平上限7、MASTER §8.8・Appendix B）。月面は `PlayerConstMoon` の `CapCatchPopGravity` 0.6（`CapCatchPopPower` は上書きされず10） | 一致（Movement Data）/ 月0.6とコード定数はVCのみ → 一致（10・0.8・7・月0.6） | — |
 | 23 | Falling | cap `max(v0,11)`・上限30、落下上限 −35、直前movementの最終vYを継承（L788–795、[VectorMaximizer.java L1674–1677](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/VectorMaximizer.java#L1674-L1677)） | `JumpMoveSpeedMin` 11 / `JumpMoveSpeedMax` 30、`FallSpeedMax` 35。月のFall重力がどのキー（`GravityAir` 月1 か `JumpGravity` 月0.4 か）かは [未RE] | 一致（値）。月の重力0.4はVCのみ | — |
 | 24 | GP（Dive前） | 25f vY 0（`frameOffset 25`）の後 −45、水平0、月は 0 から重力1.5（L512–528） | Movement Data 25f停止、`HipDropSpeed` 45 / 月0、`HipDropGravity` 月1.5、`HipDropSpeedMax` 45 | 一致（25fの定数自体は [未RE]） | — |
 | 25 | Reverse Bonk | vY 12 / 0.95 / 月0.7、cap 2（L797–808） | `HopPowerDamage` 12、`GravityDamage` 0.95 / 月0.7、Bonk cap 2 | 一致 | — |
@@ -112,7 +112,7 @@ VCの実装は [SimpleVector.java L149–240 `calcRotationStep`](https://github.
 | # | 項目 | VC | ゲーム側 | 判定 |
 |---|---|---|---|---|
 | 56 | 投げフレーム・Fully Thrown | 発射 9（Single空中）/ 8（MCCT・DT）/ 3（TT）、Fully Thrown 30 / 29 / 16（Movement.java L37–38、Throwの `minFrames` L727–769） | 投げフレーム+1 = 9 / 8 / 3（§8.2.1）、Fully Thrown 30 / 29 / 16（§8.1の検算表: `ブレーキ時間` 10、速度32 / 64、距離500） | 一致 |
-| 57 | Cappyの到達位置 | 発射frameのMario位置から前方 678（TT 694）、上 70、横は MCCT ±6.988、上下MCCT 横 −10.332・縦 ∓2.181、TT系 ±10.641 / −6.447・∓8.78（Movement.java L15–36、[ComplexVector.java L264–368](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/ComplexVector.java#L264-L368)） | 直線部分の到達距離 480（TT 448）、`投げる高さ` 70（§8.1 [Decomp PR #1415 / Wip] + [romfs 1.3.0推定]）。発射位置のMarioからのoffset、横ずれ（`addCurveOffset`）の実際の量は [未RE] | 高さ70は一致。前方・横はVCのみ（下の詳細） |
+| 57 | Cappyの到達位置 | 発射frameのMario位置から前方 678（TT 694）、上 70、横は MCCT ±6.988、上下MCCT 横 −10.332・縦 ∓2.181、TT系 ±10.641 / −6.447・∓8.78（Movement.java L15–36、[ComplexVector.java L264–368](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/ComplexVector.java#L264-L368)） | 直線部分の到達距離 480（TT 448）、`投げる高さ` 70（§8.1 [Decomp PR #1415 / Wip] + [romfs 1.3.0]）。発射位置のMarioからのoffset、横ずれ（`addCurveOffset`）の実際の量は [未RE] | 高さ70は一致。前方・横はVCのみ（下の詳細） |
 | 58 | 2P Cappy | 2P移動速度35、速い方64、Cappy jumpの縦18、GP 28f（Movement.java L54–57） | `連続投げ速度` 64（§8.1）。他は [未RE] | 64は一致（値）、他はVCのみ |
 | 59 | 月面の重力・跳躍力 | Movement の `moonGravity` と月用の初速 | PlayerConstMoon の44項目（B-2） | GP Object/Enemy Bounce（D2）と Flip Forward Vector（D3）以外は一致（表 2.1 の各行） |
 | 60 | TJ成立条件・月面TJ（6.93 / 90°）・2D area | 判定しない / 2Dなし | §4.5.1、§4.7、§16A | 対象外 |
@@ -155,7 +155,7 @@ game: v = |h·cos(rot)|        // rot = 180° → v = h
 
 ### D2. 月面の GP Object/Enemy Bounce（#19）
 
-VCは `initialVerticalSpeed = 35`（月も同じ）、重力は地上1.5・月0.4（[Movement.java L635–641](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/Movement.java#L635-L641)）。PlayerConstMoonは `TrampleHipDropJumpPower` を **30** に、`TrampleHipDropGravity` を0.4に上書きする（Appendix B-2 [romfs 1.3.0推定]）。重力はVCと一致し、初速だけが違う。
+VCは `initialVerticalSpeed = 35`（月も同じ）、重力は地上1.5・月0.4（[Movement.java L635–641](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/Movement.java#L635-L641)）。PlayerConstMoonは `TrampleHipDropJumpPower` を **30** に、`TrampleHipDropGravity` を0.4に上書きする（Appendix B-2 [romfs 1.3.0]）。重力はVCと一致し、初速だけが違う。
 
 | | 初速 | 頂点 | 開始高さへ戻るまで |
 |---|---|---|---|
@@ -244,7 +244,7 @@ Moonwalkの詳細は §3.6、Waiting-state coyoteは §3.7。
 
 ### 23.7 VCの物理定数とゲームコードの照合
 
-[Current code: VC 0fa6d00] + [Game code 1.0.0] / PlayerConst既定値 / [romfs 1.3.0推定]
+[Current code: VC 0fa6d00] + [Game code 1.0.0] / PlayerConst既定値 / [romfs 1.3.0]
 
 VCは Movement Data と実測から作られたmodelだが、主要な定数と式はゲームコードと独立に一致する。
 

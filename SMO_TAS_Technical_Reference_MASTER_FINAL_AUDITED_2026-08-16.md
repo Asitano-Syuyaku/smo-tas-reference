@@ -22,7 +22,7 @@
 | **[Game code推定]** | ゲームコードの処理は読んだが、意味づけ・用途に推測を含むもの。 |
 | **[Game code 1.3.0]** | SMO 1.3.0（main build ID `B424BE150A8E7D78701CBE7A439D9EBF`）の命令で確認した挙動。1.3.0にはsymbolが無く、関数名は1.0.0 symbolと命令の形・呼び出し元から対応を取ったもの。1.0.0で同じとは限らない。 |
 | **[実行log 1.3.0]** | 1.3.0上で、log出力用に作ったMOD build（smo-practice-3）をエミュで動かして観測した値。実機計測ではない。 |
-| **[romfs 1.3.0推定]** | ユーザー提供のromfs（versionは未確認で、おそらく1.3.0）のBYMLから読んだ実値。1.0.0のromfsと同じとは限らない。Movement Data等の実測と一致した値は、その測定に使われたversionでも同じ値と言える。 |
+| **[romfs 1.3.0]** | ユーザー提供のromfs（SMO 1.3.0、提供者確認済み）のBYML・animationなどから読んだ実値。1.0.0のromfsと同じとは限らない。Movement Data等の実測と一致した値は、その測定に使われたversionでも同じ値と言える。 |
 | **[Decomp PR #番号]** | OdysseyDecomp（MonsterDruide1/OdysseyDecomp）の**未マージPR**のソース（head commit時点。保存場所は LunaKit `research/OdysseyDecomp-prs/`）で確認した挙動（SMO 1.0.0）。バイナリと一致するとは限らないので、確度を下の3段階で書き分ける。PlayerConst・ActorParamの値は既定値扱い。 |
 
 `[Decomp PR #n]` の確度の書き分け（ラベルの後ろに付ける）:
@@ -244,7 +244,7 @@ actorの更新は固定の実行表の順で行われる（`ExecuteDirector`）�
 
 同じ区分の中では、actorは名前ごとにまとめられ、登録順に実行される。
 
-→ [Game code 1.0.0 / romfs 1.3.0推定]（§22.2・§20.7 の追記）: 表はコードに埋め込まれた定数（decomp `ExecuteTablesImpl.h` の `updateTableArr`）で、各actorがどのリストに入るかは archive の `InitExecutor.byml`（`Updater` の `CategoryName`）かコードの `al::initExecutorUpdate` で決まる。8 の Mario 本体（`PlayerActorHakoniwa`）は romfs の `ObjectData/PlayerActorHakoniwa.szs` の `InitExecutor.byml` で `プレイヤー[Movement]`（更新表30番）、9 の Cappy（`HackCap`）はコード（`PlayerFunction::initCapModelActor` → `"帽子(武器)"`、35番）。6 の collision director は、当たりに使う行列（と前frameの行列・1 frameの移動量）を入れ替える唯一の場所（§20.7 の追記）。
+→ [Game code 1.0.0 / romfs 1.3.0]（§22.2・§20.7 の追記）: 表はコードに埋め込まれた定数（decomp `ExecuteTablesImpl.h` の `updateTableArr`）で、各actorがどのリストに入るかは archive の `InitExecutor.byml`（`Updater` の `CategoryName`）かコードの `al::initExecutorUpdate` で決まる。8 の Mario 本体（`PlayerActorHakoniwa`）は romfs の `ObjectData/PlayerActorHakoniwa.szs` の `InitExecutor.byml` で `プレイヤー[Movement]`（更新表30番）、9 の Cappy（`HackCap`）はコード（`PlayerFunction::initCapModelActor` → `"帽子(武器)"`、35番）。6 の collision director は、当たりに使う行列（と前frameの行列・1 frameの移動量）を入れ替える唯一の場所（§20.7 の追記）。
 
 **各actorのmovementの中の順序**（`LiveActor::movement`）: sensor接触の処理（attackSensor）→ nerve（exe）→ control → collider更新（位置 += 速度）→ sensor位置の更新。死亡・clip中のactorは何もしない。overrideするactorもある。
 
@@ -485,7 +485,7 @@ Dive = `HeadSliding`、LJ = `LongJump` で、どちらも `Jump` stateを使わ�
 
 [Game code 1.0.0] 1.0.0 の `PlayerStateDamageSwim::appear` も1.3.0の読みと同じく、`PlayerTrigger` の5番が立っていれば水へ入った反動（`tryReactionWaterIn`、下向きでない縦速度の反転）をして別のnerveを選び、立っていなければ水深で分ける。水面に落ちたときのnerve（`exeDamageLandWater`）は animation `DamageSwimSurfaceLand` が終わるまで続くので、硬直の長さはこのanimationの長さで決まる（romfsで未確認 [未RE]、どのnerveが「着水硬直」かの対応は [Game code推定]）。
 
-→ 解決 [romfs 1.3.0推定]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数。`Turn` 12・`WallKeep` 26・`HipDropStart` 24・`SquatEnd` 13 で既存の値と一致することを確かめた同じ読み方）: `DamageSwimSurfaceLand` は **145frame**。animationだけで終わるなら DamageLandWater は step 0〜145 の146frame続く。
+→ 解決 [romfs 1.3.0]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数。`Turn` 12・`WallKeep` 26・`HipDropStart` 24・`SquatEnd` 13 で既存の値と一致することを確かめた同じ読み方）: `DamageSwimSurfaceLand` は **145frame**。animationだけで終わるなら DamageLandWater は step 0〜145 の146frame続く。
 
 [Game code 1.0.0]（`PlayerStateDamageSwim::isEnableCancel`、`PlayerActorHakoniwa::exeDamageSwim`）実際の硬直はそれより短い。actorは毎frame、DamageSwim stateの処理の後に「cancel可能 かつ 泳ぐボタン（`isTriggerPaddle`）」なら Swim へ移す。cancel可能になるのは
 
@@ -495,7 +495,7 @@ Dive = `HeadSliding`、LJ = `LongJump` で、どちらも `Jump` stateを使わ�
 | DamageSwim（水中） | step > 50 | `DamageSwimCancelFrame` 50 |
 | DamageSurface ほか | 不可 | — |
 
-したがって**着水の硬直は41frame（step 0〜40）で、step 41 のframeに泳ぐボタンを押せば抜けられる**。押さなければ animation（146frame）が終わるか、水から出る（`exeDamageLandWater` の水外判定）まで続く。MOD側の「約45 frame」は、この41frame＋入力までの数frameと整合する [Game code推定]。`PlayerConst.byml` はromfsに無いので40・50は実値（Appendix B-2 [romfs 1.3.0推定]）。
+したがって**着水の硬直は41frame（step 0〜40）で、step 41 のframeに泳ぐボタンを押せば抜けられる**。押さなければ animation（146frame）が終わるか、水から出る（`exeDamageLandWater` の水外判定）まで続く。MOD側の「約45 frame」は、この41frame＋入力までの数frameと整合する [Game code推定]。`PlayerConst.byml` はromfsに無いので40・50は実値（Appendix B-2 [romfs 1.3.0]）。
 
 nerveの対応 [Game code推定]: decomp の nerve の並び（DamageSwim / Dead / DamageLandWater / DamageSurface / EndGround / EndOutOfWater）と、各exeの遷移（水面のnerve → 着水のnerve・接地終了、着水のnerve → 水外終了、`appear` で trigger 5 → 反動 → 着水のnerve）がすべて矛盾なく対応するので、「着水硬直」= DamageLandWater、cancel 40 の nerve = DamageLandWater と読める。
 元ソース: [LunaKit Ghidra 1.0.0（`isEnableCancel`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L68004-L68032) / [LunaKit Ghidra 1.0.0（`exeDamageLandWater`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L68233-L68295) / [LunaKit Ghidra 1.0.0（`exeDamageSurface`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L68166-L68232) / [LunaKit Ghidra 1.0.0（actor `exeDamageSwim` のcancel）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L36335-L36402) / [master PlayerConst.cpp L509–L516（DamageSwim系の既定値）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L509-L516)
@@ -923,7 +923,7 @@ RE裏付け: 一致（[Game code 1.0.0] master `PlayerStateSquat::exeWalk`（Mat
 
 元ソース: [master PlayerStateSquat.cpp L190–258](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateSquat.cpp#L190-L258)
 
-RE裏付け: 一致（即0、stickで1f）。14fは `SquatEnd` animationの長さと推定 [Game code推定]。 → [romfs 1.3.0推定] `SquatEnd` は **13frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）で、step 0〜13 の14fと一致。
+RE裏付け: 一致（即0、stickで1f）。14fは `SquatEnd` animationの長さと推定 [Game code推定]。 → [romfs 1.3.0] `SquatEnd` は **13frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）で、step 0〜13 の14fと一致。
 
 **Ice**
 
@@ -1363,7 +1363,7 @@ LJの初速は `setupLongJumpVelocity(JumpInertiaRate, LongJumpMovePow, LongJump
 | PlayerConst既定 | `SquatJumpPower` 32、`SquatJumpGravity` 1、`SquatJumpBackPower` 5、`SquatJumpMoveSpeedMax` 9、`SquatJumpMovePowerFront/Side` 0.2 | `TurnJumpPower` 32、`TurnJumpGravity` 1、`TurnJumpVelH` 9、`TurnJumpAccel/Brake/SideAccel` 0.25 / 0.5 / 0.075 |
 | TJ chain | Squat経由でchainが0にclearされた後、1段目として数えられる → **Single枠に入る**（Double枠には入らない） | **数えないjump**。踏み切りでchainをclear → Single枠にも入らない |
 
-数値は既定値とMovement Dataが一致（Appendix B-2）。Sideflipになる切り返しの角度・速度条件は下の [Game code 1.0.0]（`PlayerStateRunHakoniwa::tryTurnJump`、Brake / Turn / Pivot のnerve別の条件）で解決。`isMoveDeepDown` の閾値と Turn animationの長さだけ [未RE]（→ 閾値は |stick| > 0.8 で解決、下。Turn animationは下の [romfs 1.3.0推定]）。
+数値は既定値とMovement Dataが一致（Appendix B-2）。Sideflipになる切り返しの角度・速度条件は下の [Game code 1.0.0]（`PlayerStateRunHakoniwa::tryTurnJump`、Brake / Turn / Pivot のnerve別の条件）で解決。`isMoveDeepDown` の閾値と Turn animationの長さだけ [未RE]（→ 閾値は |stick| > 0.8 で解決、下。Turn animationは下の [romfs 1.3.0]）。
 
 [Decomp PR #1327 / Matching] 初速の与え方:
 
@@ -1386,7 +1386,7 @@ RE裏付け: 一致（Decomp PR #1327）。— 元ソース: [PlayerStateJump.cp
   - RE裏付け: 一致（14 u/fr の側）[Game code推定] — RCのhookは地上CTのstep 15で地上移動へ切り替わる瞬間で、velocityがFacingの後ろ側（90°超）なら目標0として1 frameで14減る（§12.3「hookの正体」）。brakeで1.4に抑える側は [未RE]（→ Brake nerveの減速が常に1.4なのは [Game code 1.0.0]（下の `rs::moveBrakeRun`）。hookのframeにBrakeへ入る経路は §12.3 の課題）。
 
     → [Game code 1.0.0]（`updateNormalMove`、地上CTのconstructor）: 1.4 にするのは Run の Brake nerve ではなく、**地上CT自身の地上移動（step 15以降）の brake の枝**。地上CTは地上移動を BrakeFrame 10・「移動方向 = 旋回後のFacing」で作るので、§3.1.1 の表の2行目（stickが旋回後のFacingから95°以上、かつ velocityがFacingの後ろ側）がそのまま効く。この枝では速度を**前frameの速度の向きのまま** `14 / 10 = 1.4` 減らすだけで、Facingの方へ向け直さない。stickを95°未満にしていると表の5行目（目標0・1frameで14減）になる。したがって hook のframe（step 15）にstickをFacingから95°以上（後ろ側）へ入れておけば、失うのは1.4で、速度の向きも保たれる [Game code推定: Wikiの「そのframeにbrakeする」とこの入力の対応]。§12.3 の「hookのframeにRunのBrakeへ入る経路」の追記も参照。
-    → [romfs 1.3.0推定 + Game code 1.0.0]（§12.3 の追記）: hook の frame（地上CTの step 15）には、どの種類の地上CTでも Mario はまだ地上CTの state にいる（地上CTの anim は最短でも振りの1投目の17 frame）。したがって「hookのframeにbrakeすると1.4」は常にこの地上CT自身の brake の枝で、Run の Brake nerve を経る経路は無い [Game code推定: 経路が他に無いことから]。
+    → [romfs 1.3.0 + Game code 1.0.0]（§12.3 の追記）: hook の frame（地上CTの step 15）には、どの種類の地上CTでも Mario はまだ地上CTの state にいる（地上CTの anim は最短でも振りの1投目の17 frame）。したがって「hookのframeにbrakeすると1.4」は常にこの地上CT自身の brake の枝で、Run の Brake nerve を経る経路は無い [Game code推定: 経路が他に無いことから]。
     元ソース: [re100 `updateNormalMove` L1376（stickの逆向き判定）・L1474–L1491（BrakeFrameの選択と減速）・L1505（向きを保つ枝）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L1376-L1505) / [bulk `PlayerStateSpinCap` のconstructor L78380–L78454（`setup(14, 3, 40, 120, 10, …)`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L78380-L78454)
 
 - Sideflipの横移動は直前に入れたstick反転方向へ少し動く。高さは固定496（hold無関係）。
@@ -1420,7 +1420,7 @@ velocity = s * dir − 法線 * GravityMove 7;
 - Wikiの「序盤でstickを離した場合 **11f** brakeした後、残りの速度を一気に失う」: step 0〜10 の11回 `moveBrakeRun` を実行し、step 10 で state を終える → 11f。一致。
 - **Turn nerve**: 最初のframeにFacingをBrake開始時の向きの**真逆**へ向け、animation（`Turn`）が終わるまで同じ減速で滑る。終わったframeに `velocity = V × 0.5`（`V` は §3.1 RunAfterTurn の注記）で新しい向きへ走り出し、RunAfterTurn nerve（30frameの間上限 `V`）へ。
 - Wikiの「stickを95°以上に保つと **13f後**に逆方向へ走り出す」: Brakeが最短6frame（step 0〜5）＋ Turn animationの長さ。animationの長さはromfs側で [未RE]（7frameなら13fと一致）。
-  - → [romfs 1.3.0推定]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）`Turn`・`DashTurn` は **12frame**、`Brake`・`DashBrake` は **5frame**。`exeTurn` は最初のframeにanimationを始め、`isAnimEnd` が立ったframeに走り出す [Game code 1.0.0]。frameCount N のanimationは step 0〜N の **N+1 frame** 続く（`HipDropStart` 24 → 空中停止25f、`SquatEnd` 13 → 14f で一致）ので、Turn nerveは **13frame**。Brakeの最短6frameと足すと **19f** になり、Wikiの「13f後」とは合わない。Wikiの13fはTurn nerveの長さと同じで、数え始めがTurn開始（Brake後）である可能性がある [要再検証: Wikiの数え始め]。渡すanimation名はdecompileで文字列が読めないが、候補の `Turn` / `DashTurn` はどちらも12frame。
+  - → [romfs 1.3.0]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）`Turn`・`DashTurn` は **12frame**、`Brake`・`DashBrake` は **5frame**。`exeTurn` は最初のframeにanimationを始め、`isAnimEnd` が立ったframeに走り出す [Game code 1.0.0]。frameCount N のanimationは step 0〜N の **N+1 frame** 続く（`HipDropStart` 24 → 空中停止25f、`SquatEnd` 13 → 14f で一致）ので、Turn nerveは **13frame**。Brakeの最短6frameと足すと **19f** になり、Wikiの「13f後」とは合わない。Wikiの13fはTurn nerveの長さと同じで、数え始めがTurn開始（Brake後）である可能性がある [要再検証: Wikiの数え始め]。渡すanimation名はdecompileで文字列が読めないが、候補の `Turn` / `DashTurn` はどちらも12frame。
   - 元ソース: [re100_all.c `PlayerStateRunHakoniwa::exeTurn`（L8762–8833）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L8762-L8833)
 - 「深く倒している」（`PlayerInput::isMoveDeepDown`）の閾値は [未RE]（関数がdecomp NotDecompiled、今回の対象外）。
   → [Game code 1.0.0]（`PlayerInput::isMoveDeepDown`）: **生のstickの長さ > 0.8**（`|stick|² > 0.64`）、かつ入力無効でなく、stickが動いている判定（`isMove`、長さ0.1以上）。Brake中にstickを後ろへ入れても長さ0.8以下ならTurnにもSideflipにもならず、step 10でRunを終える。生のstick値を使うので、STASの√2入力は「閾値を超えやすい」以上の差を生まない（§25.1.1）。
@@ -1474,7 +1474,7 @@ TAS向けの帰結:
 RE裏付け: 一致（「brake中にstickを後ろへ入れたままJump → Sideflip」、「brake中ずっとneutralなら通常Jump」）。差異: 既存の推定「"apparently" = QuickTurnJumpの20frame猶予」は、Brake / Turn では成り立たない（20frame猶予はPivotでだけ使う）。`isMoveDeepDown` の閾値は |stick| > 0.8（上、[Game code 1.0.0]）。
 
 
-codeの「Run中の切り返し（turn）中にJump」とWikiの「brake（Turn）中にJump」は一致。Sideflipになる最低速度、Turn中の受付、"apparently"部分の条件は上の [Game code 1.0.0] で解決（Wiki記載なし）。`isMoveDeepDown` の閾値と Turn animationの長さだけ [未RE]（→ 閾値は 0.8 で解決。Turn animationは上の [romfs 1.3.0推定]、Wikiの数え始めは [要再検証]）。
+codeの「Run中の切り返し（turn）中にJump」とWikiの「brake（Turn）中にJump」は一致。Sideflipになる最低速度、Turn中の受付、"apparently"部分の条件は上の [Game code 1.0.0] で解決（Wiki記載なし）。`isMoveDeepDown` の閾値と Turn animationの長さだけ [未RE]（→ 閾値は 0.8 で解決。Turn animationは上の [romfs 1.3.0]、Wikiの数え始めは [要再検証]）。
 
 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.2（種別14 = Backflip、16 = Sideflip）・§4 / [LunaKit RE `re-batch2/player-physics/rocket-flower-continuous-triple-jump.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/rocket-flower-continuous-triple-jump.md) §3.3「使えないもの」 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
@@ -1688,7 +1688,7 @@ codeで新たに分かった条件:
 - 「Cappyが直前にreturnしているとCRJになる」「Sideflip条件を満たすとSideflipになる」→ codeの判定順（CRJ優先、Sideflipは数えないjump）と一致。
 - 「9 frameを超えて地上で動く/待つとchainが切れる」→ `ContinuousJumpTimer` 10（Run/Waitで進む）と一致。
 
-**13.84 / 13.86 について**: 1.0.0 codeの比較式は `NormalMaxSpeed × 0.99`（≥ で成立）で確定。`NormalMaxSpeed` のBYML実値は未確認だが、Wikiのrunning cap `11r + 3`（full radius 14）は `NormalMinSpeed + (NormalMaxSpeed − NormalMinSpeed)·r` の形で 3 / 14 と一致するので、BYML値も14 → 閾値 **13.86** と推定される [Game code推定]（BYMLの実値については Appendix B-2 の [romfs 1.3.0推定]: `PlayerConst.byml` が無く既定値が実値）。Wikiの13.84との差は残るが、code側の根拠は13.86。
+**13.84 / 13.86 について**: 1.0.0 codeの比較式は `NormalMaxSpeed × 0.99`（≥ で成立）で確定。`NormalMaxSpeed` のBYML実値は未確認だが、Wikiのrunning cap `11r + 3`（full radius 14）は `NormalMinSpeed + (NormalMaxSpeed − NormalMinSpeed)·r` の形で 3 / 14 と一致するので、BYML値も14 → 閾値 **13.86** と推定される [Game code推定]（BYMLの実値については Appendix B-2 の [romfs 1.3.0]: `PlayerConst.byml` が無く既定値が実値）。Wikiの13.84との差は残るが、code側の根拠は13.86。
 
 [Wiki] <https://smo.wiki/Triple_jump>（rev 12975, 2026-10-14 時点）も依然として **13.84 u/fr** と記載。Wiki側に13.84の導出根拠は書かれていない。差異（Wiki 13.84 / 1.0.0 code `NormalMaxSpeed×0.99` = 13.86）はそのまま併記を維持する。Moon上の条件（6.93 / 90°）と Rocket Flower 中の挙動は**Wiki記載なし**。
 
@@ -2451,7 +2451,7 @@ if (step >= DownFallFrameMin /*5*/ && !crouch hold) {
 - 1f目は velocity 全体を下向き35に置き換えるので水平は0、初frameの値は 35+1.5 = **−36.5**（Wikiと一致）。
 - releaseの判定は step 5（6 frame目）から。step 0〜4 でreleaseしても6 frame目まではSpindrill → Wikiの「最初の6fは戻れない」と一致。
 - cancel後のSpin Jumpは最初のframeに下向き **35**（`FallSpeedMax`）で始まる。水平は0のまま（Spin Jumpのcap 8は `min(水平,8)` = 0 から加速）。Spin Jump中はいつでもGP入力で再びSpindrillへ入れる。
-- 月面: `SpinJumpDownFallInitSpeed` が **0** なので、月面のSpindrillは初frameが **−1.5** から始まる。cancel後の35は `FallSpeedMax`（月面でも35）なので変わらない [romfs 1.3.0推定の値]。
+- 月面: `SpinJumpDownFallInitSpeed` が **0** なので、月面のSpindrillは初frameが **−1.5** から始まる。cancel後の35は `FallSpeedMax`（月面でも35）なので変わらない [romfs 1.3.0の値]。
 
 元ソース: [PR #1327 PlayerStateJump.cpp L783–837（`updateNerveDownFall` / `exeJumpSpinGroundDownFall`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L783-L837) / [L903–950（`exeJumpSpinGround`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L903-L950) / [master PlayerConst.cpp L278・L281・L374–376](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L278-L281)
 
@@ -2483,9 +2483,9 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 
 [Discord観測]（Bela 2026-10-16 `1560643662197559327` `1560754402409709639`、2026-10-17 `1561110561125834754` `1561120611143520307`、Intral 2026-10-17 `1561110500312621057`、PlacidMink 2026-10-17 `1561110696337342685`）: GP Moon地点を完璧なSpinpoundで叩いてもMoonが出ないことがある（6回連続で出ない例もある、Intral）。Luncheonの「behind the mountain」、Lake start、Lostなど決まったMoonで起きる。Belaは最後に「位置が関係すると思う」と書いたが、条件は未決着。
 
-[romfs 1.3.0推定]（`ObjectData/DigPoint.szs`）: GP地点の `DigPoint` は `Body`（MapObj、半径125）と `Smell`（Eye、半径200。犬が嗅ぐ範囲と推定）の2つのsensorを持つ。Moonは隠れた状態で持っていて、出現の遅れ（`AppearDelayTime`）8。clipping半径500。
+[romfs 1.3.0]（`ObjectData/DigPoint.szs`）: GP地点の `DigPoint` は `Body`（MapObj、半径125）と `Smell`（Eye、半径200。犬が嗅ぐ範囲と推定）の2つのsensorを持つ。Moonは隠れた状態で持っていて、出現の遅れ（`AppearDelayTime`）8。clipping半径500。
 
-→ [romfs 1.3.0推定]（`ObjectData/DigPoint.szs` の `InitSensorHintPhoto.byml`）: 写真のヒントの地点（`DigPointHintPhoto`。`DigPoint::init` は class 名が `DigPointHintPhoto` のときだけ suffix `HintPhoto` で初期化する [Game code 1.0.0]）は別の設定を使い、`Body` は **半径175・中心は原点の19下**（Y −19）。`Smell` は同じ200・原点。
+→ [romfs 1.3.0]（`ObjectData/DigPoint.szs` の `InitSensorHintPhoto.byml`）: 写真のヒントの地点（`DigPointHintPhoto`。`DigPoint::init` は class 名が `DigPointHintPhoto` のときだけ suffix `HintPhoto` で初期化する [Game code 1.0.0]）は別の設定を使い、`Body` は **半径175・中心は原点の19下**（Y −19）。`Smell` は同じ200・原点。
 
 - [未RE] GP・SPを受ける処理（`DigPoint::receiveMsg` / `exeWait`）がNotDecompiled。どのsensor msgを受けるか、Marioの位置との距離判定があるか、Spinpound（Spindrill着地）が通常のGPと同じmsgを送るかは分かっていない。「位置が関係する」なら、MarioのGP用の攻撃sensorと `Body` 半径125の重なりが候補 [推定]。→ 受ける条件は下で解決（[Game code 1.0.0]）
 - [Game code 1.0.0]（`DigPoint::receiveMsg`）GP Moon地点がGPを受けるのは次を**すべて**満たすmessageだけ。
@@ -2500,7 +2500,7 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 
   → [Game code 1.0.0]（`DigPoint::exeWait` / `exeItemDelay`）: `exeWait` は振動（Marioが接地しているかで振動の開始・停止）と、Marioが200以内に60frameいるとGPのtutorialを出す処理だけで、**GPを受けるかどうかには関わらない**（受ける条件は上の `receiveMsg` だけ）。GPを受けると `ItemDelay` へ移り、その **step 7（8frame目）** に中身を出して自分を消す。Moonは地点の位置そのものに、Moon以外のitemは地点の上 120（条件によって240）に出す。romfs の `AppearDelayTime` 8 とこの8frameが同じものかは [Game code推定]（`exeItemDelay` は定数7を使い、ActorParamを読んでいない）。MarioのGP攻撃sensorの寸法とそれを有効にするframeは [未RE] のまま。— 元ソース: [bulk `DigPoint::exeWait` L6209–L6406](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L6209-L6406) / [bulk `DigPoint::exeItemDelay` L6407–L6544](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L6407-L6544)
 
-  → 解決 [romfs 1.3.0推定（寸法） / Game code 1.0.0（送る条件）]: GP の message を送るのは Mario の **`Foot` sensor（半径40、中心は足元から上40）**で（`PlayerActorHakoniwa::attackSensor` の `Foot`（PlayerFoot）の分岐。obj 向けは `sendMsgPlayerObjHipDropReflect` → `sendMsgPlayerObjHipDrop`、Cappy へは `CapHipDrop`）、送るのは **HipDrop の `Fall` nerve の間だけ**（`PlayerStateHipDrop::isEnableHipDropAttack` = `Fall` nerve かつ `mHipDropMsgIntervalCounter == 0`、decomp master Matching。Jump state では `isEnableTrampleByHipDropAttack`、水中は Swim 側）。`Fall` 中に何かへ当たって GP を hold していると、8 frame（`HipDropMsgInterval` 既定値）は送らない（counter は接地中に減る）。`HipDropStart` の空中停止（`Start`）と着地後（`Land`）には送らない。半径150 の `HipDropKnockDown`（足元中心）は `Land` の最初の step だけ別の message（`HipDropKnockDown`）を送るもので（`attackHipDropKnockDown`、Matching。`PlayerFormSensorCollisionArranger::syncForm` が通常の3D姿勢で `Foot`・`HipDropKnockDown` を有効にする）、名前からは `receiveMsg` の GP の判定（`isMsgPlayerAndCapObjHipDropAll`）に含まれない [推定: message 名から。判定関数の中身は未読]。
+  → 解決 [romfs 1.3.0（寸法） / Game code 1.0.0（送る条件）]: GP の message を送るのは Mario の **`Foot` sensor（半径40、中心は足元から上40）**で（`PlayerActorHakoniwa::attackSensor` の `Foot`（PlayerFoot）の分岐。obj 向けは `sendMsgPlayerObjHipDropReflect` → `sendMsgPlayerObjHipDrop`、Cappy へは `CapHipDrop`）、送るのは **HipDrop の `Fall` nerve の間だけ**（`PlayerStateHipDrop::isEnableHipDropAttack` = `Fall` nerve かつ `mHipDropMsgIntervalCounter == 0`、decomp master Matching。Jump state では `isEnableTrampleByHipDropAttack`、水中は Swim 側）。`Fall` 中に何かへ当たって GP を hold していると、8 frame（`HipDropMsgInterval` 既定値）は送らない（counter は接地中に減る）。`HipDropStart` の空中停止（`Start`）と着地後（`Land`）には送らない。半径150 の `HipDropKnockDown`（足元中心）は `Land` の最初の step だけ別の message（`HipDropKnockDown`）を送るもので（`attackHipDropKnockDown`、Matching。`PlayerFormSensorCollisionArranger::syncForm` が通常の3D姿勢で `Foot`・`HipDropKnockDown` を有効にする）、名前からは `receiveMsg` の GP の判定（`isMsgPlayerAndCapObjHipDropAll`）に含まれない [推定: message 名から。判定関数の中身は未読]。
 
   | actor | sensor | 半径 | 中心 |
   |---|---|---:|---|
@@ -2513,7 +2513,7 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 
   DigPoint の `Body` は通常 **半径125・中心は地点の原点**、写真のヒントの地点（`DigPointHintPhoto`）だけ **半径175・中心は原点の19下**。したがって GP が届くのは、Foot の中心（足元 +40）と `Body` の中心の距離が **165 未満**（ヒントの地点は 215 未満）の frame。地点の原点が地面の高さにあり Mario が同じ高さに立つなら、水平の届く距離は約 **160u**（ヒントの地点は約 207u）[推定: 原点が地面の高さにあるとして計算]。
   上の `receiveMsg` の条件（message を受けた瞬間に Mario が接地）と合わせると、成功には「HipDrop の `Fall` nerve のまま Foot が `Body` と重なり、かつその時点で Mario が接地している」frame が要る。`Fall` から `Land` へは接地した frame の `exeFall` の終わりで移るので、その frame の sensor の pair（前frameの位置、§2.5）と接地の判定の順序によっては GP を当てても届かない、という形が「位置が関係する」の候補になる [推定: 1 frame 内の順序での成否は未検証]。
-  元ソース: romfs（1.3.0推定）`ObjectData/PlayerActorHakoniwa.szs` の `InitSensor.byml`・`ObjectData/DigPoint.szs` の `InitSensor.byml` / `InitSensorHintPhoto.byml` / [LunaKit Ghidra 1.0.0（`attackSensor` の GP の message）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L37640-L37675) / [LunaKit Ghidra 1.0.0（`syncForm`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L48538-L48660) / [master PlayerStateHipDrop.cpp L43–61（`attackHipDropKnockDown`・`isEnableHipDropAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp#L43-L61) / [L124–150（`exeFall`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp#L124-L150) / [LunaKit Ghidra 1.0.0（`DigPoint::init` の `HintPhoto`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L54174-L54240)
+  元ソース: romfs（1.3.0）`ObjectData/PlayerActorHakoniwa.szs` の `InitSensor.byml`・`ObjectData/DigPoint.szs` の `InitSensor.byml` / `InitSensorHintPhoto.byml` / [LunaKit Ghidra 1.0.0（`attackSensor` の GP の message）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L37640-L37675) / [LunaKit Ghidra 1.0.0（`syncForm`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L48538-L48660) / [master PlayerStateHipDrop.cpp L43–61（`attackHipDropKnockDown`・`isEnableHipDropAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp#L43-L61) / [L124–150（`exeFall`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp#L124-L150) / [LunaKit Ghidra 1.0.0（`DigPoint::init` の `HintPhoto`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L54174-L54240)
 
 元ソース: Discord（上記id）
 
@@ -2542,7 +2542,7 @@ Spinpoundは通常GPと異なり**Downthrowができない**ため、そのwindo
 | `Fall` | 初frameに `HipDropSpeed` 45、毎frame `HipDropGravity` 45 を重力方向へ足し、`HipDropSpeedMax` 45 で止める → **Fall初frameから下向き45で一定** | 接地（`isOnGroundRunAngle`）で `Land` |
 | `Land` | 着地反動。地面に立っている間は地面へ押し付ける | animation `HipDropLand` が終わるか、足場を失ったらstate終了 |
 
-**空中停止の長さはPlayerConstではなく `HipDropStart` animationの長さ**で決まる。[romfs 1.3.0推定]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` の skeletal animation の frame数） `HipDropStart` は **24frame**。`Start` は animationが終わったframe（step 24）に `Fall` へ移るので、空中停止は step 0〜24 の **25frame** になり、Movement Dataの「vY 0 を25f」と一致する [Game code推定: `isAnimEnd` が最終frameで真になる数え方]。ほかに `HipDropLand` 44、`JumpHipDrop`（GPJ）46、`SwimHipDropStart` 30（水中GPの停止）。Start中は速度0のまま動かないので、GP開始時の水平速度はすべて失われる（WikiのGP/SPがmomentumを消すと一致）。
+**空中停止の長さはPlayerConstではなく `HipDropStart` animationの長さ**で決まる。[romfs 1.3.0]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` の skeletal animation の frame数） `HipDropStart` は **24frame**。`Start` は animationが終わったframe（step 24）に `Fall` へ移るので、空中停止は step 0〜24 の **25frame** になり、Movement Dataの「vY 0 を25f」と一致する [Game code推定: `isAnimEnd` が最終frameで真になる数え方]。ほかに `HipDropLand` 44、`JumpHipDrop`（GPJ）46、`SwimHipDropStart` 30（水中GPの停止）。Start中は速度0のまま動かないので、GP開始時の水平速度はすべて失われる（WikiのGP/SPがmomentumを消すと一致）。
 
 - GP中Diveの受付は `Start` と `Fall`（`isEnableHeadSliding`）、GP着地cancelは `Land` のstep 5〜30（`isEnableLandCancel`）、移動・CT・通常Jumpは `Land` のstep ≥ 24（`isEnableMove`）。既存の記述と一致。
 - 入水判定は `Start` 中は無効、`Fall` の2frame目（step ≥ 1）から有効。
@@ -2587,7 +2587,7 @@ GP Roll はstep 5〜30の中だけ。GPJとGP Rollを同じframeに入れるとG
 
 補足（Wiki内部の小差）: Triple jumpページは「full TJはGPJより **36.5u** 高い」と書き（550 − 36.5 = 513.5）、GPJページは **513u** と書く。どちらが正確かはWikiから判断できない。
 
-**未解明**: GP入力から空中停止開始までのframe（§8.5の「GPはinput後さらに1f」説）は部分解決（§8.5）。25fの空中停止は定数ではなく `HipDropStart` animationの長さ（[romfs 1.3.0推定] 24frame → 25frame停止、§7.6本文）。GP Rollの受付区間（Land全体かstep 5〜30か）→ step 5〜30 だけ（[Game code 1.0.0]、上）。
+**未解明**: GP入力から空中停止開始までのframe（§8.5の「GPはinput後さらに1f」説）は部分解決（§8.5）。25fの空中停止は定数ではなく `HipDropStart` animationの長さ（[romfs 1.3.0] 24frame → 25frame停止、§7.6本文）。GP Rollの受付区間（Land全体かstep 5〜30か）→ step 5〜30 だけ（[Game code 1.0.0]、上）。
 
 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.1（Wait中のGP着地cancel）・§2.2（HipDrop / `tryChangeNerveFromAir`）・§4 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
@@ -2676,7 +2676,7 @@ animation終了 → Slide;
   - RE裏付け: Wiki・Movement Dataにslide速度の値は無い（Wiki記載なし）ので、新しい値として入れる。
 - 壁が水平に20°超・縦に30°超折れる所ではslideが切れる。開始判定（条件10）の「左右50の位置の壁が20° / 30°以内」と同じ角度。
 - `WallKeep` animationの長さ（Keep → Slide の切り替え）はromfs側で [未RE]。
-  - → [romfs 1.3.0推定] `WallKeep` は **26frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）。Keep nerveは step 0〜26 の **27frame**（step 0〜3 は静止、4〜26 はslide移動）で、animationが終わると `Slide` へ移る [Game code 1.0.0: `exeKeep` の `isAnimEnd`]。Keep の step 4以降と Slide は同じslide移動の補助関数を呼ぶので、切り替えで動きは変わらない [Game code 1.0.0]（同じ関数、上の slide移動）。
+  - → [romfs 1.3.0] `WallKeep` は **26frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）。Keep nerveは step 0〜26 の **27frame**（step 0〜3 は静止、4〜26 はslide移動）で、animationが終わると `Slide` へ移る [Game code 1.0.0: `exeKeep` の `isAnimEnd`]。Keep の step 4以降と Slide は同じslide移動の補助関数を呼ぶので、切り替えで動きは変わらない [Game code 1.0.0]（同じ関数、上の slide移動）。
 
 元ソース: [re100_all.c `PlayerStateNormalWallSlide::appear` 〜 `exeSlide`（L6304–6646）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L6304-L6646) / [master PlayerStateNormalWallSlide.h（メンバー）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateNormalWallSlide.h)
 
@@ -3026,7 +3026,7 @@ if (R が0でない && 1P) {
 - 壁に沿って滑ったframe（§8.4 の5）に `R` と `s` を0にするので、**以後の横ずれは止まる**。Wiki（Forward motion throw）の「カーブは壁に当たると途切れる」と一致。
 - 2P（おすそわけ）の分離投げのflagが立っているときは呼ばれない（既存の記述と一致）。
 
-**数値の検算**（[Game code 1.0.0] の式に [romfs 1.3.0推定] の ActorParam `最高速度` 32・`到達距離` 500・`ブレーキ時間` 10 を入れ、float32 で1frameずつ計算）。等速は `Throw` の step 0〜10 の **11 frame**（§8.1「投げ始めの位置と移動距離」）、減速は10 frame（速さ 28.8, 25.6, …, 3.2, 0）。`s` の最終値は 352 + 144 = 496。
+**数値の検算**（[Game code 1.0.0] の式に [romfs 1.3.0] の ActorParam `最高速度` 32・`到達距離` 500・`ブレーキ時間` 10 を入れ、float32 で1frameずつ計算）。等速は `Throw` の step 0〜10 の **11 frame**（§8.1「投げ始めの位置と移動距離」）、減速は10 frame（速さ 28.8, 25.6, …, 3.2, 0）。`s` の最終値は 352 + 144 = 496。
 
 | 振り（カーブ角の初期値） | `ThrowStay` での横ずれ（水平） | 同・上下 | 途中の最大（水平 / 上下） | 終わりの `mRotateZ` |
 |---|---:|---:|---:|---:|
@@ -3220,7 +3220,7 @@ Downthrowはhome-ableがfully thrownよりかなり早い。capture等では早h
 
 RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerve名として存在（作業途中の抽出データで [未検証]）。各nerveとhome-able / fully thrownの対応は [未RE]。— 元ソース: [LunaKit RE `re-batch2/hackcap/hackcap_nerve_refs.txt`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/hackcap_nerve_refs.txt) / [LunaKit RE `re-batch2/hackcap/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/README.md)
 
-→ nerve名はDecomp PR #1415で確認（§8.11）。nerveとhome-able / fully thrownの対応は、下のとおり構造をDecomp PR #1415（Wip）で確認した。romfsの値は [未RE]。`isEnableAppendAttack` は1Pで追加条件なし（下の「home-able / fully thrownとnerve」、[Game code 1.0.0]）。 → romfsの値は §8.1 の検算表（[romfs 1.3.0推定]）。
+→ nerve名はDecomp PR #1415で確認（§8.11）。nerveとhome-able / fully thrownの対応は、下のとおり構造をDecomp PR #1415（Wip）で確認した。romfsの値は [未RE]。`isEnableAppendAttack` は1Pで追加条件なし（下の「home-able / fully thrownとnerve」、[Game code 1.0.0]）。 → romfsの値は §8.1 の検算表（[romfs 1.3.0]）。
 
 **直線の投げの運動**（[Decomp PR #1415 / Wip（getterはMatching）] RE裏付け: 一致（1.0.0 decompile。等速は step 0〜N の N+1 frame、下の「投げ始めの位置と移動距離」））。通常の投げは `ThrowStart` → `Throw` → `ThrowBrake` → `ThrowStay` と進む:
 
@@ -3246,7 +3246,7 @@ RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerv
 
 値はHackCapのActorParam（romfs）で、codeに既定値は無い。
 
-**ActorParamの実値** [romfs 1.3.0推定]（`ObjectData/MarioCapCommonInfo.szs` の `ActorParam.byml` / `ActorParamMoon.byml`）:
+**ActorParamの実値** [romfs 1.3.0]（`ObjectData/MarioCapCommonInfo.szs` の `ActorParam.byml` / `ActorParamMoon.byml`）:
 
 | param | 通常 | 月面 |
 |---|---:|---:|
@@ -3263,7 +3263,7 @@ RE裏付け: 名前のみ一致 — `ThrowBrake` / `ThrowStay` はHackCapのnerv
 
 水中は速度・距離・ブレーキが地上と同じで、**戻りの最高速度だけが 80 → 20** に下がる。月面は Y/X hold で Cappy を留められる最大時間だけが 120 → 90 になる。
 
-RE裏付け: 一致 [romfs 1.3.0推定]（2026-12-08 の再読み込みでも上の表の全項目が同じ。月面との差は `最大端点停止時間` 120 → 90 だけ）。同じ archive の `ActorParamMoonBackUp.byml`（`最高速度` 45・`連続投げ速度` 90・`戻り強さ` 30・`戻り最高速度` 90・`到達距離` 1000・`[竜巻投げ]到達距離` 1000、ほかは月面と同じ）は、読み込みが `initActorParamHolder(…, "Moon" または suffix なし)` だけなので、コードから読まれない旧値と考えられる [Game code推定]。`投げる高さ` 70 は 2P 投影の高さの上限 `H` にも使われる（§22.2 の追記）。
+RE裏付け: 一致 [romfs 1.3.0]（2026-12-08 の再読み込みでも上の表の全項目が同じ。月面との差は `最大端点停止時間` 120 → 90 だけ）。同じ archive の `ActorParamMoonBackUp.byml`（`最高速度` 45・`連続投げ速度` 90・`戻り強さ` 30・`戻り最高速度` 90・`到達距離` 1000・`[竜巻投げ]到達距離` 1000、ほかは月面と同じ）は、読み込みが `initActorParamHolder(…, "Moon" または suffix なし)` だけなので、コードから読まれない旧値と考えられる [Game code推定]。`投げる高さ` 70 は 2P 投影の高さの上限 `H` にも使われる（§22.2 の追記）。
 
 **frame数の検算**: 上の式に実値を入れると、`ThrowStart` → `Throw`（等速 N frame）→ `ThrowBrake`（T frame）の長さは次のとおり。§8.2 の Movement Data の Home-able / Fully Thrown と**全種類で一致**する（コードの等速は N+1 frame で、数え方の1frameの差は [要再検証]、下）（Home-able = Cappyが出るframe（表の Jump/GP可能）+ 1 + N、Fully Thrown = Home-able + T）。
 
@@ -3307,7 +3307,7 @@ RE裏付け: 一致（Vector Calculator が使っている前方 678 / TT 694 �
 
 frame数への影響: 等速が N+1 frame なので、`ThrowStart` のframeから `ThrowBrake` の最初のframeまでは N+2 frame。上の検算表（「Home-able = Jump/GP可能 + 1 + N」）と §8.2 の Movement Data は1frameずれる。Movement Data の「Frames Until …」の数え方（どのframeを0とするか）と、Mario と Cappy の更新順（Cappy の `ThrowStart` が Mario の発射と同じframeに動くか）が分からないので、どちらが正しいかは [要再検証]。§8.0 の 10.332u の再現は等速11 frame（N+1）を支持する。
 
-→ 部分回答 [Game code 1.0.0 / romfs 1.3.0推定]（§22.2 の追記）: 1 frame の中では Cappy（実行表の35番 `帽子(武器)`）は Mario（30番 `プレイヤー[Movement]`）の後に更新される。Mario の投げ開始の更新の後、同じ frame の Cappy の更新で `ThrowStart` が走るかは HackCap 側の受け取り方次第で、まだ読んでいない [未RE]。
+→ 部分回答 [Game code 1.0.0 / romfs 1.3.0]（§22.2 の追記）: 1 frame の中では Cappy（実行表の35番 `帽子(武器)`）は Mario（30番 `プレイヤー[Movement]`）の後に更新される。Mario の投げ開始の更新の後、同じ frame の Cappy の更新で `ThrowStart` が走るかは HackCap 側の受け取り方次第で、まだ読んでいない [未RE]。
 
 元ソース: [bulk `exeThrowStart`（原点・150u・velocity）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L18973-L19531) / [bulk `checkEnableThrowStartSpace`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L19612-L19905) / [bulk `exeThrow`（`isLessStep(N)` は移動の後）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L20385-L20457) / [bulk `exeThrowBrake`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L21035-L21156) / [bulk `HackCap::movement` / `updateCollider`（毎frame velocity で動く）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L15957-L16008) / [bulk `PlayerColliderHackCap::getColliderRadius`（60）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L43658-L43668) / [master NerveKeeper.cpp L37–42](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Nerve/NerveKeeper.cpp#L37-L42)
 
@@ -3328,14 +3328,14 @@ frame数への影響: 等速が N+1 frame なので、`ThrowStart` のframeか�
 - **床・坂に当たったとき**（地面との衝突、または「投げの上方向から60°以内で、上向きに5°を超えて傾いた」壁面）: velocity を面に沿った向き（投げ方向を面へ倒した向き）へ向け直し、投げ方向に沿った速さを保つ。投げの上方向はその面の法線になる。つまり通常の投げも**床や坂には止まらず沿って進む**（止まるのは §8.4 の壁）。
 - **地面からの高さ**: Cappy の下200u以内に地面があり、Cappy が地面から `投げる高さ` より上にいて、いくつかの角度条件を満たすと、数frame（最大5frameかけて easeOut）で `投げる高さ` まで下げる処理がある。また投げの上方向を重力の上方向へ徐々に戻す処理もある。どちらも条件が込み入っており、PR の定数にも疑わしい所（`cos(0.0871557)` のように、sin5° の値を角度として渡している）があるので、挙動は [要再検証]。 RE裏付け: 差異（表現）: 1.0.0では「最大5frameかけて」ではなく、counterが上がるにつれて毎frame「超えた分 × `easeOut(counter/5)`」を引き下げる（下の `calcThrowMove` の解決）。
 
-`投げる高さ` は [romfs 1.3.0推定] で **70**。[Discord観測 Xiivler] の「転がるCappyのYは地面+60」とは10u違うので、転がし投げの高さはこの補正とは別に決まると考えられる [未RE]。→ 解消（衝突球の半径60、下）
+`投げる高さ` は [romfs 1.3.0] で **70**。[Discord観測 Xiivler] の「転がるCappyのYは地面+60」とは10u違うので、転がし投げの高さはこの補正とは別に決まると考えられる [未RE]。→ 解消（衝突球の半径60、下）
 → [Game code 1.0.0]（`PlayerColliderHackCap::init`）Cappy の地形との衝突は**半径60の球1つ**（`Body`、中心は Cappy の姿勢の上方向へ10u）。転がし投げでは Cappy の姿勢の上方向が水平（§8.0）なので、球が床に接して転がると**Cappy の原点は床 +60u**になる。RE裏付け: 一致（Xiivler の「転がるCappyのYは地面+60」）。`投げる高さ` 70 は通常の投げの出現位置の高さで、転がし投げには関係しない [Game code推定: 姿勢の上方向が水平であることから]。— 元ソース: [bulk `PlayerColliderHackCap::init`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L43609-L43645)
 
 元ソース: [HackCap.cpp L2091–2180（`calcThrowMove`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L2091-L2180) / [L215–253（地面を探す helper）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L215-L253)
 
 [未RE] `calcThrowMove` は HackCap.o の中の名前の無い関数で、1.0.0 一括decompile（クラス名で選んだ対象）に入っていない。`exeThrow` / `exeThrowBrake` / `exeThrowSpiral` がこの関数を壁判定の後に呼ぶ順序だけは確認した（PR と一致）。地面の高さ補正の条件と `cos(0.0871557)` の疑いは未解決。
 
-→ 解決 [Game code 1.0.0]（Ghidra decompile、HackCap.o の名前の無い関数 `0x401d0c`（PR #1415 の `calcThrowMove`）と、地面を探す `0x409f20`）: `Throw`・`ThrowBrake`・`ThrowSpiral`・`ThrowTornado`・`ThrowAppend` が毎frame、§8.4 の壁の処理が反応しなかったときに呼ぶ。形は PR #1415 と一致する（RE裏付け: 一致）。`投げる高さ` は投げのparamの値（[romfs 1.3.0推定] 70）。
+→ 解決 [Game code 1.0.0]（Ghidra decompile、HackCap.o の名前の無い関数 `0x401d0c`（PR #1415 の `calcThrowMove`）と、地面を探す `0x409f20`）: `Throw`・`ThrowBrake`・`ThrowSpiral`・`ThrowTornado`・`ThrowAppend` が毎frame、§8.4 の壁の処理が反応しなかったときに呼ぶ。形は PR #1415 と一致する（RE裏付け: 一致）。`投げる高さ` は投げのparamの値（[romfs 1.3.0] 70）。
 
 ```cpp
 // 1) 投げの上方向を重力の上へ戻す・地面からの高さを保つ
@@ -3374,7 +3374,7 @@ if (面がある && 法線·投げの上 > 0) {
 
 元ソース: [LunaKit Ghidra 1.0.0（`calcThrowMove` = 無名関数 0x401d0c）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L2017-L2272) / [LunaKit Ghidra 1.0.0（地面を探す 0x409f20）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L2658-L2718) / [LunaKit Ghidra 1.0.0（`exeThrow` からの呼び出し）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L20385-L20457)
 
-**home-able / fully thrownとnerve**（[Decomp PR #1415 / Wip]）: HCTの処理 `tryAppendAttack()` を呼ぶのは `exeThrowBrake`・`exeThrowStay`・`exeThrowRollingBrake` だけで、等速の `exeThrow` と `exeThrowSpiral`・`exeThrowTornado` からは呼ばれない。したがって **HCT可能になるのは早くても `ThrowBrake` の開始から**で、Discordの「home-able ≈ ThrowBrake、fully thrown ≈ ThrowStay」という対応と合う。§8.2の Fully Thrown − Home-able は Single 10 / Double 10 / Motion 10 / Triple 10 / Up 5 / Down 30 で、通常投げの `ブレーキ時間` が10、転がし[上]が5・[下]が30なら説明できる [romfs 1.3.0推定] の値（ブレーキ時間 10 / 5 / 30）で確認した（上の検算表）。ただし `tryAppendAttack` は最初に `HackCapStateThrowStay::isEnableAppendAttack()`（decomp未実装）を見るので、追加の条件があり得る → 1Pは追加条件なし（下の [Game code 1.0.0]）。
+**home-able / fully thrownとnerve**（[Decomp PR #1415 / Wip]）: HCTの処理 `tryAppendAttack()` を呼ぶのは `exeThrowBrake`・`exeThrowStay`・`exeThrowRollingBrake` だけで、等速の `exeThrow` と `exeThrowSpiral`・`exeThrowTornado` からは呼ばれない。したがって **HCT可能になるのは早くても `ThrowBrake` の開始から**で、Discordの「home-able ≈ ThrowBrake、fully thrown ≈ ThrowStay」という対応と合う。§8.2の Fully Thrown − Home-able は Single 10 / Double 10 / Motion 10 / Triple 10 / Up 5 / Down 30 で、通常投げの `ブレーキ時間` が10、転がし[上]が5・[下]が30なら説明できる [romfs 1.3.0] の値（ブレーキ時間 10 / 5 / 30）で確認した（上の検算表）。ただし `tryAppendAttack` は最初に `HackCapStateThrowStay::isEnableAppendAttack()`（decomp未実装）を見るので、追加の条件があり得る → 1Pは追加条件なし（下の [Game code 1.0.0]）。
 
 元ソース: [HackCap.cpp L1022–1198（`exeThrowStart`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1022-L1198) / [L1698–1793（`exeThrow` / `exeThrowBrake`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1698-L1793) / [L1200–1375（`exeThrowStay`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1200-L1375) / [L4196–4287（getter）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L4196-L4287) / [HackCapThrowParam.h](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCapThrowParam.h) / [L4772–4864（`tryAppendAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L4772-L4864)
 
@@ -3412,7 +3412,7 @@ bool isEnableAppendAttack() {
 
 `Floatiness`は同じ時間Rollを続ける場合とのvertical/position差を距離として比較するためのMovement Data側指標。
 
-RE裏付け: 一致（Jump/GP可能列 = 投げフレーム + 1: Single 12+1、Single(air) 8+1、振り・Double 7+1、Triple 2+1。§8.2.1）。Fully Thrown・Home-able・Max Length の列は、Decomp PR #1415 の投げの式と [romfs 1.3.0推定] のActorParamから全種類で再現できる（§8.1の検算表）。Ground throw anim の列は [romfs 1.3.0推定]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` の skeletal animation の frame数）で、投げのanimationの長さ + 2 と全種類で一致する: `SpinCapStart` 22（Single 24）、`SpinCapStart2Left/Right` 32（Double 34）、`SpinCapStart3Left/Right` 42（Triple 44）、`SpinCapStartLeft/Right` 17（Motion 19）、`SpinCapStartDoubleUp/Down` 26（Up/Down 28）、`SpinCapStartDoubleLeft/Right` 44（Spin 46）。+2 は数え方（開始frameと終了後の遷移frame）の差と推定 [Game code推定]。2P Fakethrow 11・Floatiness・Horizontal lost は [未RE]。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.3 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1
+RE裏付け: 一致（Jump/GP可能列 = 投げフレーム + 1: Single 12+1、Single(air) 8+1、振り・Double 7+1、Triple 2+1。§8.2.1）。Fully Thrown・Home-able・Max Length の列は、Decomp PR #1415 の投げの式と [romfs 1.3.0] のActorParamから全種類で再現できる（§8.1の検算表）。Ground throw anim の列は [romfs 1.3.0]（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` の skeletal animation の frame数）で、投げのanimationの長さ + 2 と全種類で一致する: `SpinCapStart` 22（Single 24）、`SpinCapStart2Left/Right` 32（Double 34）、`SpinCapStart3Left/Right` 42（Triple 44）、`SpinCapStartLeft/Right` 17（Motion 19）、`SpinCapStartDoubleUp/Down` 26（Up/Down 28）、`SpinCapStartDoubleLeft/Right` 44（Spin 46）。+2 は数え方（開始frameと終了後の遷移frame）の差と推定 [Game code推定]。2P Fakethrow 11・Floatiness・Horizontal lost は [未RE]。— 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.3 / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1
 
 → 2P Fakethrow の Jump/GP可能 11 は解決 [Game code 1.0.0]（Ghidra decompile、`PlayerStateSpinCap::isEnableCancelGround`）: 2P の分離中の空振り（`isSeparateSingleSpin` のとき `appear` が選ぶ `SpinGroundSeparate` nerve。Cappy を投げない）は、`isEnableCancelGround` が **step > 10**（step 11 から）で真になる。ほかの投げの「発射step + 1」と同じ数え方で 11 と一致する（RE裏付け: 一致）。Floatiness・Horizontal lost は Movement Data が Roll との比較で作った指標で、ゲームコードの値ではない（コードの範囲外）。
 元ソース: [LunaKit Ghidra 1.0.0（`isEnableCancelGround`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9234-L9260) / [LunaKit Ghidra 1.0.0（`appear` の `SpinGroundSeparate` 選択）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L8929-L9006)
@@ -3673,7 +3673,7 @@ AirMoveControl.setup(SpinAirSpeedMax 7, 7, 0, CapCatchPopPower 10, CapCatchPopGr
 - 水平速度は7で頭打ちになる [Game code推定: `setup` の第1・第2引数の意味は他の Jump の setup と同じとして]。
 - 「1回だけ」（Wiki: ground / ledge grab / wall slide まで1回）は上のflagと一致（RE裏付け: 一致）。
 - Wiki の「通常gravityではわずかにheightを失う」は、既定値（+10、重力0.8 → 約62u上昇）とは合わない。romfs の PlayerConst の実値、または「失う」の比較の基準（CBの頂点など）が違う可能性がある。RE裏付け: 差異 [要再検証]。
-  → [romfs 1.3.0推定]（`ObjectData/PlayerActorHakoniwa.szs`）: 通常ステージには `PlayerConst.byml` が無いので、`CapCatchPopPower` 10・`CapCatchPopGravity` 0.8 は romfs でもこのまま（月面の `PlayerConstMoon.byml` は重力だけ 0.6 に上書きし、跳躍力 10・`SpinAirSpeedMax` 7 は同じ）。したがって差異は PlayerConst の値ではなく、Wiki の「失う」の比較の基準（Cap Return Spin を挟まない場合の軌道など）の違いと考えられる [推定]。1.0.0 の romfs は未確認。
+  → [romfs 1.3.0]（`ObjectData/PlayerActorHakoniwa.szs`）: 通常ステージには `PlayerConst.byml` が無いので、`CapCatchPopPower` 10・`CapCatchPopGravity` 0.8 は romfs でもこのまま（月面の `PlayerConstMoon.byml` は重力だけ 0.6 に上書きし、跳躍力 10・`SpinAirSpeedMax` 7 は同じ）。したがって差異は PlayerConst の値ではなく、Wiki の「失う」の比較の基準（Cap Return Spin を挟まない場合の軌道など）の違いと考えられる [推定]。1.0.0 の romfs は未確認。
 - Pop の途中で別の judge（中身未確認）が立てば別のnerveへ、走れる角度の床に着地すれば `setNerveOnGround`。
 
 元ソース: [re100_all.c `PlayerJudgeCapCatchPop::judge`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L5835-L5858) / [bulk `PlayerActorHakoniwa::exeCapCatchPop`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L34911-L34957) / [bulk `PlayerStateCapCatchPop::exePop`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L67004-L67048) / [re100_all.c `PlayerActionAirMoveControl::setup`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L43-L190)
@@ -3742,7 +3742,7 @@ Cappy本体（`HackCap`）は次のnerve stateを持つ: `Throw`（投げ）、`
   → 解決 [Game code 1.0.0]（Ghidra decompile、`PlayerActorHakoniwa::initPlayer`、`PlayerJudgePreInputHackAction`、master `PlayerJudgePreInputJump`（Matching））: capture のjump用 judge は **Mario の先行入力Jumpと同じ `PlayerJudgePreInputJump` のオブジェクト**（§3.8 の5f先行入力）、action用は `PlayerJudgePreInputHackAction`。どちらも押したframeに残りを `ContinuousJumpPreInputFrame`（PlayerConst既定値 **5**）にし、毎frame1ずつ減らして「押したframe、または残り > 0」で真。つまり**押したframeを含めて5 frame**保持される（romfs の実値は別）。jump側は Mario の jump trigger（`isTriggerJump`）を見て、強制slope slideの判定中は偽になる。action側は `isTriggerHackAction`。
   元ソース: [LunaKit Ghidra 1.0.0（`initPlayer` が2つの judge を capture 側へ渡す）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L29330-L29455) / [LunaKit Ghidra 1.0.0（`PlayerJudgePreInputHackAction`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L60638-L60695) / [master PlayerJudgePreInputJump.cpp L14–31](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerJudgePreInputJump.cpp#L14-L31) / [master PlayerConst.cpp L231（`ContinuousJumpPreInputFrame` 5）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L231)
 
-- 各stateの持続frame・速度・軌道の数値はcode未確認。8.2以降のframe tableはWiki/Discord由来のまま扱う。 [未RE] → 式の形はDecomp PR #1415（Wip）で確認（§8.0・§8.1・§8.7）。数値はromfsのActorParamにあり [未RE]。→ 投げの距離・frameは §8.1（[Game code 1.0.0] + [romfs 1.3.0推定]）。
+- 各stateの持続frame・速度・軌道の数値はcode未確認。8.2以降のframe tableはWiki/Discord由来のまま扱う。 [未RE] → 式の形はDecomp PR #1415（Wip）で確認（§8.0・§8.1・§8.7）。数値はromfsのActorParamにあり [未RE]。→ 投げの距離・frameは §8.1（[Game code 1.0.0] + [romfs 1.3.0]）。
 
 [Decomp PR #1415 / Matching（nerve実行関数）] nerveは22個: `Catch`, `ThrowStay`, `Hide`, `Return`, `LockOn`, `Rebound`, `Hack`, `SpinAttack`, **`ThrowStart`**, `Rescue`, **`TrampleReturn`**, **`ThrowTornado`**, **`ThrowSpiral`**, `ThrowRolling`, `Throw`, `ThrowBrake`, `Rethrow`（実行関数は `Throw` と共用）, `ThrowAppend`, `ThrowRollingBrake`, **`Trample`**, `TrampleLockOn`, **`Blow`**（太字が上の一覧に無かったもの）。`getFlyingSpeedMax`（Matching）は `isThrow() || Return || Rebound` の間、投げ速度と同じ選び方の値を返す。— 元ソース: [HackCap.cpp（PR #1415）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp)
 
@@ -3754,7 +3754,7 @@ Cappy本体（`HackCap`）は次のnerve stateを持つ: `Throw`（投げ）、`
 - `Return` が180frameを超える、または目標方向と逆向きの面（法線と目標方向の内積 < −sin5°）に45frameを超えて押し付けられ続けると、Cappyは消えて Mario の頭へ戻る（`hide`）。
 - 速さの決め方は投げの種類に依存しない（水中かどうかだけ）。Wiki の「Upthrowは戻りが速い」は `Return` 自体ではなく、Up throw の距離・ブレーキ時間（`[転がし投げ]…[上]`）が短く `Return` に早く入るためと推定 [Game code推定: romfsの値は未確認]。
 
-値は [romfs 1.3.0推定] で `戻り強さ` **18**（1frameに速さ+18）、`戻り最高速度` **80**（水中 **20**）、`ターン限界角度` **40°**。したがって地上の `Return` は 0 → 18 → 36 → 54 → 72 → 80 と5frameで最高速度に達する（目標まで200u未満では距離×0.8で抑えられる）。
+値は [romfs 1.3.0] で `戻り強さ` **18**（1frameに速さ+18）、`戻り最高速度` **80**（水中 **20**）、`ターン限界角度` **40°**。したがって地上の `Return` は 0 → 18 → 36 → 54 → 72 → 80 と5frameで最高速度に達する（目標まで200u未満では距離×0.8で抑えられる）。
 
 元ソース: [HackCap.cpp L2372–2516（`exeReturn`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L2372-L2516) / [HackCapThrowParam.h](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCapThrowParam.h)
 
@@ -3834,9 +3834,9 @@ TASでは、下降中に踏んだframeのA/B holdで跳ね返りの高さが決�
 → 解決 [Game code 1.0.0]（Ghidra decompile、`YoshiStateHackJump::appear`）: この関数を呼ぶのは **Yoshi だけ**（Yoshi の jump state が「踏みつけ」の種類で始まったとき）。渡す値はすべて Yoshi 用の PlayerConst の値で、Mario の踏みつけjump（§4.4）と同じ組み合わせ: 上昇中は `calcJumpSpeed(前方速度, NormalMinSpeed, NormalMaxSpeed, JumpPowerMin, JumpPowerMax)`・`JumpGravity`・`ExtendFrame`・水平の減速 `TrampleRisingBrakeVelH`、下降中は jump hold なら `TrampleHighJumpPower` / `TrampleHighGravity`、離していれば `TrampleJumpPower` / `TrampleGravity` [Game code推定: getter は PlayerConst の仮想関数の並び順から同定]。数値は Yoshi の PlayerConst（romfs）にあり [未RE]。ほかのcaptureの踏みつけは各capture独自の処理。
 元ソース: [LunaKit Ghidra 1.0.0（`YoshiStateHackJump::appear`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L20199-L20328) / [master PlayerConst.h（getter の並び）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.h)
 
-→ 解決 [romfs 1.3.0推定 + Game code 1.0.0]（`Yoshi::init` → `createYoshiConst`）: `Yoshi::init` は `PlayerFunction::createYoshiConst(this, "PlayerActorYoshi", nullptr)` を呼び、Mario と同じ読み込み関数（`0x4479e8`）が `PlayerActorYoshi` の `PlayerConst` BYML を探す。BYML があれば `PlayerConst(const ByamlIter&)` で、**全項目を既定値で初期化してから BYML にあるキーだけ上書き**する。Yoshi の PlayerConst は `ObjectData/PlayerActorYoshi.szs` の `PlayerConst.byml` で（`Yoshi.szs` には PlayerConst 系の BYML は無く、`PlayerConstMoon` も無い）、上書きするのは次の4項目だけ。
+→ 解決 [romfs 1.3.0 + Game code 1.0.0]（`Yoshi::init` → `createYoshiConst`）: `Yoshi::init` は `PlayerFunction::createYoshiConst(this, "PlayerActorYoshi", nullptr)` を呼び、Mario と同じ読み込み関数（`0x4479e8`）が `PlayerActorYoshi` の `PlayerConst` BYML を探す。BYML があれば `PlayerConst(const ByamlIter&)` で、**全項目を既定値で初期化してから BYML にあるキーだけ上書き**する。Yoshi の PlayerConst は `ObjectData/PlayerActorYoshi.szs` の `PlayerConst.byml` で（`Yoshi.szs` には PlayerConst 系の BYML は無く、`PlayerConstMoon` も無い）、上書きするのは次の4項目だけ。
 
-| キー | Yoshi（romfs 1.3.0推定） | 既定値（1.0.0 code。Mario の通常ステージの値） |
+| キー | Yoshi（romfs 1.3.0） | 既定値（1.0.0 code。Mario の通常ステージの値） |
 |---|---:|---:|
 | `NormalMaxSpeed` | **18** | 14 |
 | `NormalAccelFrame` | **30** | 40 |
@@ -3852,7 +3852,7 @@ TASでは、下降中に踏んだframeのA/B holdで跳ね返りの高さが決�
 | 上昇中に踏んだ | 初速 `calcJumpSpeed(前方速度, 3, 18, 17, 19.5)`（前方速度 3 以下で 17、**18** 以上で 19.5）、重力 `JumpGravity` 1.5、延長 `ExtendFrame` 10、水平の減速 `TrampleRisingBrakeVelH` 0.3 |
 
 Mario の踏みつけ（§4.4）と違うのは、上昇中の補間の上端が Mario の 14 ではなく **18**（Yoshi の `NormalMaxSpeed`）になる点だけ [Game code推定: getter の同定は上の段落のとおり]。Yoshi の地上の最高速 18・加速 30 frame も Mario（14・40）と違う。
-元ソース: romfs（1.3.0推定）`ObjectData/PlayerActorYoshi.szs` の `PlayerConst.byml` / [LunaKit Ghidra 1.0.0（`Yoshi::init` の `createYoshiConst`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L16489-L16540) / [LunaKit Ghidra 1.0.0（`createYoshiConst`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L49967-L49975) / [LunaKit Ghidra 1.0.0（PlayerConst の BYML を読む `0x4479e8`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L10146-L10190) / [master PlayerConst.cpp L1029–1049（BYML の踏みつけキー）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L1029-L1049)
+元ソース: romfs（1.3.0）`ObjectData/PlayerActorYoshi.szs` の `PlayerConst.byml` / [LunaKit Ghidra 1.0.0（`Yoshi::init` の `createYoshiConst`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L16489-L16540) / [LunaKit Ghidra 1.0.0（`createYoshiConst`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L49967-L49975) / [LunaKit Ghidra 1.0.0（PlayerConst の BYML を読む `0x4479e8`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L10146-L10190) / [master PlayerConst.cpp L1029–1049（BYML の踏みつけキー）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L1029-L1049)
 
 元ソース: [PlayerHackInputFunction.cpp L19–109](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1241/files/src/Util/PlayerHackInputFunction.cpp#L19-L109) / [L111–144（踏みつけ）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1241/files/src/Util/PlayerHackInputFunction.cpp#L111-L144) / [L146–160](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1241/files/src/Util/PlayerHackInputFunction.cpp#L146-L160) / [L308–356](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1241/files/src/Util/PlayerHackInputFunction.cpp#L308-L356) / [PR #1388 PlayerInput.cpp L484–501](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1388/files/src/Player/PlayerInput.cpp#L484-L501)
 
@@ -3893,7 +3893,7 @@ Cheep Cheep など、この表に無いcaptureは `HackerJudgeNormalFall` を使
 
 [Discord観測]（Xiivler 2026-10-23 `1563307074761265274`、PlacidMink 2026-10-23 `1563311235942846618`）: dinoの走る速さは一つの数値で表せない（Xiivler）。一定速度で走らない（PlacidMink）。
 
-[Game code推定]（symbol名）+ [romfs 1.3.0推定]（`ObjectData/TRex.szs` の `ActionAnimCtrl.byml`）
+[Game code推定]（symbol名）+ [romfs 1.3.0]（`ObjectData/TRex.szs` の `ActionAnimCtrl.byml`）
 
 - capture中の移動は一歩ごとのnerveに分かれている: `HackMove` → `HackMoveAfter` → `HackMoveGround` → … → `HackMoveEnd`（ほかに `HackTurn`・`HackJump` 系）。
 - 歩きのanimationは左右の一歩（`MoveL` / `MoveR`、`MoveAfterL` / `MoveAfterR`）で、それぞれ Walk / Run / Dash の3つをblendする。blendの再生速度を計算する関数（`TRexFunction::calcBlendAnimFrameRateByIndex`）がある。
@@ -3933,7 +3933,7 @@ Cheep Cheep など、この表に無いcaptureは `HackerJudgeNormalFall` を使
 
 #### 8.11.4 Shiverian Racer（雪玉）の当たり判定
 
-[romfs 1.3.0推定]（`ObjectData/SnowManRacer.szs`・`ObjectData/SnowMan.szs`）+ [Game code 1.0.0]（読み方: `al::initActorSensor` / `initActorCollider`、Matching）
+[romfs 1.3.0]（`ObjectData/SnowManRacer.szs`・`ObjectData/SnowMan.szs`）+ [Game code 1.0.0]（読み方: `al::initActorSensor` / `initActorCollider`、Matching）
 
 地形との当たり（`InitCollider`）は「半径」と「中心の高さ」だけを持つ**球1つ**で、`al::LiveActor::initCollider(半径, 高さ, …)` に渡される。HitSensorも球。
 
@@ -4287,7 +4287,7 @@ Marioがuprightな通常caseではCB判定に`Foot / Body / Head`の3 sphere sen
 
 Cappy側`Catch` centerはCappy originから **+20u**。
 
-→ RE裏付け: 差異（名前）[Game code 1.0.0]: コードで Cappy の原点から上へ 20u にあるのは **`Trample`**（踏みつけを受ける sensor、半径300）の中心。`Catch` は半径100・中心は Cappy の原点（§10.2.1 の追記）。上の Mario の `Foot` / `Body` / `Head` の半径・高さは、romfs の `ObjectData/PlayerActorHakoniwa.szs` の `InitSensor.byml` と一致する [romfs 1.3.0推定]。
+→ RE裏付け: 差異（名前）[Game code 1.0.0]: コードで Cappy の原点から上へ 20u にあるのは **`Trample`**（踏みつけを受ける sensor、半径300）の中心。`Catch` は半径100・中心は Cappy の原点（§10.2.1 の追記）。上の Mario の `Foot` / `Body` / `Head` の半径・高さは、romfs の `ObjectData/PlayerActorHakoniwa.szs` の `InitSensor.byml` と一致する [romfs 1.3.0]。
 
 CB成立は次のいずれか。
 
@@ -4329,9 +4329,9 @@ Cappy 側の受け付け（1P）:
 - Wiki の「Foot center が Catch center より上へ ≤ 70u、かつ elevation angle ≥ 20°」は、上の仰角20°（Mario側）と上下70u（Cappy側）に当たる。RE裏付け: 一致。コードではさらに**水平200u以内**の条件があり（Wiki記載なし）、Cappy側の sensor 名は `Trample`（Wiki の `Catch` center は、この sensor の中心と同じ位置かは romfs の sensor 設定で [未RE]）。
 - Wiki の「Body / Head が radius 100u の sphere と交差」は、Body/Head と `Catch` sensor の接触に当たる（半径は romfs の sensor 設定）[Game code推定]。
 
-  → 解決 [romfs 1.3.0推定（Mario） / Game code 1.0.0（Cappy）]: Mario の sensor は `ObjectData/PlayerActorHakoniwa.szs` の `InitSensor.byml` で、`Foot` 半径40・中心の高さ40、`Body` 50・75、`Head` 40・110（§10.2 の Wiki の表と一致）。Cappy の sensor は romfs に無く（`MarioCap.szs`・`MarioCapCommonInfo.szs` に `InitSensor.byml` が無い）、コードで作られる（`PlayerFunction::initCapModelActor` → 無名関数 `0x4462cc` の `al::addHitSensor`）。**`Catch` は半径100・中心は Cappy の原点**、**`Trample` は半径300・中心は原点から上へ20**。
+  → 解決 [romfs 1.3.0（Mario） / Game code 1.0.0（Cappy）]: Mario の sensor は `ObjectData/PlayerActorHakoniwa.szs` の `InitSensor.byml` で、`Foot` 半径40・中心の高さ40、`Body` 50・75、`Head` 40・110（§10.2 の Wiki の表と一致）。Cappy の sensor は romfs に無く（`MarioCap.szs`・`MarioCapCommonInfo.szs` に `InitSensor.byml` が無い）、コードで作られる（`PlayerFunction::initCapModelActor` → 無名関数 `0x4462cc` の `al::addHitSensor`）。**`Catch` は半径100・中心は Cappy の原点**、**`Trample` は半径300・中心は原点から上へ20**。
 
-  Mario（romfs 1.3.0推定、`InitSensor.byml`。中心は Mario の足元から上方向への高さ。Z は前方向）
+  Mario（romfs 1.3.0、`InitSensor.byml`。中心は Mario の足元から上方向への高さ。Z は前方向）
 
   | sensor | type | 半径 | 中心 |
   |---|---|---:|---|
@@ -4363,7 +4363,7 @@ Cappy 側の受け付け（1P）:
   | 「Foot center が Catch center より上へ ≤ 70u、仰角 ≥ 20°」 | Foot と `Trample`（+20u）の中心で測る。上下 ≤ 70u・水平 ≤ 200u は Cappy 側、仰角 > 20° は Mario 側 | 一致 |
 
   `Trample` の半径300 は Foot（40）と合わせて340 で、Cappy 側の条件（上下 ≤ 70u・水平 ≤ 200u、中心間は最大 √(200²+70²) ≈ 212u）より常に広い。したがって**踏みつけの CB の範囲は sensor の大きさではなく、Cappy 側の上下70u・水平200u と Mario 側の仰角20° で決まる** [Game code推定: 球の重なりが常に成り立つことからの帰結]。2026-04 の debug fork の「Body <150 / Head <140」は、Catch（100）+ Body（50）/ Head（40）の半径の和と一致する。Cappy の sensor の中心が「姿勢の上方向」へ +20 なのは、`addHitSensor` の offset が actor の姿勢で回る前提 [Game code推定]。
-  元ソース: romfs（1.3.0推定）`ObjectData/PlayerActorHakoniwa.szs` の `InitSensor.byml` / [LunaKit Ghidra 1.0.0（Cappy の `addHitSensor`、`0x4462cc`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L9928-L9957) / [master HitSensor.h L15–35（sensor type の番号）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Project/HitSensor/HitSensor.h#L15-L35)
+  元ソース: romfs（1.3.0）`ObjectData/PlayerActorHakoniwa.szs` の `InitSensor.byml` / [LunaKit Ghidra 1.0.0（Cappy の `addHitSensor`、`0x4462cc`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L9928-L9957) / [master HitSensor.h L15–35（sensor type の番号）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Project/HitSensor/HitSensor.h#L15-L35)
 
 - CB ability を消費するのは: 踏みつけ（`CapTrample` / `CapHipDrop`）は常に、体/頭（`CapTouchJump`）は「`StandAngleMin` 60° 未満の床に接地していない」とき。
 - CB後の Mario の jump は、Mario側が経路ごとに別の種類を要求して決まる（踏みつけ・体/頭の空中CB、GP CB、接地中、特定の state からの CB で別の値）。初速の値は §4 / Appendix B-2。
@@ -4498,8 +4498,8 @@ RE裏付け: 一致（1Pで保持不可、5f差）。
 
 [Game code 1.0.0]（§10.2.1）「throw state中はCBできない」はコードどおり: Mario が空中CT（`SpinCap` の空中nerve）の **step 0〜22** の間は、`attackSensor` が踏みつけ（`CapTrample`）も体・頭（`CapTouchJump`）も Cappy へ送らない。step 23 からは送る（`isEnableCancelAir` が真になる区間と同じ、§8.5）。GPは空中CTで Cappy を発射した step から受け付け（§8.5）、GP中の踏みつけは `CapHipDrop` として送られ、この制限を受けない。したがって「CT → 早いGP → Cappyへ落下」は、CB不可の区間を GP で抜けてCBする手順になる。RE裏付け: 一致（Discordの説明）。GP中に当たった場合は GP CB になるので、Wiki の「GP Cap BounceはFoot/Catch conditionを満たす必要がある」（踏みつけの経路だけで、体・頭の経路が無い）とも一致する。— 元ソース: [bulk `PlayerActorHakoniwa::attackSensor`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L37600-L37830) / [re100_all.c `isSpinAttackAir`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9214-L9233)
 
-→ 補足 [Game code 1.0.0 + romfs 1.3.0推定]: 「TTならCTから3f後にGP可能」は、TT（3投目）の空中の投げフレーム 2（§8.2.1）と、GP を Cappy の発射 step から受け付けること（§8.5）から F+3 になる（§8.2 表の Triple「Jump/GP 3」と同じ）。RE裏付け: 一致。ただし上の「GP中の踏みつけは `CapHipDrop` として送られ」は **HipDrop の `Fall` nerve の間だけ**（`isEnableHipDropAttack`、§7.5.1 の追記）。GP の `Start`（`HipDropStart` 24 frame、速度0 で空中に止まる、§7.6）の間に Cappy の `Trample` の条件（上下 ≤ 70u・水平 ≤ 200u・仰角 > 20°、§10.2.1）を満たすと、`attackSensor` は通常の踏みつけ（`CapTrample`）を送り、**通常の CB**（vY 24）になる。`Fall` に入ってから当たれば GP CB（`CapHipDrop`、vY 33.5）。RE裏付け: 差異（この段落の「GP中は `CapHipDrop`」の書き方）。GP へ移ると Mario は SpinCap の state ではなくなるので、空中CTの step 0〜22 の CB 不可の制限は `Start` 中の通常の踏みつけにも掛からない。Discord の 22f faster の例は失う高さが約10u で通常の CB の高さ（300u 級）に近いので、GP CB（390.5u）ではなく、この `Start` 中の通常の CB と考えられる [推定: 高さの比較から]。通常のCTでは step 23（F+24）まで CB できないのに対し、TT の GP なら F+4 から `Start` に入り、Cappy が近く（壁で止まる等）で `ThrowStay` になった frame に CB できるので、差が約 20f 前後になることは「22f faster」と矛盾しない [推定]。22f・10.1u の値そのものは Cappy の止まる位置と frame（TT の速度 64・壁停止、§8.1・§8.4）と Discord の例の geometry に依存し、再現していない [未RE]。
-元ソース: [LunaKit Ghidra 1.0.0（`attackSensor` の踏みつけの分岐）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L37679-L37705) / [master PlayerStateHipDrop.cpp L57–61（`isEnableHipDropAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp#L57-L61) / romfs（1.3.0推定）`ObjectData/PlayerAnimation.szs` の `PlayerAnimation.bfres`（`HipDropStart` 24）
+→ 補足 [Game code 1.0.0 + romfs 1.3.0]: 「TTならCTから3f後にGP可能」は、TT（3投目）の空中の投げフレーム 2（§8.2.1）と、GP を Cappy の発射 step から受け付けること（§8.5）から F+3 になる（§8.2 表の Triple「Jump/GP 3」と同じ）。RE裏付け: 一致。ただし上の「GP中の踏みつけは `CapHipDrop` として送られ」は **HipDrop の `Fall` nerve の間だけ**（`isEnableHipDropAttack`、§7.5.1 の追記）。GP の `Start`（`HipDropStart` 24 frame、速度0 で空中に止まる、§7.6）の間に Cappy の `Trample` の条件（上下 ≤ 70u・水平 ≤ 200u・仰角 > 20°、§10.2.1）を満たすと、`attackSensor` は通常の踏みつけ（`CapTrample`）を送り、**通常の CB**（vY 24）になる。`Fall` に入ってから当たれば GP CB（`CapHipDrop`、vY 33.5）。RE裏付け: 差異（この段落の「GP中は `CapHipDrop`」の書き方）。GP へ移ると Mario は SpinCap の state ではなくなるので、空中CTの step 0〜22 の CB 不可の制限は `Start` 中の通常の踏みつけにも掛からない。Discord の 22f faster の例は失う高さが約10u で通常の CB の高さ（300u 級）に近いので、GP CB（390.5u）ではなく、この `Start` 中の通常の CB と考えられる [推定: 高さの比較から]。通常のCTでは step 23（F+24）まで CB できないのに対し、TT の GP なら F+4 から `Start` に入り、Cappy が近く（壁で止まる等）で `ThrowStay` になった frame に CB できるので、差が約 20f 前後になることは「22f faster」と矛盾しない [推定]。22f・10.1u の値そのものは Cappy の止まる位置と frame（TT の速度 64・壁停止、§8.1・§8.4）と Discord の例の geometry に依存し、再現していない [未RE]。
+元ソース: [LunaKit Ghidra 1.0.0（`attackSensor` の踏みつけの分岐）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L37679-L37705) / [master PlayerStateHipDrop.cpp L57–61（`isEnableHipDropAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp#L57-L61) / romfs（1.3.0）`ObjectData/PlayerAnimation.szs` の `PlayerAnimation.bfres`（`HipDropStart` 24）
 
 この資料では名称が見つかるまで**偽シラネ**と呼ぶ。
 
@@ -4557,7 +4557,7 @@ Rollは9つのnerveを持つ。速度を作る処理はnerveで3種類に分か�
 
 Crouch Rollの `Start`（`RollingStart` animation中）では **Boost・Stand-up・Jump（LJ）をどれも判定しない**。GP Rollの `BoostStart` ではJumpだけ判定する。
 
-[romfs 1.3.0推定] `RollingStart` は **6frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）。`exeStart` はanimation終了で `Rolling` へ移り、再生速度の調整（`updateRollingAnimFrameRate`、`BoostStart`・`Rolling`・`UnRoll`・`Brake` だけが呼ぶ）は呼ばないので、`Start` は速さに関係なく step 0〜6 の **7frame** [Game code 1.0.0]。Crouch Rollの最初のBoostは `frame ≥ 15` の方が後に来るので、この長さはBoostの可能frameに効かない（§11.9）。
+[romfs 1.3.0] `RollingStart` は **6frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）。`exeStart` はanimation終了で `Rolling` へ移り、再生速度の調整（`updateRollingAnimFrameRate`、`BoostStart`・`Rolling`・`UnRoll`・`Brake` だけが呼ぶ）は呼ばないので、`Start` は速さに関係なく step 0〜6 の **7frame** [Game code 1.0.0]。Crouch Rollの最初のBoostは `frame ≥ 15` の方が後に来るので、この長さはBoostの可能frameに効かない（§11.9）。
 
 元ソース: [re100_all.c `exeStart`（L7153–7237）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L7153-L7237) / [`updateRollingAnimFrameRate` の呼び出し元（`exeBoostStart` L7051、`exeRolling` L7318、`exeUnRoll` L7822、`exeBrake` L7947）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L7051)
 
@@ -4999,7 +4999,7 @@ Stand-upは「Crouchを離している」「`frame ≥ SlopeRollingFrameMin` 45�
 
 GP RollのBoostも同じframe（32 frame後）から判定される（Wikiの「代表的に32f後」と一致）。Crouch RollのBoostは `frame ≥ 15` かつ `RollingStart` animationが終わってから（Wikiの16f）。差の1〜3 frameは、counterが増えるのがexeの後であることと、Crouch Rollでは移ったframeにcounterが進まないことで説明できる [Game code推定: frameの数え方]。
 
-Stand-up中（`StandUp`）の速度処理は `moveInertiaSlide`（前方向0.998＝`SlopeRollingBrake`、横は毎frame0、接地中の押し付け `Gravity` 3、空中は `GravityAir` 1.5・落下上限35）。Wikiの「0.2%/fr、into-ground 3」と一致。**Facingに対する横方向の速度は最初のframeで0になる**（Wiki記載なし）。stand-upが10fなのは `RollingStandUp` animationの長さと推定 [Game code推定]。 → [romfs 1.3.0推定] `RollingStandUp` は **9frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）で、step 0〜9 の **10f** と一致。`exeStandUp` はanimation終了で終わり、Rollのanimation再生速度の調整（`updateRollingAnimFrameRate`）は `StandUp` では呼ばれないので、速さで長さは変わらない [Game code 1.0.0]。RE裏付け: 一致（stand-up 10f）。
+Stand-up中（`StandUp`）の速度処理は `moveInertiaSlide`（前方向0.998＝`SlopeRollingBrake`、横は毎frame0、接地中の押し付け `Gravity` 3、空中は `GravityAir` 1.5・落下上限35）。Wikiの「0.2%/fr、into-ground 3」と一致。**Facingに対する横方向の速度は最初のframeで0になる**（Wiki記載なし）。stand-upが10fなのは `RollingStandUp` animationの長さと推定 [Game code推定]。 → [romfs 1.3.0] `RollingStandUp` は **9frame**（`ObjectData/PlayerAnimation.szs` 内 `PlayerAnimation.bfres` のskeletal animationのframe数）で、step 0〜9 の **10f** と一致。`exeStandUp` はanimation終了で終わり、Rollのanimation再生速度の調整（`updateRollingAnimFrameRate`）は `StandUp` では呼ばれないので、速さで長さは変わらない [Game code 1.0.0]。RE裏付け: 一致（stand-up 10f）。
 
 残りの定数の用途: `SlopeRollingUnRollFrame` 5 は `UnRoll` の長さ、`SlopeRollingEndBrake` 0.95 は `Brake` の前方向減衰、`SlopeRollingEndBrakeEndSpeed` 10 は `Brake` からCrouchへ移る速さ（§11.9の減速終了）。`SlopeRollingStartSlideSpeed` 1 は `Start` の最初のframeに補助関数へ渡す値で、60°より急な面でだけ使う下り成分の下限（§11.4）[Game code 1.0.0]。
 
@@ -5058,7 +5058,7 @@ RE裏付け: 差異 [Game code 1.0.0]（`PlayerStateSpinCap` のconstructor、§
   → 部分解決 [Game code 1.0.0]: 地上CTの state は**animationが終わり、帽子の回転攻撃が終わった frame まで続く**（`exeSpinGround`）。その間の地上の取り消し先（`exeSpinCap`、`isEnableCancelGround` 成立後）は HipDrop・Squat（立てないとき）・崖つかまり・Jumpの先行入力・水・Pole・天井などで、Run へ移るのは水面走り（`PlayerJudgeStartWaterSurfaceRun`）のときだけ。Run state は CT が終わった後の `setNerveOnGround` から入り、`appear` は**常に Run nerve から始める**（Brake へは次の `exeRun` の判定で入る、§3.11）。したがって「step 15 の frame に Run の Brake nerve にいる」には、CTの state がその前に終わっている必要がある（地上CTのanimationの長さ（romfs）と step 15 の関係は未確認）。一方、**地上CT自身の地上移動（step 15以降）の brake の枝**は、速度の向きを保ったまま `14 / BrakeFrame 10 = 1.4` だけ減らす（§3.11 の追記 [Game code 1.0.0]）ので、「hookのframeにbrakeすると1.4」はRunのBrake nerveではなくこの枝と読める [Game code推定: Wikiの「そのframeにbrakeする」と入力の対応]。
   元ソース: [LunaKit Ghidra 1.0.0（`exeSpinCap` の取り消し先）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L34341-L34537) / [LunaKit Ghidra 1.0.0（`exeSpinGround` の終わり）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9357-L9422) / [LunaKit Ghidra 1.0.0（`PlayerStateRunHakoniwa::appear`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L8111-L8190)
 
-  → 解決 [romfs 1.3.0推定 + Game code 1.0.0]（`PlayerAnimation.bfres` の frame数、`exeSpinGround`・`startCapSpinAttack`・anim 名を作る無名関数 `0x464c88`）: 地上CT（`PlayerStateSpinCap::exeSpinGround`）は最初のframeに `PlayerSpinCapAttack::startCapSpinAttack` で `SpinCapStart` 系の anim を始め、**`PlayerAnimator::isAnimEnd` かつ帽子の回転攻撃が終わった（`isCapSpinAttack` が偽）frame に state を終える**。anim 名は投げの種類から作られ（`%s%d%s` 形式）、長さは次のとおり（romfs（1.3.0推定）`ObjectData/PlayerAnimation.szs` の `PlayerAnimation.bfres`。`ActionAnimCtrl.byml` に `SpinCapStart*` の項目は無く、anim の差し替え・速度指定は無い）。
+  → 解決 [romfs 1.3.0 + Game code 1.0.0]（`PlayerAnimation.bfres` の frame数、`exeSpinGround`・`startCapSpinAttack`・anim 名を作る無名関数 `0x464c88`）: 地上CT（`PlayerStateSpinCap::exeSpinGround`）は最初のframeに `PlayerSpinCapAttack::startCapSpinAttack` で `SpinCapStart` 系の anim を始め、**`PlayerAnimator::isAnimEnd` かつ帽子の回転攻撃が終わった（`isCapSpinAttack` が偽）frame に state を終える**。anim 名は投げの種類から作られ（`%s%d%s` 形式）、長さは次のとおり（romfs（1.3.0）`ObjectData/PlayerAnimation.szs` の `PlayerAnimation.bfres`。`ActionAnimCtrl.byml` に `SpinCapStart*` の項目は無く、anim の差し替え・速度指定は無い）。
 
   | 地上CTの種類 | anim 名 | frame数 | step 15（hook）との関係 |
   |---|---|---:|---|
@@ -5072,7 +5072,7 @@ RE裏付け: 差異 [Game code 1.0.0]（`PlayerStateSpinCap` のconstructor、§
   （参考: 同じ bfres に `SpinCapStartRolling` 22・`SpinCapStartLong` 22・`SpinCapStartCapCatch` 20 もあるが、`0x464c88` はこれらの名前を作らない。使う所は未確認。）
 
   **最も短い振りの1投目でも 17 frame** なので、地上CTの state は anim が終わるまで続く（anim の速度は既定の1倍 [Game code推定: `ActionAnimCtrl` に指定が無いことから]）以上、**step 15（hook）の frame には、どの種類でも Mario はまだ地上CT の state にいる**。したがって hook の frame に Run state の Brake nerve にいる経路は無く、「hookのframeにbrakeすると1.4 u/frしか失わない」は、地上CT自身の地上移動の brake の枝（速度の向きを保って `14 / 10 = 1.4` 減らす、§3.11 の追記）で決まる [Game code推定: 経路が他に無いことから]。振りの RC（17 frame）では、CT の state が終わるのは hook の 1〜2 frame 後。
-  元ソース: romfs（1.3.0推定）`ObjectData/PlayerAnimation.szs` の `PlayerAnimation.bfres` / [LunaKit Ghidra 1.0.0（`exeSpinGround`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9357-L9422) / [LunaKit Ghidra 1.0.0（`startCapSpinAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L65543-L65577) / [LunaKit Ghidra 1.0.0（anim 名を作る `0x464c88`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L13557-L13633)
+  元ソース: romfs（1.3.0）`ObjectData/PlayerAnimation.szs` の `PlayerAnimation.bfres` / [LunaKit Ghidra 1.0.0（`exeSpinGround`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9357-L9422) / [LunaKit Ghidra 1.0.0（`startCapSpinAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L65543-L65577) / [LunaKit Ghidra 1.0.0（anim 名を作る `0x464c88`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L13557-L13633)
 
 [Discord観測 Xiivler / Intral 2026-10-06] hookを小さくしてhook後に横へholdすると、同じ着地速度角のまま前の距離が伸びる。Intralが試して1f短縮。button RCは理想的でない（motionの振りで投げた方がよい）。
 
@@ -6049,7 +6049,7 @@ slanted surfaceとwallの境界でCTしclipするfamily。**<=1.1**で可能、1
 - 「両面の壁（表と裏の両方に面がある壁）でだけ成立」は、上の「KCLの面は片側だけ当たる」と整合する。片面だけの壁では、抜けた先に押し出す裏の面が無い [推定]。
 - [Game code 1.0.0]（§20.9「設定の呼び出し側」）通常の組では、**当たった面のすぐ裏（約1以内）に逆向きの面がある壁**＝厚さのほとんど無い両面の壁では、球の**辺・角**への当たりを押し出さず記録もしない（`NoFace` の縁チェック）。面への当たりは押し出す。
 - [推定] DSWC が「両面の壁でだけ成立する」ことは、この「両面の薄い壁の辺・角は通常の組で無視される」と合う。片面の壁ではこの無視が起きない。どの当たり方で抜けるかは未検証。
-- [romfs 1.3.0推定] Lake homeのzipper（`LakeWorldHomeFastenerParts000`〜`002`）のKCLは、どれも1枚の面だけでできている（000・001は床、002は壁で、面の向きはすべて同じ側。裏向きの面は無い）。Belaの言う壁がzipper自体（002）なら「両面ではない」と一致するが、どの壁かは特定していない（地形側の壁かもしれない）。
+- [romfs 1.3.0] Lake homeのzipper（`LakeWorldHomeFastenerParts000`〜`002`）のKCLは、どれも1枚の面だけでできている（000・001は床、002は壁で、面の向きはすべて同じ側。裏向きの面は無い）。Belaの言う壁がzipper自体（002）なら「両面ではない」と一致するが、どの壁かは特定していない（地形側の壁かもしれない）。
 
 Cap Throw Clipの1.2 patch（§20.4）とRCCの1.2での変化（§19.6）は、1.0.0のコードだけでは比べられない [未RE]。
 
@@ -6099,12 +6099,12 @@ Cap Throw Clipの1.2 patch（§20.4）とRCCの1.2での変化（§19.6）は、
   - 1.0.0 Ghidra decompile（§20.9）: Marioの掃引の各刻みは `CollisionMultiShape::check`（形の組・姿勢の行列・大きさ・残りの移動・部品フィルタを渡す）を呼ぶ。`CollisionMultiShape` は部品ごと・KCL prismごとのcallback（`callbackFromParts` / `callbackFromServer`）を持ち、decompでは未実装。中で `checkStrikeSphereForPlayer` を使うかは [未RE]。動く部品の当たりには `movingReaction` が付き、PlayerColliderはそれを押し出しの合成に使う [Game code 1.0.0]。 → 使わない（KCLの段の `KCHitSphereForPlayer` は使う。§20.9「判定本体の中身」、[Game code 1.0.0]）。
 - **可動部品はoctreeから一時的に外れて再挿入される**: octreeの `movement` は、節の境界を外れた部品を退避listへ移し、rootから入れ直す。再挿入待ちの間に検索から漏れるかは未計測。 [未RE] → 下で解消（Decomp PR #1404）。
 - **可動部品の付け替え** [Decomp PR #1404 / Matching・CI失敗]（`CollisionPartsKeeperOctree::movement`）: `movement` は (1) 全節をたどって各部品の行列を更新し（`updateCollisionParts`、案2-1）、**動いていて今の節の箱に境界球が収まらなくなった部品**を退避listへ移し、(2) **同じ `movement` の中で**退避listの部品をrootから入れ直す（無効な部品は外す）。したがって `movement` の後に検索から漏れている部品は無い。`movement` は `CollisionDirector::execute` から毎回呼ばれる。行列の同期（`syncMtx`）・この更新・各actorの衝突計算の順序（同じframeで足場の新しい位置を見るか）は [未RE]。
-  → 部分解決 [Game code 1.0.0（実行表） / Decomp PR #1404（Matching・CI失敗） / romfs 1.3.0推定（各actorのリスト）]: actor の movement の末尾（と `calcAnim`）の `syncCollisionMtx` → `CollisionParts::syncMtx` は、**行列を `mSyncMtx` に写すだけ**。当たり判定に使う行列（`mBaseMtx`）・前frameの行列・「動いた」の判定は、`CollisionDirector::execute` → `CollisionPartsKeeperOctree::movement` → `updateCollisionParts` → `CollisionParts::updateMtx` で初めて更新される。つまり actor が動いた後の `syncMtx` は当たりの行列の「次の値」を置くだけで、実際の当たりの行列（と前frameの行列・1 frameの移動量）は **実行表の21番 `コリジョンディレクター` の1回の `movement` でまとめて入れ替わる**（21番は14〜20番の `コリジョン地形` 系の後、22番 `地形オブジェ`・25番 `乗り物`・30番 Mario・37番 `敵` の前）。したがって:
+  → 部分解決 [Game code 1.0.0（実行表） / Decomp PR #1404（Matching・CI失敗） / romfs 1.3.0（各actorのリスト）]: actor の movement の末尾（と `calcAnim`）の `syncCollisionMtx` → `CollisionParts::syncMtx` は、**行列を `mSyncMtx` に写すだけ**。当たり判定に使う行列（`mBaseMtx`）・前frameの行列・「動いた」の判定は、`CollisionDirector::execute` → `CollisionPartsKeeperOctree::movement` → `updateCollisionParts` → `CollisionParts::updateMtx` で初めて更新される。つまり actor が動いた後の `syncMtx` は当たりの行列の「次の値」を置くだけで、実際の当たりの行列（と前frameの行列・1 frameの移動量）は **実行表の21番 `コリジョンディレクター` の1回の `movement` でまとめて入れ替わる**（21番は14〜20番の `コリジョン地形` 系の後、22番 `地形オブジェ`・25番 `乗り物`・30番 Mario・37番 `敵` の前）。したがって:
   - **14〜20番（`コリジョン地形` 系）に入る足場**は、同じ frame の director より先に動くので、**Mario（30番）はその frame の新しい位置**と、その frame の移動量（`movePower`）で判定する。動く足場の多くはこちら（romfs の `InitExecutor.byml`: `CommonLift4x4`・`BlockBrick`・`CloudWorldHomeHipDropMoveLiftParts000` は `コリジョン地形`。`Kuribo`・`Tank` は `敵`）。
   - **22番以降（`地形オブジェ`・`乗り物`・`敵` など）で当たりを持つ actor**は director の後に動くので、その frame の新しい行列は**次の frame の director で入る**。Mario はその frame、1 frame 前の位置の当たりで判定する（1 frame 遅れ）[Game code推定: 実行表と `updateMtx` の位置からの帰結。実機未検証]。
   - octree の付け替え（境界を出た部品の入れ直し）も同じ `movement` の中なので、21番より後の検索（Mario・敵・Cappy）で漏れる部品は無い（上の記述どおり）。
   - どの actor がどのリストかは archive の `InitExecutor.byml` かコードの `initExecutorUpdate` で決まり、全件は調べていない。
-  元ソース: romfs（1.3.0推定）`ObjectData/CommonLift4x4.szs` ほかの `InitExecutor.byml` / [LunaKit RE `re-batch2/actor-system/execute_tables.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/execute_tables.tsv) / [master LiveActor.cpp L180–L196（movement 末尾の `syncCollisionMtx`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/LiveActor/LiveActor.cpp#L180-L196) / [master ActorCollisionFunction.cpp L98–L111](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/LiveActor/ActorCollisionFunction.cpp#L98-L111) / [CollisionParts.cpp L247–L284（`syncMtx` / `updateMtx`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.cpp#L247-L284) / [CollisionDirector.cpp L168–L171](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionDirector.cpp#L168-L171) / [CollisionPartsKeeperOctree.cpp L282–L300](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionPartsKeeperOctree.cpp#L282-L300) / [CollisionPartsCheck.cpp L157–L164（`updateCollisionParts`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionPartsCheck.cpp#L157-L164)
+  元ソース: romfs（1.3.0）`ObjectData/CommonLift4x4.szs` ほかの `InitExecutor.byml` / [LunaKit RE `re-batch2/actor-system/execute_tables.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/execute_tables.tsv) / [master LiveActor.cpp L180–L196（movement 末尾の `syncCollisionMtx`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/LiveActor/LiveActor.cpp#L180-L196) / [master ActorCollisionFunction.cpp L98–L111](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/LiveActor/ActorCollisionFunction.cpp#L98-L111) / [CollisionParts.cpp L247–L284（`syncMtx` / `updateMtx`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionParts.cpp#L247-L284) / [CollisionDirector.cpp L168–L171](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionDirector.cpp#L168-L171) / [CollisionPartsKeeperOctree.cpp L282–L300](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionPartsKeeperOctree.cpp#L282-L300) / [CollisionPartsCheck.cpp L157–L164（`updateCollisionParts`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1404/files/lib/al/Library/Collision/CollisionPartsCheck.cpp#L157-L164)
 - Octreeの設定は `CollisionPartsKeeperOctree(節の上限 256, 深さ 8, 最小の箱 1000)`。子の箱は親と同じ大きさで中心を1/4ずらした「loose octree」で、`節の深さ+1 < 8` かつ `箱の辺 ≥ 2×1000` のときだけ子へ下りる。部品は「中心の座標で選んだ子の箱に境界球が丸ごと収まる」限り深く入る。
 - 当たり情報の上限: 球・矢印・円盤の検索結果は各 **512件**、`al::Collider` 用の作業配列は **64件**。満杯になると残りの部品は調べない。
 
@@ -6186,7 +6186,7 @@ Marioの押し出しは、汎用actorの `al::Collider`（§20.8）とは別の 
 
 - Marioの形の組を作るのは `PlayerColliderHakoniwa::init`（decomp未実装、今回のGhidra対象外）。ctorは `PlayerConst` を受け取るので、`CollisionRadius` 55・`CollisionRadiusSquat` 45・`CollisionRadiusStand` 45・`CollisionSmallStepHeight` 25 などの既定値を形の寸法に使っている可能性がある [Game code推定: initの中身は未RE]。→ 寸法は init の中の定数（下の「Marioの形の寸法」[Game code 1.0.0]）。
 - 形の組は状態で切り替わる: `PlayerColliderHakoniwa` に `changeCollisionNormal` / `changeCollisionMini` / `changeCollisionSwim` があり、`PlayerActorHakoniwa` の更新の中で `PlayerFormSensorCollisionArranger` が Squat・WallGrab・GrabCeil・PoleClimb・Swim・Hack・Recovery・Abyss などの姿（form）を設定する（`setFormAction…`、`setCollisionShapeOffsetGround`）。どのformでどの形の組・オフセットになるかは [未RE]（→ 下の「formと組の対応」で [Game code 1.0.0]）。
-- romfsには地形用の形のデータは無い [romfs 1.3.0推定]: `PlayerActorHakoniwa.szs` の中身は `InitClipping` / `InitPose` / `InitEffect` / `InitExecutor` / `ActorHitReactionCtrl` / `InitAudio` / `PlayerConstMoon` / `InitSensor` / `InitDebug` だけ。`InitSensor.byml` にある球は**hit sensor**（物・敵との接触、地形の押し戻しとは別の仕組み、§2.5）で、通常姿勢は `Foot`（半径40、高さ40）・`Body`（50、75）・`Head`（40、110）、Squatは `SquatFoot`（30、30）・`SquatBody`（40、40）・`SquatHead`（30、50）。
+- romfsには地形用の形のデータは無い [romfs 1.3.0]: `PlayerActorHakoniwa.szs` の中身は `InitClipping` / `InitPose` / `InitEffect` / `InitExecutor` / `ActorHitReactionCtrl` / `InitAudio` / `PlayerConstMoon` / `InitSensor` / `InitDebug` だけ。`InitSensor.byml` にある球は**hit sensor**（物・敵との接触、地形の押し戻しとは別の仕組み、§2.5）で、通常姿勢は `Foot`（半径40、高さ40）・`Body`（50、75）・`Head`（40、110）、Squatは `SquatFoot`（30、30）・`SquatBody`（40、40）・`SquatHead`（30、50）。
 
 **Marioの形の寸法** [Game code 1.0.0]（`PlayerColliderHakoniwa::init` と無名の補助関数 `0x43657c` / `0x4367b8`。浮動小数の定数は命令で確認。座標はMarioの位置（足元）が原点、yが上、+zがFacing）
 
@@ -6366,7 +6366,7 @@ for (n = 0; ; n++) {
 
 [Discord研究]（Bela 2026-09-20 `1551154613531578389` `1551339789121487000`、relaxmas 2026-09-20 `1551204745203548272` `1551317923203776523` `1551377116342263910` `1551377786021617716`、Intral 2026-11-23 `1574567734744711299`）: Lost・Metroなどで、木から遠くへzipする現象。Lostは易しく、Sandは難しいが意図して出せる。仕組みは誰も分かっていない。Belaが見た2つのclipはどちらも木に乗る前にbonkしていた（偶然かもしれない）。木以外の登れる物（Lostの柱、Metroの街灯）でも起きるかもしれない、という推測がある。Wiki <https://smo.wiki/Tree_zipping> がある（未確認）。
 
-[romfs 1.3.0推定] + [Game code推定]（symbol名）
+[romfs 1.3.0] + [Game code推定]（symbol名）
 
 - 登れる木・街灯は、actorの種類ではなく**collisionの属性**で決まる。Lostの木（`ClashWorldHomeTree000`、class `BendLeafTree`）の幹 `Stem.kcl` も、Metroの街灯（`CityWorldHomeStreetlight001`、`FixMapParts`）も、属性が `FloorCode: Pole`・`WallCode: Wall`。同じ三角形がPoleでもあり壁でもある。Sandのヤシ（`SandWorldHomeTreePalm000`）も `BendLeafTree`。
 - Pole登りの開始判定には、地面・**壁**・天井それぞれでPoleの面に触れたかを見る関数がある（`rs::isCollisionCodePoleClimbGround` / `...Wall` / `...Ceiling` / `...Any`）。登り始めは `PlayerStatePoleClimb::setup` に**当たったcollision部品と位置**を渡す。したがって、幹に壁として当たること（bonkを含む）がPole登りの開始につながる経路はある。Belaの「bonkしてから」の観測と整合しうる。
@@ -6555,7 +6555,7 @@ X/Y（投げ）: C_new = M + (o·F)·F + h·U,   h = min(H, max(60, o·U))
 A/B（Cappy Jump、startThrowSeparatePlayJump）: C_new = C_old（投げの開始位置を置き直さない）
 ```
 
-→ 解決 [Game code 1.0.0 + romfs 1.3.0推定]: `H` は Cappy の投げparam `投げる高さ`（`HackCap::init` が作って `mHackCapThrowParam` に置く `HackCapThrowParam` の最初の項目 `mHackThrowHeight`。`exeThrowStart` の2P分岐が `min` の上限に読む）で、値は **70**（`ObjectData/MarioCapCommonInfo.szs` の `ActorParam.byml` / `ActorParamMoon.byml`。月面も同じ）。1P の通常の投げの出現位置の高さ（§8.1）と同じ値。下限 60 は `PlayerColliderHackCap::getColliderRadius()`。したがって X/Y の CRC では、`C_old` の面の法線方向の高さ `o·U` が **60〜70 の範囲に収められる**（60 = Cappy の衝突球の半径）。
+→ 解決 [Game code 1.0.0 + romfs 1.3.0]: `H` は Cappy の投げparam `投げる高さ`（`HackCap::init` が作って `mHackCapThrowParam` に置く `HackCapThrowParam` の最初の項目 `mHackThrowHeight`。`exeThrowStart` の2P分岐が `min` の上限に読む）で、値は **70**（`ObjectData/MarioCapCommonInfo.szs` の `ActorParam.byml` / `ActorParamMoon.byml`。月面も同じ）。1P の通常の投げの出現位置の高さ（§8.1）と同じ値。下限 60 は `PlayerColliderHackCap::getColliderRadius()`。したがって X/Y の CRC では、`C_old` の面の法線方向の高さ `o·U` が **60〜70 の範囲に収められる**（60 = Cappy の衝突球の半径）。
 元ソース: [LunaKit Ghidra 1.0.0（`exeThrowStart` の2P分岐、`min(H, max(60, o·U))`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L19121-L19150) / [LunaKit Ghidra 1.0.0（`HackCap::init`、投げparamを置く）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L15184-L15186) / [master HackCapThrowParam.h L15–16](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/HackCapThrowParam.h#L15-L16) / [master HackCap.h L238（`mHackCapThrowParam`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/HackCap.h#L238)
 
 RE裏付け: 一致（§22.5 の `C_new = M + ((C_old − M)·F)F`、stickを立っている面へ写した `F`、§22.4「A/Bはほぼ元位置にkeep」）。差異（§22.5 と）: 面の法線方向の高さ `h` が加わり、`C_old` の法線方向の高さが60未満なら60へ持ち上げ、`H` を超えれば `H` に抑える。
@@ -6566,7 +6566,7 @@ RE裏付け: 一致（§22.5 の `C_new = M + ((C_old − M)·F)F`、stickを立
 
 - [Game code推定] 取り消しの窓: `hide` の後、2Pの分離中は Hide の state が次の更新で「分離待ち」（`SeparateWait`）に入り、Cappy を Mario の近くへ置き直す（`tryForceFollowSeparate`）。その前に 2P の投げが入れば `C_old` が使われる。Cappy と Mario の更新の順序（シーンの実行表）を確かめていないので、窓が何frameかはコードからは決めていない。
 
-  → 部分解決 [Game code 1.0.0 / romfs 1.3.0推定]: 1 frame の中では **Mario（実行表の更新30番 `プレイヤー[Movement]`）が Cappy（35番 `帽子(武器)`）より先に更新される**。実行表はコードに埋め込まれた定数の表で（romfs の `SystemData/` に実行表のファイルは無い）、romfs にあるのは各 actor がどのリストに入るかだけ。Mario のリストは romfs の `ObjectData/PlayerActorHakoniwa.szs` の `InitExecutor.byml`（`Updater: プレイヤー[Movement]`）、Cappy のリストはコード（`PlayerFunction::initCapModelActor` が `initExecutorUpdate(…, "帽子(武器)")` を渡す）で決まる。したがって、Cappy が `Return` から頭へ teleport（`hide`）した frame を F とすると:
+  → 部分解決 [Game code 1.0.0 / romfs 1.3.0]: 1 frame の中では **Mario（実行表の更新30番 `プレイヤー[Movement]`）が Cappy（35番 `帽子(武器)`）より先に更新される**。実行表はコードに埋め込まれた定数の表で（romfs の `SystemData/` に実行表のファイルは無い）、romfs にあるのは各 actor がどのリストに入るかだけ。Mario のリストは romfs の `ObjectData/PlayerActorHakoniwa.szs` の `InitExecutor.byml`（`Updater: プレイヤー[Movement]`）、Cappy のリストはコード（`PlayerFunction::initCapModelActor` が `initExecutorUpdate(…, "帽子(武器)")` を渡す）で決まる。したがって、Cappy が `Return` から頭へ teleport（`hide`）した frame を F とすると:
   - F の Mario の更新は `hide` の前なので、Cappy はまだ `Return` で、2P の投げ（`isEnableThrowSeparate` は Hide / Catch が条件）は出せない。
   - **F+1 の Mario の更新**で初めて Cappy が Hide に見え、キャッチの反応を許さない action ならこの更新の中の2P投げが `C_old`（Cappy の今の位置）を基準にする。Cappy 自身の F+1 の更新はこの後。
   - F+1 の Cappy の更新では、Hide の state（`HackCapStateHide::exeHide`）が分離中の条件で `updateSeparateWaitMove` を呼ぶ。これが Cappy を `C_old` から動かすなら窓は F+1 の **1 frame**、動かさなければ F+2 以降も残る。`updateSeparateWaitMove` の中身と、Hide → `SeparateWait`（`tryForceFollowSeparate` で Mario の近くへ置き直す）へ移る条件は未読 [未RE]。
@@ -6581,7 +6581,7 @@ RE裏付け: 一致（§22.5 の `C_new = M + ((C_old − M)·F)F`、stickを立
   | 37 | 敵 | Goomba・Sherm など（romfs `InitExecutor`） |
   | 46 | 帽子装着位置更新 | （Functor） |
 
-  元ソース: romfs（1.3.0推定）`ObjectData/PlayerActorHakoniwa.szs` の `InitExecutor.byml` / [LunaKit RE `re-batch2/actor-system/execute_tables.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/execute_tables.tsv)（更新表の順序） / [master ExecuteTablesImpl.h L293–L380（`updateTableArr`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Execute/ExecuteTablesImpl.h#L293-L380) / [master ActorInitUtil.cpp L223–L245（`InitExecutor` の読み方）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/LiveActor/ActorInitUtil.cpp#L223-L245) / [LunaKit Ghidra 1.0.0（cap model actor の `initExecutorUpdate`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L9873-L9935) / [LunaKit Ghidra 1.0.0（`initPlayer` の `initActorWithArchiveName`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L28913-L28921) / [LunaKit Ghidra 1.0.0（`HackCapStateHide::exeHide`・`tryForceFollowSeparate`・`exeSeparateWait`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L26019-L26170)
+  元ソース: romfs（1.3.0）`ObjectData/PlayerActorHakoniwa.szs` の `InitExecutor.byml` / [LunaKit RE `re-batch2/actor-system/execute_tables.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/execute_tables.tsv)（更新表の順序） / [master ExecuteTablesImpl.h L293–L380（`updateTableArr`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Execute/ExecuteTablesImpl.h#L293-L380) / [master ActorInitUtil.cpp L223–L245（`InitExecutor` の読み方）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/LiveActor/ActorInitUtil.cpp#L223-L245) / [LunaKit Ghidra 1.0.0（cap model actor の `initExecutorUpdate`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L9873-L9935) / [LunaKit Ghidra 1.0.0（`initPlayer` の `initActorWithArchiveName`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L28913-L28921) / [LunaKit Ghidra 1.0.0（`HackCapStateHide::exeHide`・`tryForceFollowSeparate`・`exeSeparateWait`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L26019-L26170)
 
 元ソース: [bulk `exeReturn`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L23596-L23869) / [bulk `hide`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L15364-L15404)
 
@@ -6618,7 +6618,7 @@ Cappy controllerのleft stickをholdしている場合、`F`は**そのstick dir
 
 RE裏付け: 一致・差異 [Game code 1.0.0]（§22.2 の追記の「投影の式」）: `F` の作り方は一致。X/Yの投げではさらに面の法線方向の高さ `h = min(H, max(60, o·U))` が加わる。A/Bでは位置を置き直さない。
 
-→ [romfs 1.3.0推定]: `H` = Cappy の投げparam `投げる高さ` = **70**（月面も同じ、§22.2 の追記）。したがって `h` は 60〜70 の範囲になる。
+→ [romfs 1.3.0]: `H` = Cappy の投げparam `投げる高さ` = **70**（月面も同じ、§22.2 の追記）。したがって `h` は 60〜70 の範囲になる。
 
 ### 22.6 Blocked CRC
 
@@ -6723,7 +6723,7 @@ Moonwalkの詳細は §3.6、Waiting-state coyoteは §3.7。
 
 ### 23.7 VCの物理定数とゲームコードの照合
 
-[Current code: VC 0fa6d00] + [Game code 1.0.0] / PlayerConst既定値 / [romfs 1.3.0推定]
+[Current code: VC 0fa6d00] + [Game code 1.0.0] / PlayerConst既定値 / [romfs 1.3.0]
 
 VCは Movement Data と実測から作られたmodelだが、主要な定数と式はゲームコードと独立に一致する。
 
@@ -7388,7 +7388,7 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 | マップ / コレクション | ○ | × | × | × | 減る | 加算 |
 | スナップショット | ○ | × | × | ○（専用） | 減る | **加算しない** |
 | ムーン取得デモ（DemoEnd区間より前。§29.12） | ○ | ○ | × | ○ | 減る | 加算 |
-| ムーン取得デモのDemoEnd区間（操作が戻ってから `StartStageBgm` まで、[Game code 1.0.0] §29.12。長さ約210 frame = step 90 + `ResultNormal` の `End` 120、[romfs 1.3.0推定] §29.12） | ○ | ○ | ○ | ○ | 減る | 加算 |
+| ムーン取得デモのDemoEnd区間（操作が戻ってから `StartStageBgm` まで、[Game code 1.0.0] §29.12。長さ約210 frame = step 90 + `ResultNormal` の `End` 120、[romfs 1.3.0] §29.12） | ○ | ○ | ○ | ○ | 減る | 加算 |
 | Mario込みデモ（DemoWithPlayer系、Hack開始、ワープ等） | ○ | ○ | デモ用のみ | ○ | 減る | 加算 |
 | Marioなしデモ（DemoNormal系、StageStart等） | ○ | ×（movement自体なし） | デモ用のみ | ○ | 減る | 加算 |
 | hitstop中 | ○ | × | × | × | 減る | 加算 |
@@ -7411,8 +7411,8 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
   → 部分回答 [Game code 1.0.0]:
   - **amiibo touch**: 通常プレイ中にamiiboが読まれる（`AmiiboFunction::isTriggerTouchAmiiboAll`）と、sceneは `Amiibo` nerveへ移る [Game code推定: `exePlay` が移す先のnerveと `exeAmiibo` の対応]。`exeAmiibo` は **60 step** 続き、その間は帽子の装着位置の更新とeffect・振動・描画だけを回す（`updateKitListPrev` / `updateKitListPost`）。**Mario・一般actor・cameraは更新されない**（ポーズと同じ扱い）。報酬の種類（ハート・コイン・無敵など、§29.7.1）に関係なく同じ60 stepである。play timeは加算される（`isIgnoreAddPlayTime` はスナップショットとポーズだけ）。
   - **skip guide**: guideが出る条件は「デモがskip可能（`isDemoEnableSkip` / `isEnableSkipDemo`）で、world mapのwipeが開き終わっている」こと。初めて見るデモは、さらにguideを出すための入力（`rs::isTriggerAppearSkipGuide`）が要る。**skipを受け付けるのは、guideのlayout（`PlayGuideSkip`）が `Appear` animationを終えて `Wait` に入った後**で、かつ sceneのwipeが開き終わっていて、`rs::isTriggerDemoCancel`（+。Joy-Con 2本の分離プレイでは条件により−）が押されたとき。初めて見るデモは確認（`ConfirmSkip`）へ、それ以外は即skipへ進む。したがって「guideがskip可能になるまでのstep数」は `PlayGuideSkip` の `Appear` animationの長さ（romfsのlayout data）で決まり、コードには数値が無い。
-    → 解決 [romfs 1.3.0推定]（`LayoutData/PlayGuideSkip.szs` の `layout.lyarc` 内 `anim/PlayGuideSkip_*.bflan` の `pai1` の frameSize。`LocalizedData/<言語>/LayoutData` には `FontData.szs` しか無いので、`initLayoutActorLocalized` でも layout 本体は `LayoutData` のもの）: `PlayGuideSkip` の `Appear` animationは **8 frame**（`End` も8 frame、`Wait` は0 frameの静止）。guideの nerve は「`Appear` の再生が終わったら `Wait`」なので（`PlayGuideSkip::exeAppear`）、**guideが出てから約8 frame後に skip（+）を受け付け始める**。guideが出たframeを数えるか、layoutの更新とsceneの判定のどちらが先かで ±1 frame ずれうる [Game code推定]（`LayoutActor` の更新順は decomp・Ghidra 出力に無い）。初めて見るデモは、この前に guide を出す入力（`isTriggerAppearSkipGuide`）が要るので、その入力から数えて約8 frame。
-    元ソース: romfs（1.3.0推定）`LayoutData/PlayGuideSkip.szs` の `anim/PlayGuideSkip_Appear.bflan` / [master PlayGuideSkip.cpp L47–L56](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Layout/PlayGuideSkip.cpp#L47-L56) / [master LayoutActionFunction.cpp L69–L74（`isActionEnd`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Layout/LayoutActionFunction.cpp#L69-L74)
+    → 解決 [romfs 1.3.0]（`LayoutData/PlayGuideSkip.szs` の `layout.lyarc` 内 `anim/PlayGuideSkip_*.bflan` の `pai1` の frameSize。`LocalizedData/<言語>/LayoutData` には `FontData.szs` しか無いので、`initLayoutActorLocalized` でも layout 本体は `LayoutData` のもの）: `PlayGuideSkip` の `Appear` animationは **8 frame**（`End` も8 frame、`Wait` は0 frameの静止）。guideの nerve は「`Appear` の再生が終わったら `Wait`」なので（`PlayGuideSkip::exeAppear`）、**guideが出てから約8 frame後に skip（+）を受け付け始める**。guideが出たframeを数えるか、layoutの更新とsceneの判定のどちらが先かで ±1 frame ずれうる [Game code推定]（`LayoutActor` の更新順は decomp・Ghidra 出力に無い）。初めて見るデモは、この前に guide を出す入力（`isTriggerAppearSkipGuide`）が要るので、その入力から数えて約8 frame。
+    元ソース: romfs（1.3.0）`LayoutData/PlayGuideSkip.szs` の `anim/PlayGuideSkip_Appear.bflan` / [master PlayGuideSkip.cpp L47–L56](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Layout/PlayGuideSkip.cpp#L47-L56) / [master LayoutActionFunction.cpp L69–L74（`isActionEnd`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Layout/LayoutActionFunction.cpp#L69-L74)
   - **DemoTalk**: `StageScene::exeDemoTalk` は今回のdecompile出力に無く、更新範囲は [未RE]。`tryChangeDemo` は会話デモ（`isActiveDemoTalk`）を、Mario込み / なしの区別より先に `DemoTalk` nerveへ振り分ける（§29.8の追記）。
 
   元ソース: [LunaKit Ghidra 1.0.0（`StageScene::exeAmiibo`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L30937-L30970) / [LunaKit Ghidra 1.0.0（`exePlay` のamiiboでの遷移）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L30717-L30726) / [LunaKit Ghidra 1.0.0（`tryAppearSkipDemoLayout`・`tryStartSkipDemo`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L52600-L52704) / [master PlayGuideSkip.cpp L47–L56](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Layout/PlayGuideSkip.cpp#L47-L56) / [master SceneUtil.cpp L817–L825（`updateKitListPrev` / `Post`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Scene/SceneUtil.cpp#L817-L825)
@@ -7446,7 +7446,7 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 - [Game code推定] **hitstop中のframeに入れたtriggerはMarioに読まれずに失われる**。holdは解除後にholdとして読まれる。TASではhitstop中のframeの入力は無駄になる前提で組む。
 - 実際にactorが止まるのはStageSceneが通常プレイ（またはミス・ワープ終端など通常更新を使うstate）のときだけ。デモ・ポーズ中はcounterが減るだけで止まらない。
 - TASでの影響: hitstop中もゲームのframeは進むので、LunaKitのTAS frameも1ずつ進む。hitstop明けに必要なtriggerは、解除後の最初の通常更新frameに置く。LunaKitのStage Pause・コマ送りはhitstop counterを止めないため、hitstop中にpauseすると再生とずれ得る（§24.6追記）。
-[romfs 1.3.0推定]（`ObjectData/PlayerActorHakoniwa.szs`・`MarioCapCommonInfo.szs`・`Kuribo.szs` の `ActorHitReactionCtrl.byml`）`StopSceneFrame` を持つreaction:
+[romfs 1.3.0]（`ObjectData/PlayerActorHakoniwa.szs`・`MarioCapCommonInfo.szs`・`Kuribo.szs` の `ActorHitReactionCtrl.byml`）`StopSceneFrame` を持つreaction:
 
 | actor | reaction | `StopSceneFrame` | 停止frame数（上の表、delay 0） | 停止frame数（delay 2 で計算。RE裏付け: 差異、下の訂正） |
 |---|---|---:|---:|---:|
@@ -7456,12 +7456,12 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 | Goomba | `吹き飛びヒット[硬直]` | 2 | 1 | **2** |
 
 - どれも `StopSceneDelayFrame` は無い（delay 0）。したがって**敵を踏んだとき・Cappyが当たったときの hitstop は1frame**と読める [Game code推定: 更新規則からの計算。どのreactionがどの場面で呼ばれるかは名前からの推定]。
-  → RE裏付け: 差異 [romfs 1.3.0推定 / Game code 1.0.0]: 上の4 reactionは、どれも `IsStopSceneForHitEffect: true` を持つ（`StopSceneDelayFrame` というキーはそもそも無い）。1.0.0 の `al::HitReactionKeeper::start` は `StopSceneFrame ≥ 1` のとき `stopScene(ctrl, StopSceneFrame, IsStopSceneForHitEffect << 1)` を呼ぶ（delay は `IsStopSceneForHitEffect ? 2 : 0`。ctor は `StopSceneFrame`（int）と `IsStopSceneForHitEffect`（bool）を BYML から読む）ので、**delay 2 の行が当てはまり、停止frame数は `StopSceneFrame` そのまま**。敵を踏んだとき・Cappyが当たったとき・Goombaを吹き飛ばしたときの hitstop は **2 frame**（要求frame F の次のframe F+1 は通常どおり更新され、F+2・F+3 が止まる）、泡からの復帰開始は3 frame [Game code推定: どのreactionがどの場面で呼ばれるかは名前からの推定]。上の表の「停止frame数（delay 0）」の列と「1frameと読める」は誤り。
+  → RE裏付け: 差異 [romfs 1.3.0 / Game code 1.0.0]: 上の4 reactionは、どれも `IsStopSceneForHitEffect: true` を持つ（`StopSceneDelayFrame` というキーはそもそも無い）。1.0.0 の `al::HitReactionKeeper::start` は `StopSceneFrame ≥ 1` のとき `stopScene(ctrl, StopSceneFrame, IsStopSceneForHitEffect << 1)` を呼ぶ（delay は `IsStopSceneForHitEffect ? 2 : 0`。ctor は `StopSceneFrame`（int）と `IsStopSceneForHitEffect`（bool）を BYML から読む）ので、**delay 2 の行が当てはまり、停止frame数は `StopSceneFrame` そのまま**。敵を踏んだとき・Cappyが当たったとき・Goombaを吹き飛ばしたときの hitstop は **2 frame**（要求frame F の次のframe F+1 は通常どおり更新され、F+2・F+3 が止まる）、泡からの復帰開始は3 frame [Game code推定: どのreactionがどの場面で呼ばれるかは名前からの推定]。上の表の「停止frame数（delay 0）」の列と「1frameと読める」は誤り。
   元ソース: [LunaKit Ghidra 1.0.0（`HitReactionKeeper::start` の `stopScene`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84468-L84471) / [LunaKit Ghidra 1.0.0（ctor が `StopSceneFrame`・`IsStopSceneForHitEffect` を読む）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84635-L84636)
 - Goombaの踏まれ・capture開始（`憑依開始`）・帽子での吹き飛びには `StopSceneFrame` が無い。要求が重なっても `max` なので、Goombaを踏んだときの停止はMario側の2（= 1frame）。
   → RE裏付け: 差異（上の訂正）: delay 2 なので、Goombaを踏んだときの停止は Mario 側の2 = **2 frame**。
 - 他の敵・objectのreactionは、romfs全体を読む必要があるので未確認 [未RE]。
-  → 解決 [romfs 1.3.0推定]（`ObjectData/<表のarchive>.szs` の `ActorHitReactionCtrl.byml`。MASTER に名前が出る actor・主な capture 対象・boss に絞った。全件は下記）: **この抜粋で `StopSceneFrame` を持つ reaction はすべて `IsStopSceneForHitEffect: true`（delay 2）で、停止frame数 = `StopSceneFrame`**。どれも要求の2 frame後（F+2）から止まる。
+  → 解決 [romfs 1.3.0]（`ObjectData/<表のarchive>.szs` の `ActorHitReactionCtrl.byml`。MASTER に名前が出る actor・主な capture 対象・boss に絞った。全件は下記）: **この抜粋で `StopSceneFrame` を持つ reaction はすべて `IsStopSceneForHitEffect: true`（delay 2）で、停止frame数 = `StopSceneFrame`**。どれも要求の2 frame後（F+2）から止まる。
 
   | actor（archive） | reaction | `StopSceneFrame` = 停止frame数 |
   |---|---|---:|
@@ -7497,9 +7497,9 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
   - 表の actor 名は archive 名（Wiki の英語名は MASTER で対応が分かっているものだけ付けた）。reaction の名前から場面を読んでいるので、どのコードがいつ呼ぶかは個別には確かめていない [Game code推定]。capture 中の actor が自分の archive の reaction を使うかも未照合。
   - 要求は `max` で延長されるだけなので、同じframeに Mario の `踏みつけヒット`（2）と相手の reaction が重なれば長い方になる。
   - TAS で効くもの: Pokio の突き（3）、Sherm を GP したとき（10）、Chain Chomp が吹き飛んで壁などに当たったとき（10）、boss のダメージ（10〜20）。Bullet Bill・Uproot・Glydon・Chargin' Chuck・Hammer Bro などは hitstop を起こさない。
-  元ソース: romfs（1.3.0推定）`ObjectData/<表のarchive>.szs` の `ActorHitReactionCtrl.byml` / [LunaKit Ghidra 1.0.0（`HitReactionKeeper::start` の `stopScene`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84468-L84471) / [LunaKit Ghidra 1.0.0（ctor が `StopSceneFrame`・`IsStopSceneForHitEffect` を読む）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84635-L84636)
+  元ソース: romfs（1.3.0）`ObjectData/<表のarchive>.szs` の `ActorHitReactionCtrl.byml` / [LunaKit Ghidra 1.0.0（`HitReactionKeeper::start` の `stopScene`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84468-L84471) / [LunaKit Ghidra 1.0.0（ctor が `StopSceneFrame`・`IsStopSceneForHitEffect` を読む）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84635-L84636)
 
-**ObjectData全件の照合** [romfs 版未確定 / Game code 1.0.0]。調査した `ObjectData/*.szs` 全3,637件のうち、588件が `ActorHitReactionCtrl.byml` を含み、84件で計178 reactionに正の `StopSceneFrame` がある。同名reactionもarchiveごとに数えた。
+**ObjectData全件の照合** [romfs 1.3.0 / Game code 1.0.0]。調査した `ObjectData/*.szs` 全3,637件のうち、588件が `ActorHitReactionCtrl.byml` を含み、84件で計178 reactionに正の `StopSceneFrame` がある。同名reactionもarchiveごとに数えた。
 
 RE裏付け: 差異（上の抜粋での「すべてdelay 2」は全体には当てはまらない）。`IsStopSceneForHitEffect` は166件が明示的に true、4件が false、8件がキー省略。1.0.0の `HitReactionKeeper` はこのフラグを **true で初期化**してからBYMLを読む。省略時もこの既定値を使うと、174件がdelay 2、次の4件だけがdelay 0になる。
 
@@ -7589,7 +7589,7 @@ RE裏付け: 差異（上の抜粋での「すべてdelay 2」は全体には当
 
 </details>
 
-元ソース: romfs（版未確定）`ObjectData/<archive>.szs` 内の `ActorHitReactionCtrl.byml` / [1.0.0の初期値とBYML読み込み](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84581-L84636) / [停止要求時のdelay計算](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84468-L84471)
+元ソース: romfs（1.3.0）`ObjectData/<archive>.szs` 内の `ActorHitReactionCtrl.byml` / [1.0.0の初期値とBYML読み込み](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84581-L84636) / [停止要求時のdelay計算](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84468-L84471)
 - 未解明: 停止frame数の実機計測。
 
 ```cpp
@@ -7725,10 +7725,10 @@ RE裏付け: 差異（Discordは「1 coin・3 coin・heart」。codeは1・2・3
 
 → [Game code 1.0.0] skipを受け付けるのはguideのlayout（`PlayGuideSkip`）が `Appear` animationを終えた後で、step数はそのanimationの長さ（romfs）で決まる（§29.5 の追記）。
 
-→ 解決 [romfs 1.3.0推定]: guideの `Appear` animationは **8 frame**。guideが出てから約8 frameでskipを受け付ける（§29.5 の追記）。
+→ 解決 [romfs 1.3.0]: guideの `Appear` animationは **8 frame**。guideが出てから約8 frameでskipを受け付ける（§29.5 の追記）。
 
-[romfs 1.3.0推定 / Game code 1.0.0] **skip後の暗転**: `StageScene::init` は `WipeSkip` を `al::WipeSimple` として作って登録する。skip が決まると `StageSceneStateSkipDemo::exeSkip` が `WipeHolder::startClose("WipeSkip", -1)` を呼び、閉じ終わり（`isCloseEnd`）を待って `WaitSkipEnd` へ進み、そこでデモを飛ばして（`rs::skipDemo`）wipe を開け始める（`startOpen(-1)`）。`WipeSimple` は frame 指定が0以下なら再生速度1.0で、閉じは `Appear`、開きは `End` を流す。`LayoutData/WipeSkip.szs` の animation は `Appear` **45 frame**・`Wait` 0・`End` **30 frame**。したがって + を受け付けてからデモが飛ぶまで約45 frame、その後明転が30 frame [Game code推定: `WipeHolder::startClose` が登録した `WipeSimple` の `startClose` を呼ぶだけであること、±1 frame の数え方]。明転の30 frameとゲームの再開の重なりは未確認。
-元ソース: romfs（1.3.0推定）`LayoutData/WipeSkip.szs` の `anim/WipeSkip_Appear.bflan`・`WipeSkip_End.bflan` / [LunaKit Ghidra 1.0.0（`StageScene::init` の `WipeSkip` 登録）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L28497-L28501) / [LunaKit Ghidra 1.0.0（`exeSkip`・`exeWaitSkipEnd`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L52961-L53073) / [master WipeSimple.cpp L28–L90](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Play/Layout/WipeSimple.cpp#L28-L90)
+[romfs 1.3.0 / Game code 1.0.0] **skip後の暗転**: `StageScene::init` は `WipeSkip` を `al::WipeSimple` として作って登録する。skip が決まると `StageSceneStateSkipDemo::exeSkip` が `WipeHolder::startClose("WipeSkip", -1)` を呼び、閉じ終わり（`isCloseEnd`）を待って `WaitSkipEnd` へ進み、そこでデモを飛ばして（`rs::skipDemo`）wipe を開け始める（`startOpen(-1)`）。`WipeSimple` は frame 指定が0以下なら再生速度1.0で、閉じは `Appear`、開きは `End` を流す。`LayoutData/WipeSkip.szs` の animation は `Appear` **45 frame**・`Wait` 0・`End` **30 frame**。したがって + を受け付けてからデモが飛ぶまで約45 frame、その後明転が30 frame [Game code推定: `WipeHolder::startClose` が登録した `WipeSimple` の `startClose` を呼ぶだけであること、±1 frame の数え方]。明転の30 frameとゲームの再開の重なりは未確認。
+元ソース: romfs（1.3.0）`LayoutData/WipeSkip.szs` の `anim/WipeSkip_Appear.bflan`・`WipeSkip_End.bflan` / [LunaKit Ghidra 1.0.0（`StageScene::init` の `WipeSkip` 登録）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L28497-L28501) / [LunaKit Ghidra 1.0.0（`exeSkip`・`exeWaitSkipEnd`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L52961-L53073) / [master WipeSimple.cpp L28–L90](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Play/Layout/WipeSimple.cpp#L28-L90)
 
 [Game code 1.3.0] 上の推定を裏付ける。save dataの `SequenceDemoSkipData` は国ごとに11 byte（[0] = `IsFirstWorldIntroCamera`、[1..10] = `IsFirstScenarioStartCamera[0..9]`、true = まだ見ていない）。scenario start cameraの場合、この記録は「cameraを流すか」ではなく **「skip時に確認（`ConfirmSkip`）を出すか」** だけを決める。添字はscenario番号ではなく、現在のquest番号である。書き込みはcameraの開始時。
 
@@ -7760,7 +7760,7 @@ RE裏付け: 差異（Discordは「1 coin・3 coin・heart」。codeは1・2・3
   | 会話（`*Talk`） | StageSceneStateTalk・EventDemoCtrl（会話の中でNormal / WithPlayerCinemaFrame / KeepBind / KeepCarry / UseCoinを選ぶ。どれも `DemoTalk` nerveへ行く） |
 
   **skip可能になるstep数**: guideの `Appear` animationの長さ（romfs）で決まる（§29.5 の追記）。
-  → 解決 [romfs 1.3.0推定]: guideの `Appear` animationは8 frame（§29.5 の追記）。
+  → 解決 [romfs 1.3.0]: guideの `Appear` animationは8 frame（§29.5 の追記）。
   **puppetの開始 / 終了の呼び出し元**: `rs::requestStartDemoWithPlayer` は `ProjectDemoDirector::requestStartDemo` を呼んでactorをデモに加えるだけで、`startDemoPuppetable`（仮想関数）を呼ぶのは `ProjectDemoDirector` 側と推定 [Game code推定]。`ProjectDemoDirector` は今回のdecompile出力に無く [未RE]。
 
   元ソース: [LunaKit Ghidra 1.0.0（`StageScene::tryChangeDemo`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L29130-L29285) / [LunaKit Ghidra 1.0.0（`rs::requestStartDemoWithPlayer`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L93739-L93768)
@@ -7889,7 +7889,7 @@ Wooded（1 first / 2 night / … / 8 first visit copy）とほかの国（1 firs
 
 #### 29.10.1 Painting（ワープ穴）の行き先と未解放の国への到着
 
-[Game code 1.0.0]（`GameDataHolder` / `GameProgressData` / `rs::calcWorldIdByWorldWarpHole`、Matching）+ [romfs 1.3.0推定]（`ObjectData/WorldWarpHole.szs` の `WorldWarpHoleInfo.byml`、各home stageの配置）
+[Game code 1.0.0]（`GameDataHolder` / `GameProgressData` / `rs::calcWorldIdByWorldWarpHole`、Matching）+ [romfs 1.3.0]（`ObjectData/WorldWarpHole.szs` の `WorldWarpHoleInfo.byml`、各home stageの配置）
 
 国と国をつなぐpaintingは `WorldWarpHole`（配置の `ChangeStageId` が `Go` = 入口、`Come` = 出口）。Mushroomのboss用painting（`PictureStageChange`）とは別のobjectである。行き先は配置ではなく、次の2つで決まる。
 
@@ -7904,7 +7904,7 @@ world  = GameProgressData::getWorldIdForWorldWarpHole(dest); // 穴の番号 →
 行き先 = WorldWarpHoleInfo のうち worldId == world かつ Name が "Come" の行の StageName（その国のhome stage）
 ```
 
-`WorldLinkInfo` [romfs 1.3.0推定]: 1→12、2→7、3→2、4→10、7→4、8→1、9→3、10→14、12→9、14→8。これを国に直すと次のとおり。
+`WorldLinkInfo` [romfs 1.3.0]: 1→12、2→7、3→2、4→10、7→4、8→1、9→3、10→14、12→9、14→8。これを国に直すと次のとおり。
 
 | paintingのある国 | Wooded先（または未選択） | Lake先 |
 |---|---|---|
@@ -8066,14 +8066,14 @@ Checkpoint warpは2段階で判定される。
 
 [実行log 1.3.0] 1例: DemoEnd（f=19854）→ Mario `Fall`（f=19855）→ Marioが自分でJump / Run / WallAirする間もsceneは `DemoShineGet` のまま → `StartStageBgm`（f=20065、prevStep=417）→ Play（f=20066）。**操作が戻ってからPlayまで約210 frameはscene上「取得デモ中」**。この間の挙動は §29.5の「ムーン取得デモ」行（一般actor ×）に当たるかが未確認。 [未RE]
 
-→ [romfs 1.3.0推定 / Game code 1.0.0]: 約210 frame = DemoEnd の step 90 + `ResultNormal` の `End` animation 120 frame（下の追記）。
+→ [romfs 1.3.0 / Game code 1.0.0]: 約210 frame = DemoEnd の step 90 + `ResultNormal` の `End` animation 120 frame（下の追記）。
 
 → 解決 [Game code 1.0.0]: `StageSceneStateGetShine::exeDemoEnd` は毎frame `rs::updateNormalStateExcludeGraphics` を呼ぶ。これは通常プレイ・hitstop中と同じ更新（Mario・敵・object・collision・area・camera、§29.6）である。したがって **DemoEndの区間（Marioが操作できるようになってから `StartStageBgm` まで）は、一般actorも通常どおり動く**。§29.5の表の「ムーン取得デモ: 一般actor ×」は、DemoEndより前（`DemoGetFirst`〜`DemoEndWaitScreenFader`）にだけ当てはまる。RE裏付け: 差異（§29.5の表。表に区間を分けた行を足した）。
 
 DemoEndは最初のframeにcameraと取得デモを終え（Marioがpuppetから放される）、**step 90** でMoon数の表示（layout）に終わりを指示し、そのlayoutが消えたframeにstateを終える（遷移の依頼があればそこで次のstageへ）。log上の約210 frameは「90 step + layoutの終わりのanimation」で、animationの長さはromfs。`isDemoEnd`（step ≥ 2）でPlayと同じ遷移判定を呼ぶ点は1.3.0と同じ。hitstopもこの区間ではPlayと同様に効く [Game code推定]。
 元ソース: [LunaKit Ghidra 1.0.0（`StageSceneStateGetShine::exeDemoEnd`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L39403-L39479) / [LunaKit Ghidra 1.0.0（`isDemoEnd`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L39560-L39578) / [LunaKit Ghidra 1.0.0（`StageScene::exeDemoShineGet`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L31676-L31769)
 
-→ 解決 [romfs 1.3.0推定 / Game code 1.0.0]: 終わりを待つ layout は Moon数のカウンターではなく、**Moonの名前と取得日時を出す `ResultNormal`**（`StageSceneStateGetShine` の ctor が `al::SimpleLayoutAppearWaitEnd(…, "ResultNormal", …)` として作り、`exeDemoGet` が `TxtScenario`（Moonの名前）・`TxtDay`（取得日時）を設定して出す）。Moon数のカウンター（`StageSceneLayout` の `CounterShine`）は別物で、DemoEnd はそれを待たない。RE裏付け: 差異（上の「Moon数の表示（layout）」は `ResultNormal` の誤り）。`LayoutData/ResultNormal.szs` の animation は次のとおり（`pai1` の frameSize）。
+→ 解決 [romfs 1.3.0 / Game code 1.0.0]: 終わりを待つ layout は Moon数のカウンターではなく、**Moonの名前と取得日時を出す `ResultNormal`**（`StageSceneStateGetShine` の ctor が `al::SimpleLayoutAppearWaitEnd(…, "ResultNormal", …)` として作り、`exeDemoGet` が `TxtScenario`（Moonの名前）・`TxtDay`（取得日時）を設定して出す）。Moon数のカウンター（`StageSceneLayout` の `CounterShine`）は別物で、DemoEnd はそれを待たない。RE裏付け: 差異（上の「Moon数の表示（layout）」は `ResultNormal` の誤り）。`LayoutData/ResultNormal.szs` の animation は次のとおり（`pai1` の frameSize）。
 
 | layout | `Appear` | `Wait` | `End` |
 |---|---:|---:|---:|
@@ -8085,7 +8085,7 @@ DemoEndは最初のframeにcameraと取得デモを終え（Marioがpuppetから
 - hitstop中は `exeDemoEnd` が `updateNormalStateExcludeGraphics` の戻り値で早く return するので、layout が消えたframeが hitstop 中なら state の終わりは hitstop 明けまで延びる [Game code推定]。
 - Multi Moon・Grand Moon は別の state（`StageSceneStateGetShineMain` / `Grand`）で、その layout（`ResultMainGet` など）は読んでいない [未RE]。
 
-元ソース: romfs（1.3.0推定）`LayoutData/ResultNormal.szs` の `anim/ResultNormal_End.bflan` / [LunaKit Ghidra 1.0.0（`StageSceneStateGetShine` ctor の `ResultNormal`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L38664-L38737) / [LunaKit Ghidra 1.0.0（`exeDemoShineCount` の分岐）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L39275-L39340) / [LunaKit Ghidra 1.0.0（`exeDemoEnd`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L39403-L39479) / [LunaKit Ghidra 1.0.0（`exeDemoEndAndWait`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L39480-L39558) / [master SimpleLayoutAppearWaitEnd.cpp L47–L74](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Play/Layout/SimpleLayoutAppearWaitEnd.cpp#L47-L74)
+元ソース: romfs（1.3.0）`LayoutData/ResultNormal.szs` の `anim/ResultNormal_End.bflan` / [LunaKit Ghidra 1.0.0（`StageSceneStateGetShine` ctor の `ResultNormal`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L38664-L38737) / [LunaKit Ghidra 1.0.0（`exeDemoShineCount` の分岐）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L39275-L39340) / [LunaKit Ghidra 1.0.0（`exeDemoEnd`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L39403-L39479) / [LunaKit Ghidra 1.0.0（`exeDemoEndAndWait`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L39480-L39558) / [master SimpleLayoutAppearWaitEnd.cpp L47–L74](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Play/Layout/SimpleLayoutAppearWaitEnd.cpp#L47-L74)
 
 元ソース: [smo-practice-3 ムーン取得後のnoclip調査（DemoEnd step≥2とlog）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/noclip_after_shine_get.md)
 
@@ -8343,7 +8343,7 @@ if (!recovery->isValid() || HP == 1) { dead(); …; setNerve(Abyss); return; }
 
 #### 29.16.1 Picture Match（Fukuwarai）の分岐と必要点数
 
-[romfs 1.3.0推定]（`EventData/FukuwaraiNpc.szs` の会話flow、`LocalizedData/USen/MessageData/SystemMessage.szs` の `FukuwaraiMessage`）
+[romfs 1.3.0]（`EventData/FukuwaraiNpc.szs` の会話flow、`LocalizedData/USen/MessageData/SystemMessage.szs` の `FukuwaraiMessage`）
 
 Picture Matchの会話flowは、次の判定で分岐する（判定の中身はcode側）。
 
@@ -8487,7 +8487,7 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 - 1.1以降で直ったはずなのに弱いAirswimが残る理由は分かっていない（Intral）。`.-.-.` は「1.2は水を±200にhard capする」と言う。
 - Xiivlerは「波がCT / home stratの速さに影響する」と推測（自分のSeaside TASのばらつき。他の部分が原因の可能性も本人が付記）。seedを固定してもSeaside KFRのscriptの再生は約50%（Intral）。
 
-[Game code 1.0.0]（decompのheader・symbol）+ [romfs 1.3.0推定]（配置）
+[Game code 1.0.0]（decompのheader・symbol）+ [romfs 1.3.0]（配置）
 
 - 潮の水面は `al::OceanWave` で、`al::IUseFluidSurface`（流体面の共通interface: `calcIsInArea` / `calcPos` / `calcNormal` …）を実装している。Marioや敵の水面探索（`al::WaterSurfaceFinder` → `al::calcFindWaterSurface*`）は `FluidSurfaceHolder` に登録された流体面から、位置を含み、平らな水面までの距離が最も近い面を選び、その面の `calcPos` で水面の位置を得る（`FluidSurfaceHolder::tryFindFluidSurface` はdecompでNonMatching。`calcFindWaterSurface*` 自体はNotDecompiledで、これが `FluidSurfaceHolder` を引くのは [Game code推定]）。つまり **Marioが触れる水面の高さは、描画用の波と同じ `al::OceanWave` が返す値**である。
 - `al::OceanWave` は `OceanWaveTexture`（`drawInitSpectrum` / `drawUpdateSpectrum` / `drawDispToNrmFold` を持つ）で波の変位textureを作り、CPU側は `tryCalcWaveHeight` / `tryCalcWaveDisplacement` と `OceanWaveTexture::getDisplacementTextureData` で高さを読む。関数名から、**波の形はGPUの描画passで作ったtextureを読み戻して当たり判定に使う**構造と読める [Game code 1.0.0]（下。CPUは変位textureを読み、そのまま高さに足す。以前は中身がNotDecompiledで推定）。初期spectrumをGPUで作るなら、`.-.-.` の「NaNはshaderの中」と矛盾しない。shaderの中の計算は実行ファイルからは確認できない。
@@ -8888,14 +8888,14 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | RCC version 1.2 | harder/more preciseになる根本差を未特定。 |
 | OdysseyPhysics | partial/private寄り研究lead。現行制作toolとしては扱わない。 |
 | 被弾後に立てない物 | [Discord観測]（wallonice 2026-10-24 `1563580968713986151` `1563662829221970001` `1563662851191873660`、Grey `1563651338892738652`、Intral `1563652268673474745`、psyGamer `1563653284533772479`）: Sandのscriptで、被弾した物（Checkerchampによれば箱）に着地してwarpする案は、被弾後はcollisionが無く立てないので成立しない（walloniceが確認）。Cappyは被弾後も当たる（Grey）。対象actorは未特定。decompでは被弾・破壊時に `al::invalidateCollisionParts` を呼ぶ物がある（例 `BlockQuestion`、`PoleClimbParts` の壊れる版）が、この物がどれかは分からない。[未RE] |
-| Night Metroの見えない坂 | [Discord観測]（ajcmzlx_ 2026-11-27 `1575848552565837864`、wallonice `1575849293611401217`、Bela `1575849382534975611`、Vivian (jolly) 2026-11-29 `1576620568361435167`）: 坂（ramp）があり歩けるが、Night Metroでは見えない。Day Metroではtextureがある。smallantが紹介した既知の現象。[romfs 1.3.0推定] Metro homeの配置では、夜（scenario 1）と昼（scenario 2）で地形部品の組が別（夜だけ `CityWorldHomeGround000`・`CityWorldHomeWall000`〜`007`・`CityWorldHomeStep015`/`020`、昼だけ `CityWorldHomeGround003`・`CityWorldHomeStep002`〜 など）なので、夜の部品のmodelとKCLが一致していない箇所がある、という説明は立つ [推定]。坂の場所が分からないため、どの部品かは特定していない。[未確認] |
+| Night Metroの見えない坂 | [Discord観測]（ajcmzlx_ 2026-11-27 `1575848552565837864`、wallonice `1575849293611401217`、Bela `1575849382534975611`、Vivian (jolly) 2026-11-29 `1576620568361435167`）: 坂（ramp）があり歩けるが、Night Metroでは見えない。Day Metroではtextureがある。smallantが紹介した既知の現象。[romfs 1.3.0] Metro homeの配置では、夜（scenario 1）と昼（scenario 2）で地形部品の組が別（夜だけ `CityWorldHomeGround000`・`CityWorldHomeWall000`〜`007`・`CityWorldHomeStep015`/`020`、昼だけ `CityWorldHomeGround003`・`CityWorldHomeStep002`〜 など）なので、夜の部品のmodelとKCLが一致していない箇所がある、という説明は立つ [推定]。坂の場所が分からないため、どの部品かは特定していない。[未確認] |
 
-| Hitstop frame数 | `StopSceneFrame` N に対し delay 0 で N−1、delay 2 で N frame停止という規則上の計算。reactionごとの設定値は§29.6の全件表を参照。 → [romfs 1.3.0推定 / Game code 1.0.0]: 当初の抜粋はどれも `IsStopSceneForHitEffect: true`（delay 2）で、停止frame数 = `StopSceneFrame`。敵を踏んだとき・Cappyが当たったときは1 frameではなく **2 frame**（RE裏付け: 差異、§29.6）。全件照合でdelay 0が4件（FireBlowerとKoopaCap系、§29.6）。実機計測は未。 |
+| Hitstop frame数 | `StopSceneFrame` N に対し delay 0 で N−1、delay 2 で N frame停止という規則上の計算。reactionごとの設定値は§29.6の全件表を参照。 → [romfs 1.3.0 / Game code 1.0.0]: 当初の抜粋はどれも `IsStopSceneForHitEffect: true`（delay 2）で、停止frame数 = `StopSceneFrame`。敵を踏んだとき・Cappyが当たったときは1 frameではなく **2 frame**（RE裏付け: 差異、§29.6）。全件照合でdelay 0が4件（FireBlowerとKoopaCap系、§29.6）。実機計測は未。 |
 | LunaKit開始直後の1更新 | `FRAME 0` 始まりのscriptで開始後最初の更新がcommandなし（実入力holdが残る）になるsource上の推論。実機未計測。 |
 | 国移動演出のframe数 | オデッセイ移動・ワープ穴演出の長さが読み込み時間で変わり、その間TAS frameが進む。ばらつきの大きさは未計測。 |
 | BGM拍依存object | 2Dコイン等が拍を読む。拍が実再生位置由来ならspeedup/処理落ちで再現性が変わる。取得元未確認。 |
 | Stage Pause中のhitstop消費 | code経路上はpause中もhitstop残りが減る。desyncへの実影響は未確認。 |
-| Moon取得デモの「Play扱い」区間 | 通常MoonはDemoEnd step ≥2からPlayと同じ遷移判定。操作が戻ってからPlayまで約210 frameは、sceneが取得デモのまま（§29.12追記、1.3.0）。この区間の一般actorの更新範囲は未確認。 → 解決: 一般actorも通常どおり動く（§29.12、[Game code 1.0.0]）。長さは step 90 + `ResultNormal` の `End` 120 ≈ 210 frame（§29.12、[romfs 1.3.0推定]）。 |
+| Moon取得デモの「Play扱い」区間 | 通常MoonはDemoEnd step ≥2からPlayと同じ遷移判定。操作が戻ってからPlayまで約210 frameは、sceneが取得デモのまま（§29.12追記、1.3.0）。この区間の一般actorの更新範囲は未確認。 → 解決: 一般actorも通常どおり動く（§29.12、[Game code 1.0.0]）。長さは step 90 + `ResultNormal` の `End` 120 ≈ 210 frame（§29.12、[romfs 1.3.0]）。 |
 | 月の国地下の見えない壁 | `BreakPillar4` 再生中に門が1発目を受けると壁が残る（§20.6、1.0.0 code）。`BreakPillar4` の長さ（発生の時間窓）、門のsensorの大きさ、炎の玉の壁判定の角度条件は未解析。エミュ未再現。 |
 | DamageSwimの着水硬直 | 空中のDamage → 着水で硬直nerveに入る（§2.8追記）。長さは未計測。 |
 | 210 step待ち | `LoadStageAfterOpening` にあることは確認（§29.9）。ほかの遷移は未網羅。 |
@@ -8980,13 +8980,13 @@ RE裏付け: 一致（Jump系の `Initial v0 = min(v1,24)`・`Velocity cap = max
 | Ledge Release |54| |12|1.5|8|ledge topから160u下開始、first9f accel不可 |
 | Roll Boost |42| |10.5|1.5|7| |
 
-RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − 重力、延長ありはPlayerConst値そのもの。§4.1、Appendix B-2）。B-2に対応する定数が無い行（Uncapture、Rainbow Spin、Ledge Release）と、GPの25f空中停止は [未RE]。→ Ledge Release は解決（入力無効8 + release frame = first 9f、§7.7 [Game code 1.0.0]）。GPの25fは §7.6 で [romfs 1.3.0推定]（`HipDropStart` animationの長さ）。Uncapture・Rainbow Spin は [未RE] のまま。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) / [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.2・§3.5
+RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − 重力、延長ありはPlayerConst値そのもの。§4.1、Appendix B-2）。B-2に対応する定数が無い行（Uncapture、Rainbow Spin、Ledge Release）と、GPの25f空中停止は [未RE]。→ Ledge Release は解決（入力無効8 + release frame = first 9f、§7.7 [Game code 1.0.0]）。GPの25fは §7.6 で [romfs 1.3.0]（`HipDropStart` animationの長さ）。Uncapture・Rainbow Spin は [未RE] のまま。— 元ソース: [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) / [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §3.2・§3.5
 
 → 解決 [Game code 1.0.0]:
 - **Uncapture**（`PlayerStateEndHack`）: capture終了のparameterが速度を直接渡さないとき、速度 = `倍率 × (5 × 水平の向き + 20 × 上)`。最初のframeに重力 `JumpGravity` 1.5 が掛かるので、表の **Initial vY 18.5 = 20 − 1.5**、水平の既定 **5** と一致。空中移動は水平の下限 `NormalMaxSpeed` 14（Appendix Aの `max(v0,14)`）、重力 1.5、延長frame数と倍率はcapture側のparameter（`HackEndParam`）。capture側が速度そのものを渡す経路もある。
 - **Rainbow Spin** = 空中で帽子を受け止めたときの **`PlayerStateCapCatchPop`**（§8.8 Cap Return Spin と同じstate、animation `JumpCapCatchAir`）[Game code推定: 名前の対応。数値はすべて一致]: 跳躍力 `CapCatchPopPower` **10**、重力 `CapCatchPopGravity` **0.8**（表の 9.2 = 10 − 0.8、重力 .8）、水平の上限と下限は `SpinAirSpeedMax` **7**（Appendix Aの `min(v1,7)`・7）。animationが終わり、かつ **step 30以上**で終わる（表の「31f後Falling」）。
-  月面は `PlayerConstMoon` が `CapCatchPopGravity` だけを **0.6** に上書きし（跳躍力 10 と水平 7 は同じ）、Vector Calculator の月面の重力 0.6 と一致する [romfs 1.3.0推定]（`ObjectData/PlayerActorHakoniwa.szs` の `PlayerConstMoon.byml`）。RE裏付け: 一致（VC）。
-- **Pole（capture、`HackFork`）の flick** [Game code 1.0.0]（decomp master `HackFork::shoot`（NonMatchingMinor: 命令の順序と register だけの違い）・`exeHackBend`・`trySwingJump`）: Pole の capture から飛び出す速さは定数で、ActorParam ではない（romfs（1.3.0推定）`ObjectData/HackFork.szs` に ActorParam は無い）。通常の flick は **55.7**、振りで発射した**Swinging Jump は 61.27**。通常の引き始めには、引く向きと Pole の上下どちらかの軸との角度が **45° 未満**であることが必要（`exeHackWait` の内積の絶対値 > cos45°、`getJumpRange`。`LimitterFree` の Pole は 180°）。真下側へ深く引いたときは front の逆向きへ最大 8 の補正が加わる。Vector Calculator の 39.385849 / 43.324432 は、55.7 / 61.27 を45°に引いたときの成分（× cos45°）と float32 で一致する。RE裏付け: 一致（VC の 61.27・39.385849・43.324432）。発射後の Mario 側の空中移動（`endHackAirVelocity` → EndHack）と VC の「15 u/fr 11f」の対応は [未RE]。VC の「Pole Flick」「Fork Flick」がそれぞれ `HackFork` か `PoleClimb` かは VC のソースで未確認 [推定: `HackFork` の capture 対象が Pole であることは §24.9 の表の `Fork（HackFork）` と archive 名からの判断]。
+  月面は `PlayerConstMoon` が `CapCatchPopGravity` だけを **0.6** に上書きし（跳躍力 10 と水平 7 は同じ）、Vector Calculator の月面の重力 0.6 と一致する [romfs 1.3.0]（`ObjectData/PlayerActorHakoniwa.szs` の `PlayerConstMoon.byml`）。RE裏付け: 一致（VC）。
+- **Pole（capture、`HackFork`）の flick** [Game code 1.0.0]（decomp master `HackFork::shoot`（NonMatchingMinor: 命令の順序と register だけの違い）・`exeHackBend`・`trySwingJump`）: Pole の capture から飛び出す速さは定数で、ActorParam ではない（romfs（1.3.0）`ObjectData/HackFork.szs` に ActorParam は無い）。通常の flick は **55.7**、振りで発射した**Swinging Jump は 61.27**。通常の引き始めには、引く向きと Pole の上下どちらかの軸との角度が **45° 未満**であることが必要（`exeHackWait` の内積の絶対値 > cos45°、`getJumpRange`。`LimitterFree` の Pole は 180°）。真下側へ深く引いたときは front の逆向きへ最大 8 の補正が加わる。Vector Calculator の 39.385849 / 43.324432 は、55.7 / 61.27 を45°に引いたときの成分（× cos45°）と float32 で一致する。RE裏付け: 一致（VC の 61.27・39.385849・43.324432）。発射後の Mario 側の空中移動（`endHackAirVelocity` → EndHack）と VC の「15 u/fr 11f」の対応は [未RE]。VC の「Pole Flick」「Fork Flick」がそれぞれ `HackFork` か `PoleClimb` かは VC のソースで未確認 [推定: `HackFork` の capture 対象が Pole であることは §24.9 の表の `Fork（HackFork）` と archive 名からの判断]。
 
   ```cpp
   // HackFork::shoot（発射の速度）
@@ -8999,7 +8999,7 @@ RE裏付け: 一致（延長0のjumpは Initial vY = PlayerConst跳躍力 − �
 
   `HackWait` の全 step と `HackBend` の step 0–15 では `trySwingJump` が優先される。振りを検出したとき、または記録済みの振りの経過カウンタが加算後も 10 以下なら、引く向きを再設定する。`mIsHorizontal` なら真下、それ以外なら水平に設定する。水平なら上の式で水平単位ベクトルに −Y が足され、反転後の水平速度と vY がともに 43.324432 になる。別経路として、`HackBend` で発射準備が済み、引く入力を保ったまま振りを検出すると、`mEndHackDelay` を 60 にして Swinging Jump に移る。この 60 は `trySwingJump` 成功時には設定されない。
 
-  元ソース: romfs（1.3.0推定）`ObjectData/HackFork.szs` / [master HackFork.cpp L359–388（`trySwingJump`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L359-L388) / [L412–414（`getJumpRange`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L412-L414) / [L428–467（`shoot`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L428-L467) / [L612–669（`exeHackWait` / `exeHackBend`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L612-L669)
+  元ソース: romfs（1.3.0）`ObjectData/HackFork.szs` / [master HackFork.cpp L359–388（`trySwingJump`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L359-L388) / [L412–414（`getJumpRange`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L412-L414) / [L428–467（`shoot`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L428-L467) / [L612–669（`exeHackWait` / `exeHackBend`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/MapObj/HackFork.cpp#L612-L669)
 
 - **capture しない Pole からの jump** [Game code 1.0.0]（`PlayerStatePoleClimb`）: 側面の待機中と頂上の待機中は、つかんでいる面が有効なら移動・旋回より先に jump を判定する。頂上に上がる途中（`TopStart`）も animation 終了を待たずに跳べる。側面の `Jump` は **step 1 から**、頂上の `TopJump` は **step 0 から** `isPoleJump` と `isEnableTrample` がともに真になる。ここから Mario は空中の遷移判定（`tryChangeNerveFromAir`）に入り、踏みつけも許可される。初速・重力・入力制限が WJ と共通かは [未RE]。
 
@@ -9019,7 +9019,7 @@ PlayerConstのgetter名はvtableの並びから当てた [Game code推定]（値
 
 [Game code 1.0.0] PlayerConst（615項目）の**コード上の既定値**。実際のゲームはromfs BYML `PlayerConst`（Moonステージは`PlayerConstMoon`）を読み、BYMLにあるキーは上書きされる。
 
-[romfs 1.3.0推定]（ユーザー提供のromfs。`ObjectData/PlayerActorHakoniwa.szs`・`ObjectData/MarioCapCommonInfo.szs` 内のBYML。romfsのファイルそのものはこのrepoに置かない） `PlayerActorHakoniwa.szs` には **`PlayerConstMoon.byml` だけがあり、`PlayerConst.byml` は無い**。`createMarioConst` は `PlayerConst%s` のBYMLが無ければ既定値のコンストラクタを使うので、**通常ステージのPlayerConstはコード上の既定値がそのまま実値**になる（このromfsの場合）。1.0.0のromfsに `PlayerConst.byml` があるかは未確認だが、下表の多くの項目で既定値がMovement Dataの実測を再現していることと整合する。月面ステージで上書きされる44項目は下の「PlayerConstMoon の実値」。下表の「一致」は既定値が観測値を再現することを示し、その項目はBYMLでも同値と推定できる [Game code推定]。
+[romfs 1.3.0]（ユーザー提供のromfs。`ObjectData/PlayerActorHakoniwa.szs`・`ObjectData/MarioCapCommonInfo.szs` 内のBYML。romfsのファイルそのものはこのrepoに置かない） `PlayerActorHakoniwa.szs` には **`PlayerConstMoon.byml` だけがあり、`PlayerConst.byml` は無い**。`createMarioConst` は `PlayerConst%s` のBYMLが無ければ既定値のコンストラクタを使うので、**通常ステージのPlayerConstはコード上の既定値がそのまま実値**になる（このromfsの場合）。1.0.0のromfsに `PlayerConst.byml` があるかは未確認だが、下表の多くの項目で既定値がMovement Dataの実測を再現していることと整合する。月面ステージで上書きされる44項目は下の「PlayerConstMoon の実値」。下表の「一致」は既定値が観測値を再現することを示し、その項目はBYMLでも同値と推定できる [Game code推定]。
 
 [Game code 1.3.0] 1.3.0のPlayerConstは **616項目**。`CollisionResetLimitHigh`（slot 25）が追加され、それより後ろのfieldは1.0.0から4 byteずれる（例: `NormalMaxSpeed` 0xEC → 0xF0）。LunaKitも1.2.0で同じ1 float分のずれを入れているので、追加は1.2.0からと推定 [Game code推定]。追加項目の意味は未調査 [未RE]。既定値は1.3.0でも `NormalMaxSpeed` 14 / `JumpBaseSpeedMax` 24 / `JumpMoveSpeedMax` 30 / `SquatWalkSpeed` 3.5 で、下表と一致する（BYML実値は未確認）。
 
@@ -9027,7 +9027,7 @@ PlayerConstのgetter名はvtableの並びから当てた [Game code推定]（値
 
 元ソース: [smo-practice-3 speed edit調査（PlayerConstの1.3.0 layout）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/speed_edit.md)
 
-**PlayerConstMoon の実値**（[romfs 1.3.0推定]（ユーザー提供のromfs。`ObjectData/PlayerActorHakoniwa.szs`・`ObjectData/MarioCapCommonInfo.szs` 内のBYML。romfsのファイルそのものはこのrepoに置かない））。月面ステージでは次の44項目だけが上書きされ、ほかは通常ステージと同じ既定値。
+**PlayerConstMoon の実値**（[romfs 1.3.0]（ユーザー提供のromfs。`ObjectData/PlayerActorHakoniwa.szs`・`ObjectData/MarioCapCommonInfo.szs` 内のBYML。romfsのファイルそのものはこのrepoに置かない））。月面ステージでは次の44項目だけが上書きされ、ほかは通常ステージと同じ既定値。
 
 | キー | 既定値（1.0.0 code） | Moon（romfs） |
 |---|---:|---:|
