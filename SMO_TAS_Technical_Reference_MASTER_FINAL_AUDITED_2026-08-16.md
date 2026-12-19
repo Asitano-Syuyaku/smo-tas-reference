@@ -5521,6 +5521,17 @@ GPJ:
 
 これは`Underwater CB`の7.5 soft-cap movementと同じ説明ではない。Lake KFR等のsurface-water routeで使われるspecial interactionとして分ける。
 
+[実測 1.3.0]（エミュ + LunaKit、実機計測ではない。`SeaWorldHomeStage` 海面での Dive → Cap Bounce を毎frame記録）: 20 u/fr保持の正体は **Dive（`PlayerStateHeadSliding`）から直接CBせず、入水で `PlayerStateSwim` を1 frame経由してからCB（`PlayerStateJump`）する** 遷移だった。水平速度だけでなく **初速 `vy` も通常CBの 24.0**（Dive CBの 21.0 より +3）になる。
+
+| 遷移（Dive `hs = 20.00` から） | 観測回数 | CB初frameの `hs` | CB初frameの `vy`（重力1.0） | 備考 |
+|---|---:|---:|---:|---|
+| `HeadSliding` → `Jump` 直接（`Swim` 0f） | 10回 | **16.00** | **21.0** | 水面直近（`py = 431.3` 等）でも `Swim` に入らず当たれば通常Dive CB |
+| `HeadSliding` → **`Swim` 1f** → `Jump` | 4回 | **20.00** | **24.0** | 入水初frameは `exeSwimHeadIn` の水中減衰（`×0.97`）前で `20.00` を完全保持。その後のVectoringで最大 `24.34 u/fr` を観測 |
+| `HeadSliding` → **`Swim` 2f** → `Jump` | 1回 | **19.40** | **24.0** | `Swim` 2f目で `SwimHeadIn`（`vy = -13.80`、`hs = 20 × 0.97 = 19.40`、§16.10.1）が1回掛かり、`19.40` を保持して通常CB（Vectoringで最大 `22.55 u/fr`） |
+
+- `Swim` 滞在がさらに長いケース（`Swim` 8f `hs = 16.28`、13f `hs = 14.01`）でも同様に `Swim` 時の水平速度を保持したまま `vy = 24.0` の通常CBへ遷移する例を観測。
+- したがって `20.00 u/fr` 完全保持の窓は **入水から 1 frame（`Swim` 1f）** で、2f目以降は `SwimDiveInBrakeH`（0.97）が毎frame掛かる。`PlayerStateSwim` 側のCB判定のコード確認は [未RE]。
+
 ### 16.8 Quick Swim
 
 `ZL + Y`
@@ -9142,7 +9153,7 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Observed vs Internal Velocity | discrepancy観測あり。原因一般化未完成。 **追記:** 移動量には外力・押し出し・world-end補正が足され、velocityには入らない（§2.6）。原因候補の一つ。 |
 | Moving-platform inheritance | same-direction Jumpでplatform speed約0.7×を保持する観測。platform/action別一般式は未確認。 **追記:** PlayerConst `JumpInertiaRate` 既定0.7がJump / LJ / Wait→Fallで読まれる（§5.5.2）。成分ごとの掛かり方は未解析。 |
 | Dive cap calculation order | cap後side accelで約20.0004 u/frを確認。VC exact modelへ反映候補。→ 計算順は `rs::controlDirectionalVelocity` の中（§4.9、[Game code 1.0.0]）。 **追記:** [Game code 1.0.0]（`rs::controlDirectionalVelocity`）**前方向をcapしてから横の加速を足す**ので、合計の速さはcapをわずかに超える（横には上限なし、1 frameで横0.125なら `√(20² + 0.125²) ≈ 20.0004`）。横の加速は**stickの向きだけで決まり、倒し具合に依らない**。観測と一致。詳細は §4.9。 |
-| Surface-water Dive CB | 通常20→16のDive CB reductionがwater中は起きず20保持。exact state/collision条件をcode確認したい。 |
+| Surface-water Dive CB | 通常20→16のDive CB reductionがwater中は起きず20保持。exact state/collision条件をcode確認したい。 → 部分解決 [実測 1.3.0]（エミュ + LunaKit、実機計測は未）: `HeadSliding` から直接CBすると水面直近でも `16.00 / vy 21.0` だが、入水で **`PlayerStateSwim` を1f経由してからCB** すると `SwimHeadIn` の減衰（`×0.97`）が入る前の **`20.00` を完全保持し、さらに `vy = 24.0`（通常CB）** になる（`Swim` 2f経由だと `19.40 / vy 24.0`、§16.7.1）。code確認は [未RE]。 |
 | Jumpfire / Divefire | positive-vY slope contact + projection modelが有力。exact code式未完成。 |
 | Slope Roll first frame | unique frame確定的観測。consecutive restart coreはdecomp済みだが、first-frame/slope-slideを含むfull equationは未完成。 Boostのframeの式（着地frameのBoostを含む）は§11.4。 |
 | Roll tilt interpolation | ~15%/fr観測。code constant確認が必要。 |
