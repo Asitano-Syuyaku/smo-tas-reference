@@ -7206,8 +7206,9 @@ LunaKit（STAS）のmotionは加速度・角速度を書いてゲームの振り
 | motionを全部1f前に置く | 302まで | 303: 空中CTが起きない（302の直前298〜301はsceneが止まっていた） |
 | motionをずらさない | 67まで | 68: 地上での両手の振り（`m-rr`）が1f遅れ、Rollの向き替えの代わりにCTになった |
 | 1f前に置き、直前が止まっている振りだけずらさない | 302まで | 303: CTは起きるが1f遅れ、Facingも違う（smo-practice −49°、LunaKit 352°） |
+| 上と同じで、片手の振りを右手（`ar`・`gr`）にする | 302まで | 303: 左手のときと全く同じ（CTが1f遅れ、Facing 352°） |
 
-手の違いは変換で直せるが、sceneが止まった直後のframeに振りを成立させることは、今のSTASのmotionではできない。smo-practice用のscriptを完全に同じように再生するには、LunaKit側にsmo-practiceと同じ「振りの結果を直接書く」motionが必要 [未実装]。
+Facingのずれも1fの遅れから来ている。このscriptではstickが振りと同じ1frameにしか入っておらず、smo-practiceではそのframeにCTが始まってstickの方（−49°）を向くが、1f遅れたSTASではCTの開始時にstickがもう離れている。手の違いは変換で直せるが、sceneが止まった直後のframeに振りを成立させることは、今のSTASのmotionではできない。smo-practice用のscriptを完全に同じように再生するには、LunaKit側にsmo-practiceと同じ「振りの結果を直接書く」motionが必要 [未実装]。
 
 元ソース: [smo-practice `motionUpdate`（TAS中の振りの直接書き込み）](https://github.com/MonsterDruide1/smo-practice/blob/438922e/source/main.cpp#L308-L420) / [TSV-TAS-2 の motion macro](https://github.com/Asitano-Syuyaku/TSV-TAS-2-GUI/blob/aeced01/tsv-tas.py#L1013-L1085)
 
