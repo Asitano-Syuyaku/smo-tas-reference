@@ -7203,12 +7203,19 @@ LunaKit（STAS）のmotionは加速度・角速度を書いてゲームの振り
 
 | LunaKit版の作り方 | 一致したframe | 最初のずれ |
 |---|---|---|
-| motionを全部1f前に置く | 302まで | 303: 空中CTが起きない（302の直前298〜301はsceneが止まっていた） |
+| motionを全部1f前に置く | 302まで | 303: 空中CTが起きない（302の直前、152〜301はMoonが出るデモでMarioが止まっていた） |
 | motionをずらさない | 67まで | 68: 地上での両手の振り（`m-rr`）が1f遅れ、Rollの向き替えの代わりにCTになった |
 | 1f前に置き、直前が止まっている振りだけずらさない | 302まで | 303: CTは起きるが1f遅れ、Facingも違う（smo-practice −49°、LunaKit 352°） |
 | 上と同じで、片手の振りを右手（`ar`・`gr`）にする | 302まで | 303: 左手のときと全く同じ（CTが1f遅れ、Facing 352°） |
 
 Facingのずれも1fの遅れから来ている。このscriptではstickが振りと同じ1frameにしか入っておらず、smo-practiceではそのframeにCTが始まってstickの方（−49°）を向くが、1f遅れたSTASではCTの開始時にstickがもう離れている。手の違いは変換で直せるが、sceneが止まった直後のframeに振りを成立させることは、今のSTASのmotionではできない。smo-practice用のscriptを完全に同じように再生するには、LunaKit側にsmo-practiceと同じ「振りの結果を直接書く」motionが必要 [未実装]。
+
+[実測 1.3.0 / Game code 1.0.0] この止まりはヒットストップではなく、人を踏んだジャンプ（`JumpNpcTrample`）の途中で始まる**Moonが出るデモ**（150frame）。
+
+- [Game code 1.0.0] 振り判定（`JoyPadAccelPoseAnalyzer::update`）は `PlayerInput::update` からだけ呼ばれ、`PlayerInput::update` は `PlayerActorHakoniwa::movement` の先頭で条件なしに呼ばれる。デモ中の `StageScene::exeDemoNormal` は全actorを動かす `ExecuteDirector::execute` ではなく `al::updateDemoActorForPauseEffect`（デモに登録したactorだけ）を使う。
+- [実測 1.3.0] デモ中のMarioはNRV-Step 22・アニメ 21/54 のまま進まない（Info ViewerのDemoに印が付く）。デモ中のframeに入れた振りは、判定に一度も読まれずに消える（上の表の1行目）。
+- [実測 1.3.0] デモの直前のframe（LunaKitのrow 149〜152のどこか1つ）に振りを入れても、デモ明けにCTは起きなかった。判定の状態がデモをまたいで残るなら起きるはずなので、デモの前後でどこかがリセットされていると考えられる [未解決: 判定のメモリを直接は見ていない]。
+- [推定] したがって、デモ明けに振りを成立させる最も早い方法は、デモ明けの最初のframeに振ることで、CTはLunaKitの「ずらさない」版と同じframe（smo-practiceより1f遅い）になる。実機のJoy-Conでも同じで、smo-practiceのこの振りは実機では作れないtimingの可能性が高い。
 
 元ソース: [smo-practice `motionUpdate`（TAS中の振りの直接書き込み）](https://github.com/MonsterDruide1/smo-practice/blob/438922e/source/main.cpp#L308-L420) / [TSV-TAS-2 の motion macro](https://github.com/Asitano-Syuyaku/TSV-TAS-2-GUI/blob/aeced01/tsv-tas.py#L1013-L1085)
 
