@@ -500,6 +500,17 @@ Dive = `HeadSliding`、LJ = `LongJump` で、どちらも `Jump` stateを使わ�
 
 [Game code 1.0.0] **着水時の分岐**。死亡時は `Dead` が優先される。生存中に5番が立っていれば `DamageLandWater`、それ以外は水面判定で `DamageSurface` と `DamageSwim` に分かれる。RE裏付け: 一致（着水硬直で既定値40を参照するのは `DamageLandWater`）。1.0.0の実行ファイルで各nerveの実行先を照合すると、この4種はそれぞれ同名のexeを呼び、`EndGround` と `EndOutOfWater` は何もせず戻る。
 
+[実測 1.3.0]（エミュ + LunaKit、実機計測ではない。`SeaWorldHomeStage` で空中の壁ドン `PlayerStateDamageLife` から海面着水して `PlayerStateDamageSwim` へ移った観測）: 上記の `[Game code 1.0.0]` / `[romfs 1.3.0]` の理論値と完全一致。
+
+| 条件 | 観測結果（`PlayerStateDamageSwim` 継続） | 確認内容 |
+|---|---|---|
+| 無入力（自然終了） | **146 frame**（step 0〜145、step 146で `PlayerStateSwim` 遷移。2回一致） | `DamageSwimSurfaceLand` 145f（146f継続）と一致 |
+| `B` 1f連打 / `A` 1f連打 / step 41 に `B` 単発1f | **41 frame**（step 0〜40硬直、step 41で `PlayerStateSwim` 遷移） | 最速cancelは step 41。`B`・`A` とも有効 |
+| step 40 と step 42 に `B` 単発1f | **42 frame**（step 40は不発、step 42で `PlayerStateSwim` 遷移） | `step > 40`（`DamageSwimSurfaceCancelFrame` 40）の境界と一致 |
+| step 35〜54 に `B` 押しっぱなし | 不発（step 63以降も `PlayerStateDamageSwim` 継続） | `isTriggerPaddle` はトリガ判定のみでホールド不可 |
+
+（参考: 同ステージの水中での敵被弾による `PlayerStateDamageSwim` は、無入力での自然終了が **140 frame** のケースを1回観測。）
+
 元ソース: [着水時のnerve選択](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L67843-L67901) / [cancel判定と各exe](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L68004-L68365) / [nerve名の照合に使った関数一覧](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/b573a27/research/OdysseyDecomp/data/file_list.yml#L126359-L126415)
 元ソース: [LunaKit Ghidra 1.0.0（`isEnableCancel`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L68004-L68032) / [LunaKit Ghidra 1.0.0（`exeDamageLandWater`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L68233-L68295) / [LunaKit Ghidra 1.0.0（`exeDamageSurface`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L68166-L68232) / [LunaKit Ghidra 1.0.0（actor `exeDamageSwim` のcancel）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L36335-L36402) / [master PlayerConst.cpp L509–L516（DamageSwim系の既定値）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L509-L516)
 
@@ -1941,6 +1952,19 @@ RF自体: 装備中は毎frame強制dash（speed **38**）が設定される。1
 [Wiki] <https://smo.wiki/Rocket_Flower>（rev 13299, 2026-12-02、stub）: 最大3本。所持中に追加で取ると本数が増え、**timerは完全にresetされる**。**3本所持中に取ると本数は1へ戻る**。spinthrow直後のGP/bonk、またはcap throw直後のMoon取得でpickupへ戻らずtimerをresetできる（RF refresh）。1本のframe数・速度はWiki記載なし（240f / 38 はcode既定値側のみ）。
 
 実機/emulatorでの上限回数・frame境界の実測は未実施。PlayerConst値（18 / 19.5 / 10 等）は既定値で、BYMLで変わっていれば閾値の大小関係と上限回数が変わり得る。
+
+[実測 1.3.0]（エミュ + LunaKit、実機計測ではない。`SeaWorldHomeStage` で `PlayerContinuousJump` の `mCount` / `mTimer`・位置・速度・stateを毎frame記録）: 上記 `[Game code 1.0.0]` の各遷移則・物理・frame境界とすべて一致。
+
+| 確認項目 | 観測結果 | 理論（§4.10 / §4.5.1）との照合 |
+|---|---|---|
+| RF 1段目 → 固体着地 | `vy = 18.0`, 水平 `38.0` → 固体着地で `mCount: 0 → 1` | 一致（1段目は初速不問でカウント） |
+| RF 2段目（通常RF jump）→ 固体着地 | `mCount = 1` のまま `vy = 18.0` → 固体着地で `mCount: 1 → 0`（`mTimer = 10`） | 一致（`18 < 19.305` でchainリセット、RF通常jumpだけでは3段目不可） |
+| CRJ 2段目 → 陸着地 → 水面走り連続TJ | Single（`vy = 18.513`）→ RF中CRJ（`vy = 22.0`, 重力 `1.3`, 水平 `38.0`）→ 陸 `Run` 1f → 陸TJ 1回 + 水面TJ 3回の **4連続TJ**（水面 `Run` 4f / 1f / 1f、計7f。全4回とも `vy = 18.0`・重力 `1.0`・延長 `10f`・Jump3モーション、4回目空中でRF 1本 240f が切れ入水） | 一致（CRJはRF判定より先、RF中TJ物理は通常RF jumpと同一） |
+| 通常2段目着地直後にRF取得 | 通常Double（`vy = 20.5`）固体着地で `mCount = 2` → 1f後RF取得（水平 `38.0`）→ `mCount = 2` のままRF TJ（`vy = 18.0`）。次で固体着地すると `mCount: 2 → 0` | 一致（RF取得はchainを維持、固体着地で `2 → 0`） |
+| 水面走りでの `mCount` / `mTimer` 挙動 | CRJから直接水面走りすると `mCount = 0` のまま増えない。`mCount = 1` で水面走りすると `mCount = 1` を維持したまま、水面進入frameで `mTimer +1`、以後の水面 `Run` 毎frameで `+1`、Jump発火frameは加算なし（1f水面 `Run` なら着水1回につき `+1`） | 一致（水面走りは `tryCountUpContinuousJump` を通らず `Run` 猶予のみ消費） |
+| `mTimer` の境界（先行入力 0〜9 / 10リセット） | 固体着地frameの先行入力Jumpで `mTimer = 0` 維持、通常1f `Run` は `mTimer = 1`、`mTimer = 9` のJumpでTJ成立（`vy = 25.0`）、`mTimer: 9 → 10` で即 `mCount = 0` リセット | 一致（先行入力陸1回 `timer = 0` + 最速1f水面9回 `timer = 1..9` = 最大10連続の構成則と一致） |
+
+※ RF 1本（240f）では連続TJが途中で時間切れになるため、RF 2本以上を使った**10連続通しの実測**、**RF切れ直後に `mCount = 2` を残した本物TJ（`vy = 25`）**、および**経路B（ホウスイ踏みつけ経由）**は未実測。
 
 ```cpp
 // PlayerActorHakoniwa::exeJump（抜粋）
@@ -9108,7 +9132,7 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Topic | 現在の状態 |
 |---|---|
 | TJ speed threshold | Wiki 13.84 / code `NormalMaxSpeed×0.99` = 13.86（1.0.0で比較式を確認、`NormalMaxSpeed`=14はrunning capから推定）。2段目→3段目には2段目初速 ≥ 19.305も必要（§4.5.1）。 |
-| RF連続Triple Jump | 原因と条件はcodeで確定（§4.10）。最大10連続などのframe境界は実機未計測。 |
+| RF連続Triple Jump | 原因と条件はcodeで確定（§4.10）。最大10連続などのframe境界は実機未計測。 → 部分解決 [実測 1.3.0]（エミュ + LunaKit、実機計測は未）: RF通常2段目着地で `mCount: 1→0` リセット、CRJ 2段目からの水面走り4連続TJ（`vy = 18 / 重力 1.0 / 延長 10f`）、通常2段目直後RF取得でのTJ、水面走りでの `mCount` 維持・`mTimer` 1fごと `+1`、および `mTimer = 0`（先行入力）〜`9` 成立 / `10` リセットの境界をすべてcodeと一致確認（§4.10）。RF 2本以上での10連続通し・RF切れ直後 `vy = 25`・経路B（ホウスイ）は未実測。 |
 | Walking exact acceleration | 式あり。braking/turn transitionを含むfull code modelは要確認。 |
 | Moonwalk coyote | VC modelあり。gameでのexact trigger/commandを整理したい。 **追記:** −7 = `GravityMove`、−3 = `Gravity` と既定値が一致（対応は推定）。→（[Game code 1.0.0]、`rs::waitGround`、§3.7・§23.5） |
 | Moonwalk ledge geometry | rotation 60/180/300°が有利、0/120/240°が不利というledge test。collision geometry依存の一般化は未完成。 |
@@ -9146,7 +9170,7 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Stage Pause中のhitstop消費 | code経路上はpause中もhitstop残りが減る。desyncへの実影響は未確認。 |
 | Moon取得デモの「Play扱い」区間 | 通常MoonはDemoEnd step ≥2からPlayと同じ遷移判定。操作が戻ってからPlayまで約210 frameは、sceneが取得デモのまま（§29.12追記、1.3.0）。この区間の一般actorの更新範囲は未確認。 → 解決: 一般actorも通常どおり動く（§29.12、[Game code 1.0.0]）。長さは step 90 + `ResultNormal` の `End` 120 ≈ 210 frame（§29.12、[romfs 1.3.0]）。 |
 | 月の国地下の見えない壁 | `BreakPillar4` 再生中に門が1発目を受けると壁が残る（§20.6、1.0.0 code）。`BreakPillar4` の長さ（発生の時間窓）、門のsensorの大きさ、炎の玉の壁判定の角度条件は未解析。エミュ未再現。 |
-| DamageSwimの着水硬直 | 空中のDamage → 着水で硬直nerveに入る（§2.8追記）。長さは未計測。 |
+| DamageSwimの着水硬直 | 空中のDamage → 着水で硬直nerveに入る（§2.8追記）。長さは未計測。 → 解決 [実測 1.3.0]（エミュ + LunaKit、実機計測は未）: 無入力で146 frame（step 0〜145）、泳ぐボタン（`B` / `A`）のトリガ入力でstep 41に最速cancel（硬直41 frame、step 40単発・押しっぱなしは不可）。§2.8の `[Game code 1.0.0]` / `[romfs 1.3.0]` 理論値と完全一致。 |
 | 210 step待ち | `LoadStageAfterOpening` にあることは確認（§29.9）。ほかの遷移は未網羅。 |
 | scenario start camera / skip | 流す条件はcodeで確定（§29.14）。skipのボタン（A / +）は資料間で差異（§29.8）。 |
 | 国間移動の行き先差し替え | HomeStatus 3 / 6でCloud / Ruinedへ差し替え（§29.13）。Cascadeの7→3変換は命令読みが1件だけ [要再検証]。 |
