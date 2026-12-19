@@ -23,7 +23,7 @@
 | **[Game code 1.3.0]** | SMO 1.3.0（main build ID `B424BE150A8E7D78701CBE7A439D9EBF`）の命令で確認した挙動。1.3.0にはsymbolが無く、関数名は1.0.0 symbolと命令の形・呼び出し元から対応を取ったもの。1.0.0で同じとは限らない。 |
 | **[実行log 1.3.0]** | 1.3.0上で、log出力用に作ったMOD build（smo-practice-3）をエミュで動かして観測した値。実機計測ではない。 |
 | **[romfs 1.3.0]** | ユーザー提供のromfs（SMO 1.3.0、提供者確認済み）のBYML・animationなどから読んだ実値。1.0.0のromfsと同じとは限らない。Movement Data等の実測と一致した値は、その測定に使われたversionでも同じ値と言える。 |
-| **[実測 1.0.0]** | このrepoの作業で、SMO 1.0.0をLunaKit（TAS再生）で動かし、毎frameの位置・state等を記録して得た値。特定の場所・入力での観測で、一般式とは限らない。 |
+| **[実測 1.3.0]** | このrepoの作業で、SMO 1.3.0をLunaKit（TAS再生）で動かし、毎frameの位置・state等を記録して得た値。特定の場所・入力での観測で、一般式とは限らない。 |
 | **[Decomp PR #番号]** | OdysseyDecomp（MonsterDruide1/OdysseyDecomp）の**未マージPR**のソース（head commit時点。保存場所は LunaKit `research/OdysseyDecomp-prs/`）で確認した挙動（SMO 1.0.0）。バイナリと一致するとは限らないので、確度を下の3段階で書き分ける。PlayerConst・ActorParamの値は既定値扱い。 |
 
 `[Decomp PR #n]` の確度の書き分け（ラベルの後ろに付ける）:
@@ -1118,7 +1118,7 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 - backwards Facingならledgeからより外側まで立てるgeometryを利用でき、そこからTJも可能。
 - Xiivlerのbackwards-TJ比較例では通常coyote TJより **18.5u前、10u低い、0.5 u/fr速い**状態になった。これはそのsetup固有の差で、Waiting coyote一般の固定bonusではない。
 
-[実測 1.0.0] trick jumpの踏み切りとして使ったときの、縁の限界の探し方・Facingと速さの取り合いは §29.18。
+[実測 1.3.0] trick jumpの踏み切りとして使ったときの、縁の限界の探し方・Facingと速さの取り合いは §29.18。
 
 通常の「Running Coyote」と別stateとして扱う。 「Facingがedgeへ向きすぎるとledge grabになる」は `PlayerJudgeWallCatchInputDir` で説明できる（stickなしだと背中側75を探す。§7.7）。RE裏付け: 一致（閾値の角度は [Game code 1.0.0] 60°、`WallKeepDegree`、下と§7.7）。VCの`Moonwalk` optionとも同一とは断定しない。VC READMEはMoonwalkを「idle animation中のcoyote」と説明し（[readme.md L63](https://github.com/xiivler/vector-calculator/blob/0fa6d00/readme.md#L63)）、式（減速なし・重力3）も一致するので、同じものを指している可能性が高い [推定]。
 
@@ -8504,7 +8504,7 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 
 ### 29.18 Trick jumpの作り方と実測の注意点
 
-[実測 1.0.0] SandWorldUnderground000Stage（scenario 4）の edge triple（ledgeからTriple Jumpで対岸へ渡るtrick）を、Moonwalk triple（§3.6・§3.7）で奥へ着地させた作業から分かった手順と注意点。数値はこの足場での値で、一般値ではない。考え方（どこから詰めるか、何が限界を決めるか）は他のtrick jumpにも使える。
+[実測 1.3.0] SandWorldUnderground000Stage（scenario 4）の edge triple（ledgeからTriple Jumpで対岸へ渡るtrick）を、Moonwalk triple（§3.6・§3.7）で奥へ着地させた作業から分かった手順と注意点。数値はこの足場での値で、一般値ではない。考え方（どこから詰めるか、何が限界を決めるか）は他のtrick jumpにも使える。
 
 #### 手順
 
@@ -8537,7 +8537,7 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 - **初速の向き**: Solveでは、初速の向きをtargetの方位から決める。実測の速度の向きに合わせるには、targetを踏み切り点のまわりで回す（今回は1.5°）。Calculate（INITIAL_ANGLE）に切り替えても、うまくいかなかった。`SOLVE_DIVES` は「Could not reach target height」で止まった。
 - **初速の大きさ**: 実測23.97ではなく、`initialHorizontalSpeed` 23.2 を入れて合わせた。縦（y）はVCとゲームで完全に一致した [要再検証: 23.2が必要だった理由は切り分けていない。同時に下のmotionのずれも直している]。
 - **initialRotation**: 独自の値を入れると、jumpの縦のmodelが崩れた。使わない。
-- **motion入力のframe**: VCのTSVをLunaKitで流すとき、motion（`m-u` など、帽子投げの振り）は **VCのframeの1f前** に置く。そのままの位置では、帽子投げのFacingが約40°ずれ、Dive CBが外れた [要再検証: 1fずれる理由は未確認。§25.2・§24.8]。
+- **motion入力のframe（script type）**: VCの出力形式（`scriptType`）は **「TSV-TAS (Lunakit)」（2）** を選ぶ。この形式では、VCがmotion（`m-u` など、帽子投げの振り）を自動で **1f前** に置く（`VectorDisplayWindow` の `shiftMotion`、コードのコメントは「newer mods where motion inputs have to be 1f earlier」）。「TSV-TAS (Practice Mod)」（1）で出力してLunaKitで流すと、振りが1f遅れ、帽子投げのFacingが約40°ずれ、Dive CBが外れた。1fの差は、ゲームが振りを入力の1f後に認識すること（avgMのピークで成立、§25.2.1）で説明できる。古いPractice Modは同じframeに振りが効く形で入力していたと読める [推定: Practice Mod側の実装は未確認]。LunaKitの不具合ではない。
 - **予測と実測の差**: VCの予測より、ゲームの方が約16u奥に着地した（予測33110.9、実測33127）。縦は一致し、ずれは水平だけ。
 - **Edge Cap Bounce Angle Tolerance**（`diveCapBounceTolerance`、既定0.01°、0〜1）: CBが成立する角度の範囲の幅がこの値以上あるときだけ、その投げ方を採用する安全側の設定。距離は伸びない。今回は0〜1のどれでも出力が同じだった。
 - **解き直しの効き**: 踏み切りが約6u・速さが0.03変わっても、VCの解き直しで変わったのはstick角の0.01〜0.02°だけで、着地の差は0.2u（誤差の範囲）だった。踏み切りが少し変わっただけなら、前の空中入力がそのまま使える。
