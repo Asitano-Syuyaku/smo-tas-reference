@@ -23,6 +23,7 @@
 | **[Game code 1.3.0]** | SMO 1.3.0（main build ID `B424BE150A8E7D78701CBE7A439D9EBF`）の命令で確認した挙動。1.3.0にはsymbolが無く、関数名は1.0.0 symbolと命令の形・呼び出し元から対応を取ったもの。1.0.0で同じとは限らない。 |
 | **[実行log 1.3.0]** | 1.3.0上で、log出力用に作ったMOD build（smo-practice-3）をエミュで動かして観測した値。実機計測ではない。 |
 | **[romfs 1.3.0]** | ユーザー提供のromfs（SMO 1.3.0、提供者確認済み）のBYML・animationなどから読んだ実値。1.0.0のromfsと同じとは限らない。Movement Data等の実測と一致した値は、その測定に使われたversionでも同じ値と言える。 |
+| **[実測 1.0.0]** | このrepoの作業で、SMO 1.0.0をLunaKit（TAS再生）で動かし、毎frameの位置・state等を記録して得た値。特定の場所・入力での観測で、一般式とは限らない。 |
 | **[Decomp PR #番号]** | OdysseyDecomp（MonsterDruide1/OdysseyDecomp）の**未マージPR**のソース（head commit時点。保存場所は LunaKit `research/OdysseyDecomp-prs/`）で確認した挙動（SMO 1.0.0）。バイナリと一致するとは限らないので、確度を下の3段階で書き分ける。PlayerConst・ActorParamの値は既定値扱い。 |
 
 `[Decomp PR #n]` の確度の書き分け（ラベルの後ろに付ける）:
@@ -1116,6 +1117,8 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 - Facingがedgeへ向きすぎるとledge grabになるためrotation constraintがある。
 - backwards Facingならledgeからより外側まで立てるgeometryを利用でき、そこからTJも可能。
 - Xiivlerのbackwards-TJ比較例では通常coyote TJより **18.5u前、10u低い、0.5 u/fr速い**状態になった。これはそのsetup固有の差で、Waiting coyote一般の固定bonusではない。
+
+[実測 1.0.0] trick jumpの踏み切りとして使ったときの、縁の限界の探し方・Facingと速さの取り合いは §29.18。
 
 通常の「Running Coyote」と別stateとして扱う。 「Facingがedgeへ向きすぎるとledge grabになる」は `PlayerJudgeWallCatchInputDir` で説明できる（stickなしだと背中側75を探す。§7.7）。RE裏付け: 一致（閾値の角度は [Game code 1.0.0] 60°、`WallKeepDegree`、下と§7.7）。VCの`Moonwalk` optionとも同一とは断定しない。VC READMEはMoonwalkを「idle animation中のcoyote」と説明し（[readme.md L63](https://github.com/xiivler/vector-calculator/blob/0fa6d00/readme.md#L63)）、式（減速なし・重力3）も一致するので、同じものを指している可能性が高い [推定]。
 
@@ -6784,6 +6787,8 @@ VCは Movement Data と実測から作られたmodelだが、主要な定数と�
 
 VC README の既知の制限: Skewを扱わない、地面・液体の上のjump（月面・水上など）の計算は常に最適・確実ではない、Solveはcustom midairに非対応で距離だけを最適化する。2D area、動く足場の慣性（`JumpInertiaRate`）、Triple Jump成立条件（13.86 / 45°、月 6.93 / 90°）は判定しない。
 
+実際にVCの出力をLunaKitで流すときの合わせ方（camera、初速の向き・大きさ、motion入力の1fずれ、総当たり）は §29.18。
+
 詳細と計算例: [research/vector-calculator-accuracy.md](research/vector-calculator-accuracy.md)
 
 元ソース: [VC Movement.java（各actionの定数）](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/Movement.java#L182-L977) / [VC SimpleVector.java L149–240（旋回）](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/SimpleVector.java#L149-L240) / [VC ComplexVector.java L50–91（軸ごとの加速と制限）](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/ComplexVector.java#L50-L91) / [VC CoyoteTime.java](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/CoyoteTime.java#L20-L49) / [VC GroundedCapThrow.java](https://github.com/xiivler/vector-calculator/blob/0fa6d00/src/main/java/com/vectorcalculator/GroundedCapThrow.java#L27-L283) / [VC readme.md L191–197（Current Limitations）](https://github.com/xiivler/vector-calculator/blob/0fa6d00/readme.md#L191-L197) / [PlayerStateJump.cpp L614–618・L654–661（PR #1327）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1327/files/src/Player/PlayerStateJump.cpp#L614-L661) / [master ActorMovementFunction.cpp L609–619（`limitVelocityDir`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/LiveActor/ActorMovementFunction.cpp#L609-L619) / [PlayerActionTurnControl.cpp L36–344（作業ブランチ）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/branch-PlayerActionTurnControl/files/src/Player/PlayerActionTurnControl.cpp#L36-L344) / [LunaKit RE `PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
@@ -8496,6 +8501,58 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 白い暗転・絵画の暗転には確かなcueが無い。Multi Moonの暗転・Mechawiggler・Robobrood・cannon・doorなどは画像前提で、数値が無い。
 
 元ソース: [smo-practice-3 60 FPS clip補正の目安（日本語訳）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/CLIP_TIMING_CUES_ja.md)
+
+### 29.18 Trick jumpの作り方と実測の注意点
+
+[実測 1.0.0] SandWorldUnderground000Stage（scenario 4）の edge triple（ledgeからTriple Jumpで対岸へ渡るtrick）を、Moonwalk triple（§3.6・§3.7）で奥へ着地させた作業から分かった手順と注意点。数値はこの足場での値で、一般値ではない。考え方（どこから詰めるか、何が限界を決めるか）は他のtrick jumpにも使える。
+
+#### 手順
+
+| 段階 | やること | 確認する値 |
+|---|---|---|
+| 1. 開始状態 | `/tp`（位置と姿勢の quaternion）でsegment開始を固定し、`/absStick on` を入れる（§26）。TSVに書いた区間だけ自動で有効になる | TP直後の位置・Facing |
+| 2. 地上〜踏み切り | TSV-TAS-2（§27）で入力を書き、LunaKitで再生する。毎frameの位置・state名・Facing（yaw）を記録し、前回と比べる | 最後の接地frameの位置、踏み切りframeの位置・速さ・速度の向き |
+| 3. 空中 | 実測した踏み切り（位置・速さ・速度の向き）をVCに入れてSolveし（§23.2）、出力をTSVへ展開して踏み切りの後ろへつなぐ | 1回目のCB、Dive CB、着地位置 |
+| 4. 限界探し | 1要素ずつ動かす（TP位置を1u単位、Facing、stickの強さ）。成功と失敗の境目を詰める | 成功する最大値と、失敗したときの失敗の種類 |
+| 5. 解き直し | 踏み切りが変わったらVCを解き直し、ゲームで流し直す | 着地位置の差 |
+
+失敗は早い段階から順に切り分ける。今回の失敗は次の順に出た。coyoteに入らない → 踏み切りが浅い → 1回目のCBが外れる → Dive CBが外れる → 着地が届かない。前の段階が合っていないまま後ろを直しても直らない。
+
+#### 踏み切り（Moonwalk / Waiting-state coyote）
+
+- 二段目（Double Jump）を **縁のぎりぎり外** に着地させる。着地frameに足がすでに足場の外にあれば、Waitのままcoyoteに入る（§3.7）。水平の速さは保たれ、縦は −3, −6, −9, −12, −15（合計 −45、§3.6の5f）と落ちる。5f目にTriple Jumpを押す。
+- 着地が縁の内側だと、Waitで止まって速さを失い、Triple Jumpが弱くなって落ちる。外へ出しすぎると、着地せずに落ちるか、WallCatch（ledge grab）になる（§3.7）。
+- 境目は1u単位で動く。TP位置を1uずつずらして、成功する最大値を探す。今回は「最後の接地X」で、Facing yaw 253°で 29269.1（+1uで落下）、yaw 270°（真後ろ）で 29269.9（+1uで落下、+3uでWallCatch）、速さ24.00・yaw 273°で 29270.3 だった。
+- この足場では、Facingを真後ろへ17°回しても、限界は0.8uしか外へ出なかった。§3.6.1のrotation依存（最大約30u）は、ledgeの形で効き方が大きく変わる。
+
+#### 速さ
+
+- Jump系の水平初速は `min(h, 24)` で、着地frameに合計速度を `cap` へ切る（§3.8）。ベクトリングで超えた分は着地で失われ、Moonwalkの速さは二段目の着地の速さそのものになる。なので、踏み切りの速さの上限は **24** で、前半を作り直しても24を超えられない。
+- 速さを削る原因は、速度と逆向きのstick成分。前後成分が逆向きだと加速は Back 1.0（§5.1）なので、小さなstickでもよく効く。今回は二段目の踏み切りframeに入れた、Facingを回すための `ls(.11; 180)` で、1frameに約0.03〜0.08減速していた。stickを `.02` に弱めると、速さは 23.999 になった（Facingは回りきらずyaw 273°）。着地は約3.7u奥になった。
+- Facingを合わせる入力と速さは取り合いになる。Facingの限界への効きが小さい足場では、速さを優先する。
+
+#### VCに合わせるときの注意
+
+- **camera**: `/absStick on` で使うなら、VCは `cameraType` を ABSOLUTE にする。出力の `ls()` 角度がそのまま使える。CUSTOM（90°）で解くと180°ずれた。
+- **初速の向き**: Solveでは、初速の向きをtargetの方位から決める。実測の速度の向きに合わせるには、targetを踏み切り点のまわりで回す（今回は1.5°）。Calculate（INITIAL_ANGLE）に切り替えても、うまくいかなかった。`SOLVE_DIVES` は「Could not reach target height」で止まった。
+- **初速の大きさ**: 実測23.97ではなく、`initialHorizontalSpeed` 23.2 を入れて合わせた。縦（y）はVCとゲームで完全に一致した [要再検証: 23.2が必要だった理由は切り分けていない。同時に下のmotionのずれも直している]。
+- **initialRotation**: 独自の値を入れると、jumpの縦のmodelが崩れた。使わない。
+- **motion入力のframe**: VCのTSVをLunaKitで流すとき、motion（`m-u` など、帽子投げの振り）は **VCのframeの1f前** に置く。そのままの位置では、帽子投げのFacingが約40°ずれ、Dive CBが外れた [要再検証: 1fずれる理由は未確認。§25.2・§24.8]。
+- **予測と実測の差**: VCの予測より、ゲームの方が約16u奥に着地した（予測33110.9、実測33127）。縦は一致し、ずれは水平だけ。
+- **Edge Cap Bounce Angle Tolerance**（`diveCapBounceTolerance`、既定0.01°、0〜1）: CBが成立する角度の範囲の幅がこの値以上あるときだけ、その投げ方を採用する安全側の設定。距離は伸びない。今回は0〜1のどれでも出力が同じだった。
+- **解き直しの効き**: 踏み切りが約6u・速さが0.03変わっても、VCの解き直しで変わったのはstick角の0.01〜0.02°だけで、着地の差は0.2u（誤差の範囲）だった。踏み切りが少し変わっただけなら、前の空中入力がそのまま使える。
+
+#### VCの総当たり
+
+[Current code: VC 0fa6d00 + ローカルのheadless実行]
+
+- VCの1回のSolveは **single-thread** で、CPU時間は約28.5秒。coreを増やしても速くならない（1 core 28.8秒、8 core 22.8秒）。総当たりは、1 core のJVM（`-XX:ActiveProcessorCount=1`）を並列に多数起動する。
+- 結果（この足場）: 最良は MCCT First・5f・`tripleThrow` YES・`diveTurn` YES・`optimizeCT1Falling` YES・turnarounds あり。CB Firstは約5u短く、Simple Tech / Rainbow / Spinless は target高さに届かなかった。midair「None」はすべてエラーになった（`Index 0 out of bounds`）。`hctType`・`vectorAngle` は結果に効かなかった。
+- 総当たりは、踏み切りを決めてから1回やれば足りる。踏み切りの小さな変化では、最良の設定は入れ替わらなかった。
+
+#### どこが限界かの判断
+
+trick jumpの到達距離は、(1) 踏み切り位置（縁の限界）、(2) 踏み切りの速さ（Jumpの上限24）、(3) 空中の動き（VCの最適解）の3つで決まる。3つとも限界に届いていれば、そのrouteでの最大。それ以上は、route（入り方・使う技）を変える必要がある。今回は、最初の版から X で約100u、Z で約160u奥に着地した。
 
 ---
 
