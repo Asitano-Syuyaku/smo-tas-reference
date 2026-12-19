@@ -130,3 +130,20 @@ TJ の B を10f保持し、床から 550u、vY 0 の frame に空中 CT。TT は
 [watch 抜粋](regular.csv)。表は空中 SpinCap 初回からの差。CT 列は TAS 内の frame、offset は CT 基準。最高点は Jump 中のみで、WallCatch や WJ は含めない。TT は CT+2 から +3 に cx が 64u 減少し、壁では cy = 636.2u。通常 Y は壁で cy = 660.5u。TT の GP +3 では Dive 開始時にまだ帽子が移動中で、CT+5 に壁位置へ到達する。
 
 TT の GP +3 と +4 はどちらも CT+31 で X = 2060、Z = 3497 に一致。前者は Dive で 27f 移動し、後者は 26f 移動した。後者は下降が 1f 短く、接触時の Y は 686.59u から 700.19u に上がる。Jump 初速は全例 21。開始位置を含む各入力例での比較で、最短・最高の保証はない。
+
+## TJ 10f 保持での TT＋fs と通常 CB
+
+[実測 1.0.0] [比較記録](tj10.csv) の TJ は3段目の vY 25 初回、CT は空中 SpinCap 初回。CB は Jump 初回、最高点は CB の Jump 中に最高の Y を最初に記録した frame。WJ・WallCatch は除く。各入力に合わせて開始 X を変えた。TJ より前の仕込み時間は含めない。
+
+| 入力 | CT 時の壁距離 | CT | GP | CB | 最高点到達 | 床からの高さ |
+|---|---:|---:|---:|---:|---:|---:|
+| [TT＋fs](fsTJ10.tsv) | 235u | TJ+35 | CT+4 | TJ+40 | TJ+63 | 981.66u |
+| [通常 Y の Dive CB](regularCB.tsv) | 545u | TJ+34 | CT+19 | TJ+76 | TJ+96 | 964.00u |
+| [TT の Dive CB](regularCBTT.tsv) | 514.5u | TJ+34 | CT+13 | TJ+71 | TJ+91 | 941.70u |
+| [TT の早期 Dive CB](regularCBTT4.tsv) | 455.99u | TJ+34 | CT+4 | TJ+66 | TJ+86 | 931.19u |
+
+fsTJ10 は HipDrop の Y 681.66u から vY 24 で 300u 上がった。通常 Y の Dive CB は踏む直前の Y 733u から vY 21 で 231u 上がった。今回の fs は 51.34u 低い位置で踏み切るが、上昇量が 69u 大きい。
+
+[Discord 2024-06-21](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#104-偽シラネ仮称) の「22f 早く約 10.1u 低い」とは高さの差の符号が逆。比較動画の両側の正確な入力と計時区間は未特定。上記の通常 CB は中心合わせを試した例で、動画の near-perfect regular CB と同等の高さに達したことは確認できていない。
+
+h1〜h3 は追加の探索。GP に入った試行を収録し、CB 不成立では CB 以降を空欄にした。TJ+35 の CT で GP を CT+3 にすると Foot − Trample が 80.27u で不成立。TJ+38 の CT、壁距離 230u なら CT+3 GP でも成立するが、CB は TJ+43、最高点は 967.05u だった。全入力の最適値は未確定。
