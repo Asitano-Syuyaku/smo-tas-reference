@@ -4592,6 +4592,10 @@ GP を入れた frame の処理で vY がちょうど 24 になっているの�
 
   Cascade の例では 689〜692 に yaw が毎frame 25° 回っていたが、この例では **8961〜8974 の 14 frame は `yaw = 305.0` で固定**されたまま同じ `D_y ≈ 188.1u` が出ており、CT 直前の急な yaw 回転は必須ではない。なお直後の 8993 `HipDrop` → 8994 `HeadSliding`（速度 0）→ 8995 `HeadSliding`（vY 26.00・水平速度 20.00）は通常の GP からの dive であり、偽シラネではない。
 
+[実測 1.0.0] yuzu + LunaKit、DevTestShapesStage の X = 2000 の壁へ −X 方向に正対。両手上投げ2回 → TJ → TJ+36 に Y → Y を保持して CT+4 に ZL で、CT+5 に Jump（vY 24）。CT 開始時の壁距離 L は **226.00000〜276.43872u** で成功例があり、両端の外側で隣接する float32 座標では失敗した。近すぎると Cappy が壁に残らず、遠すぎると壁に止まっても仰角が足りない。壁停止時は Cappy の X = 2060、GP 時の水平差は L − 90.5625u、Foot − Trample の高さは約 67.65344u（§10.2.1 の中心位置で計算）。仰角 > 20° から L < 276.4388u と予測できる。この範囲は入力と向きを固定した場合に限る。TJ+35 でも成立し、TJ+38 では CT+3 に HipDrop に入って CT+5 に跳ねた。
+
+元ソース: [再現用入力・Cappy 座標・距離境界の実測](research/fs/README.md)
+
 [実測 1.0.0]（エミュ + LunaKit `port/smo130`（1.0.0/1.3.0 共通の build）、`DevTestShapesStage`、実機計測ではない）: 動画と同じ小 jump → MCCT（`m-d`）→ GP で、Mario と Cappy の位置を毎frame読み、§10.2.1 の sensor（Mario の `Foot` = 位置 + 40、Cappy の `Trample` = 位置 + 20。`Foot` は romfs の `InitSensor.byml` で joint の指定が無く、Mario の位置に固定）で比べた。
 
 | 壁からの距離 | Cappy（CT の +8） | GP 中の Foot − Trample の高さ | 水平の距離 | CB |

@@ -1,0 +1,18 @@
+/absStick on
+/tp 3615 2 3497 270
+3
+1	m-uu
+48
+1	m-uu
+40	y	ls(1; 180)
+1	y	b	ls(1; 180)
+25	y	ls(1; 180)
+1	y	b	ls(1; 180)
+31	y	ls(1; 180)
+1	y	b	ls(1; 180)
+18	y	ls(1; 180)
+17	ls(1; 180)
+4	y	ls(1; 180)
+1	y	zl	ls(1; 180)
+2	y	ls(1; 180)
+/absStick off
