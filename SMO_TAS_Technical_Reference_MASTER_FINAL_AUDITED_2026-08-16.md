@@ -24,6 +24,7 @@
 | **[実行log 1.3.0]** | 1.3.0上で、log出力用に作ったMOD build（smo-practice-3）をエミュで動かして観測した値。実機計測ではない。 |
 | **[romfs 1.3.0]** | ユーザー提供のromfs（SMO 1.3.0、提供者確認済み）のBYML・animationなどから読んだ実値。1.0.0のromfsと同じとは限らない。Movement Data等の実測と一致した値は、その測定に使われたversionでも同じ値と言える。 |
 | **[実測 1.3.0]** | このrepoの作業で、SMO 1.3.0をLunaKit（TAS再生）で動かし、毎frameの位置・state等を記録して得た値。特定の場所・入力での観測で、一般式とは限らない。 |
+| **[実測 1.0.0]** | このrepoの作業で、SMO 1.0.0をsmo-practice-1-trace（smop1にframeごとの記録を足したbuild）のTAS再生で動かし、毎frameの位置・速度・yaw等を記録して得た値。実機計測ではない。特定の場所・入力での観測で、一般式とは限らない。 |
 | **[Decomp PR #番号]** | OdysseyDecomp（MonsterDruide1/OdysseyDecomp）の**未マージPR**のソース（head commit時点。保存場所は LunaKit `research/OdysseyDecomp-prs/`）で確認した挙動（SMO 1.0.0）。バイナリと一致するとは限らないので、確度を下の3段階で書き分ける。PlayerConst・ActorParamの値は既定値扱い。 |
 
 `[Decomp PR #n]` の確度の書き分け（ラベルの後ろに付ける）:
@@ -4549,6 +4550,21 @@ RE裏付け: 一致（1Pで保持不可、5f差）。
 
 → 補足 [Game code 1.0.0 + romfs 1.3.0]: 「TTならCTから3f後にGP可能」は、TT（3投目）の空中の投げフレーム 2（§8.2.1）と、GP を Cappy の発射 step から受け付けること（§8.5）から F+3 になる（§8.2 表の Triple「Jump/GP 3」と同じ）。RE裏付け: 一致。ただし上の「GP中の踏みつけは `CapHipDrop` として送られ」は **HipDrop の `Fall` nerve の間だけ**（`isEnableHipDropAttack`、§7.5.1 の追記）。GP の `Start`（`HipDropStart` 24 frame、速度0 で空中に止まる、§7.6）の間に Cappy の `Trample` の条件（上下 ≤ 70u・水平 ≤ 200u・仰角 > 20°、§10.2.1）を満たすと、`attackSensor` は通常の踏みつけ（`CapTrample`）を送り、**通常の CB**（vY 24）になる。`Fall` に入ってから当たれば GP CB（`CapHipDrop`、vY 33.5）。RE裏付け: 差異（この段落の「GP中は `CapHipDrop`」の書き方）。GP へ移ると Mario は SpinCap の state ではなくなるので、空中CTの step 0〜22 の CB 不可の制限は `Start` 中の通常の踏みつけにも掛からない。Discord の 22f faster の例は失う高さが約10u で通常の CB の高さ（300u 級）に近いので、GP CB（390.5u）ではなく、この `Start` 中の通常の CB と考えられる [推定: 高さの比較から]。通常のCTでは step 23（F+24）まで CB できないのに対し、TT の GP なら F+4 から `Start` に入り、Cappy が近く（壁で止まる等）で `ThrowStay` になった frame に CB できるので、差が約 20f 前後になることは「22f faster」と矛盾しない [推定]。22f・10.1u の値そのものは Cappy の止まる位置と frame（TT の速度 64・壁停止、§8.1・§8.4）と Discord の例の geometry に依存し、再現していない [未RE]。
 元ソース: [LunaKit Ghidra 1.0.0（`attackSensor` の踏みつけの分岐）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L37679-L37705) / [master PlayerStateHipDrop.cpp L57–61（`isEnableHipDropAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp#L57-L61) / romfs（1.3.0）`ObjectData/PlayerAnimation.szs` の `PlayerAnimation.bfres`（`HipDropStart` 24）
+
+[動画観測 Xiivler 2024-06-21]（「A cool type of cap bounce…」の動画。60fpsのdebug overlayを読んだもの。nerveのcounterが1ずつ進むのでframeの抜けは無い）: その場の小jumpから、Jump の step 8（Y 10099.0、vY 5.0）で MCCT（`SpinCapAirStartLeft`）。`SpinCap` の step 8 の次が `HipDrop (0)`（SpinCap の開始から +9 frame、Y 10139.5）、その次の frame が `Jump (1)`・**vY 24.0**。GP の `Start` 中の通常の CB（上の補足）と一致する。もう一方の動画（「This type of cap bounce is even more useful…」、Skew との比較）は overlay が切れていて nerve を読めない。
+
+[実測 1.0.0]（エミュ + smo-practice-1-trace の1.0.0 build。smop1 の TAS 再生と、毎frameの位置・速度・yaw の記録。実機計測ではない。1.0.0 のこの build は state 名を記録できなかったので、状態は速度からの判断）: Koopa Freerunning（Cascade Kingdom）の TAS（`cascade-kfr-v2-1031`）の f692〜697 が偽シラネ。
+
+| frame | 入力 | 値（その frame の処理を始める時点） |
+|---|---|---|
+| 692 | `KEY_L;KEY_DUP`（motion の投げ） | 落下中。vY −2、水平速度 24.05 |
+| 693〜695 | `Y` | 投げの最中。vY 5.7 → 5.4 → 5.1、水平速度 7.00 |
+| 696 | `ZL;Y`（GP） | vY 4.80 |
+| 697 | `Y` | **vY 24.00**（水平速度 2.58）。以後 vY は 23, 22, … と 1 ずつ減る |
+
+GP を入れた frame の処理で vY がちょうど 24 になっているので、GP の `Start` 中の通常の CB（`CapTrample`）で、GP CB（33.5）ではない。RE裏付け: 一致（上の補足の `Start` 中の分岐）。投げから GP まで 4 frame で、§8.2 表の Single (air) 9・Motion/Up 8 より早い（Triple なら 3）。この投げが何投目・どの種類か（smop1 は TAS 中に加速度センサーを2個として扱うので、`KEY_L;KEY_DUP` が LunaKit の `m-u` と同じ投げになるとは限らない）と、693 で py が 1 frame に約 175u 上がる理由は [要再検証]。同じ TAS の f735 の投げ → f743 `ZL` → f744 `ZL;Y` は、f744 で速度が 0 になり次の frame が vY 26・水平速度 20 で、GP からの dive と見られ [推定]、偽シラネではない。
+
+[実測 1.3.0]（エミュ + LunaKit、`DevTestShapesStage` の壁の前、実機計測ではない）: 空中でボタン投げした後に GP が通る最初の frame は SpinCap の開始から +9、MCCT は +8（§8.2 表と一致）。動画と同じ小 jump（CT 開始時の py・vY 5 も一致）で、壁から 30〜280u の距離ごとに GP の frame を 1f ずつ変えた 146 試行では **CB は 1 回も起きなかった**。200u では SpinCap の step 11 にはもう Cappy が頭に戻っていた。壁の近さ・Cappy の止まり方（`ThrowStay` になるか）に強く依存し、Discord の「近すぎると Cappy が投げられない／止まらない」と合う [推定]。成立する geometry の条件は [未RE]。
 
 この資料では名称が見つかるまで**偽シラネ**と呼ぶ。
 
