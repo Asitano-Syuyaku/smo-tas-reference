@@ -7196,8 +7196,8 @@ bool isSwingLeftHand() const {
 
 LunaKit（STAS）のmotionは加速度・角速度を書いてゲームの振り判定に任せる（§25.2・§25.2.1）。そのため、同じnx-TASのscriptをTSV-TAS-2で変換しても、次の2点で同じ動きにならない。
 
-- **遅れ**: smo-practiceは押したframeに振りが成立する。STASは振りが入力の**1f後**に成立する（§25.2.1）ので、motionを1f前に置く必要がある（VCの「TSV-TAS (Lunakit)」出力が自動で行う、§29.18）。振りを成立させたいframeの直前が、sceneが止まっているframe（ヒットストップなど、Marioの位置が変わらないframe）だと、1f前に置いたmotionが止まっているframeに入って振りにならない。ずらさなければ振りにはなるが、1f遅れる。この場合はSTASでは再現できない。
-- **手**: TSV-TAS-2（非nx-tasモード）の片手macroは左手の加速度を書く（`m-u` = 左手 accel (0,3,0)、§25.2.1）。smo-practiceでは同じ名前の多くが右手になる。片手の振りの手でCap Throwの曲がり方が変わる（§8 の MCCT、Appendix E）。
+- **遅れ**: smo-practiceは押したframeに振りが成立する。STASは振りが入力の**1f後**に成立する（§25.2.1）ので、motionを1f前に置く必要がある（VCの「TSV-TAS (Lunakit)」出力が自動で行う、§29.18）。振りを成立させたいframeの直前が、sceneが止まっているframe（ヒットストップなど、Marioの位置が変わらないframe）だと、1f前に置いたmotionが止まっているframeに入って振りにならない。ずらさなければ振りにはなるが、1f遅れる。この場合はSTASでは再現できない [推定: 止まっているframeの間は振り判定が進まないと読める。1回の比較からの推定]。
+- **手**: TSV-TAS-2（非nx-tasモード）の片手macroは左手の加速度を書く（`m-u` = 左手 accel (0,3,0)、§25.2.1）。smo-practiceでは同じ名前の多くが右手になる。片手の振りの手でCap Throwの曲がり方が変わる（§8 の MCCT、Appendix E）。右手の振りはmacroではなく、右手の加速度・角速度を直接書けば作れる（例: 右手・上 = `ar(0;3;0)` と `gr(0;0;0;-3;0;0)`。`gr` は (pitch; yaw; roll; 角速度x; 角速度y; 角速度z)）。こちらは変換で直せる [要再検証: ゲームで未確認]。
 
 [実測 1.3.0] People Room V2（Xiivler・Intral、smo-practice用nx-TAS script）を、smo-practiceとLunaKitで流し、毎frameの位置を比べた。smo-practiceの2回の再生は完全に一致した。LunaKit版（nx-TASをTSVへ変換。frame番号はLunaKitの方が1大きい）は次のとおり。
 
@@ -7207,7 +7207,7 @@ LunaKit（STAS）のmotionは加速度・角速度を書いてゲームの振り
 | motionをずらさない | 67まで | 68: 地上での両手の振り（`m-rr`）が1f遅れ、Rollの向き替えの代わりにCTになった |
 | 1f前に置き、直前が止まっている振りだけずらさない | 302まで | 303: CTは起きるが1f遅れ、Facingも違う（smo-practice −49°、LunaKit 352°） |
 
-smo-practice用のscriptをLunaKitで同じように再生するには、LunaKit側にsmo-practiceと同じ「振りの結果を直接書く」motionが必要 [未実装]。
+手の違いは変換で直せるが、sceneが止まった直後のframeに振りを成立させることは、今のSTASのmotionではできない。smo-practice用のscriptを完全に同じように再生するには、LunaKit側にsmo-practiceと同じ「振りの結果を直接書く」motionが必要 [未実装]。
 
 元ソース: [smo-practice `motionUpdate`（TAS中の振りの直接書き込み）](https://github.com/MonsterDruide1/smo-practice/blob/438922e/source/main.cpp#L308-L420) / [TSV-TAS-2 の motion macro](https://github.com/Asitano-Syuyaku/TSV-TAS-2-GUI/blob/aeced01/tsv-tas.py#L1013-L1085)
 
