@@ -87,3 +87,5 @@ LunaKit（port/smo130） [LunaKit の入場状態と巻き戻し](https://github
 [ss-lk]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/lunakit-frame-control.md
 [g100]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c
 [odm-mathutil]: https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Math/MathUtil.cpp
+| LunaKitでscriptを置いて流す手順、Info Viewerでの状態の見方、流す前に気をつけること（マップを開いたまま・同名script・国をまたぐ`$stage`） | [§24.12 LunaKitの使い方（TAS再生の手順と注意）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2412-lunakitの使い方tas再生の手順と注意) | [LunaKit TASウィンドウ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/devgui/windows/WindowTAS.cpp) |
+| エージェントからyuzuとLunaKitを操作する方法（yuzu MCPの準備、主なtool、毎frameの記録の取り方、つまずきやすい点） | [§24.13 yuzu MCPでLunaKitとゲームを操作する](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2413-yuzu-mcpでlunakitとゲームを操作する) | [yuzu-mcp bridge README](https://github.com/Asitano-Syuyaku/eden-tas/blob/5322ddcbd9/tools/yuzu-mcp/README.md) |

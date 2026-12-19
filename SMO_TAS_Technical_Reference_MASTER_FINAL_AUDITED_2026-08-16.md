@@ -7029,6 +7029,80 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 
 元ソース: [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) / [版別の実行時データ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/include/compat/Layout.h)
 
+
+### 24.12 LunaKitの使い方（TAS再生の手順と注意）
+
+[Current code]（LunaKit `port/smo130`、SMO 1.3.0）+ [実測 1.3.0]（このrepoの作業での経験）
+
+**scriptの置き場所と読み込み**
+
+- STASは SD の `smo/tas/scripts/` に置く（yuzu なら `<yuzuのデータフォルダ>/sdmc/smo/tas/scripts/`）。TSV-TAS-2で `python3 tsv-tas.py -s in.tsv out.stas` と変換する（§27）。`-sdm` にすると、毎frameの入力を書いた `out.stas-debug.csv` と行番号の対応表も出る。
+- TASウィンドウの `Scripts` 一覧から選ぶと読み込まれ、`Loaded Script:` に名前が出る。`Detect File Changes` を付けておくと、ファイルを置き換えたときに読み直す。一覧に出ないときは `Refresh Directories`。
+- TSVの先頭に `$stage` / `$scenario` / `$entrance` を書くと、Start時にそのstage（・scenario・入口）へ移ってから再生が始まる。書かなければ今いる場所からそのまま始まる。
+
+**再生**
+
+- `TAS`（再生）・`Record`（入力の記録）・`Replay`（記録の再生）のcheckboxで始めるものを選び、`Start`。止めるのは `End All`。状態は `TAS is running (今のframe/全frame)` と出る。
+- `Speed Mult`（1〜10）で早送り。早送りの注意は§24.2〜24.7。
+- `Absolute Joystick` はstickの向きをcamera基準でなく絶対の向きで解釈する（§26）。scriptが前提にしているかどうかに合わせる。
+- `Stage Pauser` の `Toggle Scene Pause` / `Advance Frame` でsceneを止めてコマ送りできる。ただしhitstopのcounterは止まらない（§29.6）。
+- `Rewind to Frame` は途中のframeまで巻き戻して入力を再生し直す（§24.10）。
+
+**状態を見る**
+
+- `Info Viewer` の `Player` タブに、State・State Nrv・NRV-Step・Anim（今のframe/全frame）と、Dead・Demo・Grounded の印が出る。デモ中は `Demo` に印が付き、Marioの処理が止まっていればNRV-StepとAnimのframeが進まない（§25.2.2のPeople Room V2で、止まりの原因がMoonのデモだと分かった方法）。
+- `Normal` / `Observed` を開くと位置・速度が出る（§29.3）。
+
+**気をつけること（実測で困ったこと）**
+
+- **マップやポーズを開いたままStartしない。** マップが開いたままだとsceneが止まった状態でTAS frameだけが進み、最初からずれる。前の再生の最後にマップが開いて終わることもあるので、Startの前に画面を確認する。
+- **同じ名前のscriptが既にあるときは、上書きしたか確かめてから流す。** 置き換えに失敗したまま流すと、古いscriptが再生される（ファイル名を変えるのが安全）。
+- **国をまたぐ `$stage`**: SMO 1.3.0では、別の国のsubstageへのSTAS GOで固まっていた。`274f72e` で、移る前に行き先の国（`mCurrentWorldId`）を設定するよう直した。この修正の前のbuildでは、行き先の国にいる状態からStartする。
+- smo-practice（Practice Mod）用のnx-TAS scriptはそのままでは同じ動きにならない（motionの扱いが違う、§25.2.2）。
+
+元ソース: [LunaKit TASウィンドウ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/devgui/windows/WindowTAS.cpp) / [国をまたぐSTAS GOの修正](https://github.com/Asitano-Syuyaku/Lunakit-private/commit/274f72e)
+
+### 24.13 yuzu MCPでLunaKitとゲームを操作する
+
+[Current code]（eden-tas `feat/mcp-control`、yuzu v1.0.0 fork + LunaKit `port/smo130`）+ [実測 1.3.0]
+
+エージェント（Claude Code など）が、yuzuとLunaKitを非対話で操作し、毎frameの値を記録するための仕組み。yuzuの中の制御server、WSLのMCP bridge（`tools/yuzu-mcp/`）、LunaKitの命令の受け口（mailbox）の3つでできている。
+
+**準備**
+
+- yuzuの設定（Debugging）で `mcp_control_enabled` を有効にする（port既定 26765、`127.0.0.1` だけで待つ、同時接続1本）。serverは起動のたびに `<yuzuのデータフォルダ>/mcp-control.json` にportと認証tokenを書き、bridgeはそれを読んで接続する。tokenは表示・記録しない。
+- bridgeを登録する: `claude mcp add --transport stdio yuzu-mcp -- "$PWD/tools/yuzu-mcp/server.py"`。bridgeはemulatorの起動・停止をしない。yuzuは人が起動する（複数起動しない）。
+- 人がいつでも操作を取り戻せる: hotkey「Take Control from Agent」（既定 `Ctrl+F10` / `Home+ZR`）。取り戻している間、エージェントの入力は `taken_over` で断られる。
+
+**主なtool**
+
+| やりたいこと | tool | 注意 |
+|---|---|---|
+| TSVをSTASに変換して置く | `tas_build` → `tas_deploy` | 同じ名前があると `already_exists` で失敗する（`overwrite=true` か別名）。失敗したまま `start` すると古いscriptが流れる |
+| scriptを流す・止める | `yuzu_lunakit_start`（`name` で先に読み込む）/ `yuzu_lunakit_end` | |
+| 状態を見る | `yuzu_lunakit_status` | TAS frame・Marioの位置・速度・向き・state・stage・scenarioなど |
+| stage移動・TP | `yuzu_lunakit_go` / `yuzu_lunakit_teleport` | `go` はmailboxの経路で、上の国またぎ修正（STAS GO）の対象外 |
+| 画面を見る | `yuzu_screenshot` | `crop` で Info Viewer だけ切り出すと読みやすい。一時停止中は撮れないことがある |
+| 毎frameの値を記録 | `yuzu_watch_add` → `yuzu_watch_export` | 下の「記録の取り方」 |
+| メモリを探す | `yuzu_pause` → `yuzu_scan_start` / `refine` / `results` | 検索は一時停止中だけ（`needs_pause`） |
+| 読む・書く・固定 | `yuzu_mem_read` / `yuzu_mem_write` / `yuzu_freeze_*` / `yuzu_pointer_chain` | アドレスは `"main+0x..."` の形も使える |
+| 直接入力 | `yuzu_input`（`steps`）/ `yuzu_input_release` | TAS再生中は `busy` で断られる |
+| scene停止・コマ送り | `yuzu_lunakit_scene_pause` / `yuzu_lunakit_scene_advance` | |
+
+**記録の取り方（TASの毎frameの位置を比べる）**
+
+- mailboxの場所は**yuzuを起動するたびに変わる**（例: `0x82482b10`、`0x828f7b10`）。`yuzu_lunakit_status` の `address_hex` から毎回計算する。mailbox内のoffset: TAS frame u32 `+0x1B4`、位置 f32[3] `+0x2E0`、速度 `+0x2EC`、向き `+0x2F8`、state名 char[64] `+0x310`（先頭8byteを u64 でwatchすると区別に使える）、heartbeat `+0x1A8`。
+- exportには**前の再生の分も入っている**。TAS frameが0に戻るところで区切り、最後の再生だけを使う。`since` は表示frameではなくsampleの番号。大きく取るときは `limit` を増やす。
+- 計画（debug CSV）と記録を比べるときは、記録の方が1frame後ろにずれる（`tas_compare` の既定 `frame_offset` +1、bridge README）。
+
+**つまずきやすい点**
+
+- 値に2^53を超える整数（u64の検索値など）を渡すと `invalid_argument`。十進の文字列で渡すか、u32の下半分で探す。
+- 命令はゲームが一時停止中だと送れない（`needs_running`）。`status` は一時停止中も読める。
+- yuzuが落ちた後や接続が変になったときは、yuzuを起動し直すとmailboxを探し直す。
+
+元ソース: [yuzu-mcp bridge README](https://github.com/Asitano-Syuyaku/eden-tas/blob/5322ddcbd9/tools/yuzu-mcp/README.md) / [mailbox 版2の仕様](https://github.com/Asitano-Syuyaku/eden-tas/blob/5322ddcbd9/docs/yuzu-v1.0.0/mcp/P3_LUNAKIT_MAILBOX.md) / [制御serverの仕様](https://github.com/Asitano-Syuyaku/eden-tas/blob/5322ddcbd9/docs/yuzu-v1.0.0/mcp/P1_CONTROL_SERVER.md)
+
 ---
 
 ## 25. STAS input injection
