@@ -147,3 +147,22 @@ fsTJ10 は HipDrop の Y 681.66u から vY 24 で 300u 上がった。通常 Y �
 [Discord 2024-06-21](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#104-偽シラネ仮称) の「22f 早く約 10.1u 低い」とは高さの差の符号が逆。比較動画の両側の正確な入力と計時区間は未特定。上記の通常 CB は中心合わせを試した例で、動画の near-perfect regular CB と同等の高さに達したことは確認できていない。
 
 h1〜h3 は追加の探索。GP に入った試行を収録し、CB 不成立では CB 以降を空欄にした。TJ+35 の CT で GP を CT+3 にすると Foot − Trample が 80.27u で不成立。TJ+38 の CT、壁距離 230u なら CT+3 GP でも成立するが、CB は TJ+43、最高点は 967.05u だった。全入力の最適値は未確定。
+
+## BikeSteelExStage での TJ＋fs と Dive CB
+
+[実測 1.0.0] yuzu / LunaKit、scenario 1、`fs-BikeSteelEx` の改造マップ（`BikeSteelExStageMap.szs` の SHA-256 は `c69d3ecca96ce10ed02aa717afdf526fd924d1dd220223f090ef61f07ce071e6`）。床 Y = 10000、壁 Z = −7000、開始 X = −47000。各 TSV はステージ進入後に実行する。AB を有効にし、前進は `ls(1; 270)`（+Z）、後退は `ls(1; 90)`。終了時も AB は有効。
+
+TJ は全例 10f 保持、CT は TJ+35。壁距離を調整するため開始 Z は別々。上表と同じく TJ の vY 25 初回を 0f とし、TT の仕込みは含めない。[座標と state の抜粋](bike.csv) の座標はワールド座標、下表の高さは床基準。
+
+| 入力 | CT 時の壁距離 | GP | Dive | CB | CB 初速 vY | 頂点 | 高さ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [TT＋fs](bikeFS.tsv) | 235.00u | CT+4 | なし | TJ+40 | 24 | TJ+63 | 981.66u |
+| [通常 CB・片手 m-u](bikeCB.tsv) | 494.85u | CT+9 | CT+10 | TJ+65 | 21 | TJ+85 | 991.11u |
+| [TT＋Dive・片手 m-u](bikeTT.tsv) | 540.00u | CT+19 | CT+20 | TJ+77 | 21 | TJ+97 | 963.00u |
+
+fs は通常 CB より踏み切りが 25f、頂点が 22f 早く、頂点は 9.45u 低い。Discord 報告の約 10.1u との差は約 0.65u。動画とマップ、入力、計時区間の一致は未確認。各値は今回の試行例で、理論限界は未確定。
+
+- fs は CT+2 で帽子が壁の手前 60u に到達。CT+4 の HipDrop で水平距離 164.74u、Mario Y = 681.66u、帽子 Y = 635.20u。次の frame で Jump に移る。
+- 通常 CB は CT 直前に片手の `m-u` を入れ、帽子が CT+14 に壁で Y = 685.49u に達する。Dive 開始の次から左 6f、前 9f、後ろの順。CT+29 の水平ずれは 0.34u で、Y = 760.11u から 231u 上がった。
+- 壁距離 492u 固定の比較では、横補正なし（CSV の straight）で CT+29 の水平ずれが 11.93u。左 6f（left6）で 2.87u に縮まり、CB が 1f 早まり、頂点が 979.11u から 991.11u へ上がった。さらに壁距離を 494.85u にしても高さは同じ。
+- 同じ壁でも通常 Y の前回入力（button、TJ+34 CT）は帽子 Y = 660.50u、頂点 964.00u。TT の早期 Dive（TTearly、CT+3 GP、CT+4 Dive）は TJ+66 CB、TJ+86 で 952.47u。
