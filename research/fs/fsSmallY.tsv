@@ -1,0 +1,10 @@
+/absStick on
+/tp 2211 2 3497 270
+18
+1	b
+8
+7	y
+2	y	ls(1; 180)
+1	y	zl	ls(1; 180)
+3	y
+/absStick off

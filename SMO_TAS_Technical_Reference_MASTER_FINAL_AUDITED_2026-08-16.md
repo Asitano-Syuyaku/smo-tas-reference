@@ -4614,6 +4614,16 @@ GP を入れた frame の処理で vY がちょうど 24 になっているの�
 
 この資料では名称が見つかるまで**偽シラネ**と呼ぶ。
 
+#### 10.4.1 小ジャンプ型の再現（MCCT・2投目・通常ボタン）
+
+[実測 1.0.0]（yuzu + LunaKit、DevTestShapesStage）上の小 jump の未再現例を再検証し、**Classic Skew も TT も使わず**動画の高さ・速度・state 遷移を再現した。壁に正対し、壁から 211u で B を1f、7f 無入力、片手の `m-d` を1f、続けて Y を保持。空中 SpinCap の開始を CT とし、CT+7 から壁方向へ全倒し、CT+9 に ZL を1f 加える。CT で床から 99u・vY 5、CT+9 で HipDrop（139.5u）、CT+10 で Jump（163.5u・vY 24）。上投げ後の2投目でも同じ遷移。仕込みなしの Y 投げは CT+9 に GP、CT+11 に Jump。各2回確認。
+
+[Game code 1.0.0] `PlayerActorHakoniwa::attackSensor` の足以外の Player sensor からの `CapTouchJump` 送信は、空中 SpinCap の攻撃中に抑止される。共通の除外判定と送信直前の判定に HipDrop 自体の除外はない。通常の1Pで Cappy が Catch で受理するには ThrowStay、Y/X 保持、CB 使用可などが必要（§10.2.1）。
+
+[Game code推定] 今回の MCCT は **Body → Catch** と整合する。GP 時の Cappy は Mario より 66.7u 上、148u 前。Foot は Trample より 46.7u 下、Head は Catch に届かない。一方 Body は高さの差が 8.3u で、中心間は約 148.23u（半径の和 150u）。壁距離の上限予測 212.77019u に対し 212.77002u で成功、212.77026u で失敗。Y 保持を外すか、壁方向への入力を外すと 211u でも不成立。上の「Cappy が少なくとも 50u 低く」という見積もりは踏みつけ経路に限られる。動画そのものの入力・message と再現時の message は未確認。
+
+元ソース: [入力・対照試験・座標](research/fs/README.md#小ジャンプ型classic-skewtt-不要)、[LunaKit RE（送信）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_bulk.c#L37736-L37765)、[共通の除外判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_player.c#L8076-L8145)、[nerve の対応](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/re-batch2/player-physics/states.md#L17-L46)、[Cappy の受理条件](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_bulk.c#L24654-L24696)
+
 ---
 
 # III. 高度なMovement
