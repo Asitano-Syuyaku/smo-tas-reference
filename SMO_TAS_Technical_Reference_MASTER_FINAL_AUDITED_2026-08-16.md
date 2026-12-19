@@ -1712,6 +1712,15 @@ codeで新たに分かった条件:
 
 [Wiki] <https://smo.wiki/Triple_jump>（rev 12975, 2026-10-14 時点）も依然として **13.84 u/fr** と記載。Wiki側に13.84の導出根拠は書かれていない。差異（Wiki 13.84 / 1.0.0 code `NormalMaxSpeed×0.99` = 13.86）はそのまま併記を維持する。Moon上の条件（6.93 / 90°）と Rocket Flower 中の挙動は**Wiki記載なし**。
 
+[実測 1.3.0]（エミュ + LunaKit、実機計測ではない。平地で直線Single → Double着地後にstick半径を微調整して定常速度 `11r + 3` で3段目踏み切り）: 閾値は **`(13.859340, 13.860011]`** の間にあり、code側の **`13.86`（`NormalMaxSpeed 14 × 0.99`）と一致**（Wikiの `13.84` より上でも不成立）。
+
+| 踏み切り時の水平速度（直線・平地） | 場所 | 結果 | 初速 `vy` / 重力 |
+|---:|---|---|---|
+| `13.83483 u/fr` | `SeaWorldHomeStage`（`py = 450.000`） | False Triple（`mCount: 2 → 0`） | `19.46` / `1.5` |
+| `13.84591 u/fr` | `SeaWorldHomeStage`（`py = 450.000`） | False Triple（`mCount: 2 → 0`） | `19.46` / `1.5` |
+| **`13.859340 u/fr`** | `DevTestShapesStage`（`py = 0.001`） | **False Triple** | `19.47` / `1.5` |
+| **`13.860011 u/fr`** | `DevTestShapesStage`（`py = 0.001`） | **Triple Jump 成立** | `24.93` / `1.0` |
+
 ```cpp
 // 着地時: PlayerStateJump::tryCountUpContinuousJump（exeJump で State が kill されたときだけ呼ばれる）
 if (!mIsContinuousJump || is2DModel()) { cj->clear(); return; }   // mIsContinuousJump（旧称 mCountable）
@@ -9142,7 +9151,7 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 
 | Topic | 現在の状態 |
 |---|---|
-| TJ speed threshold | Wiki 13.84 / code `NormalMaxSpeed×0.99` = 13.86（1.0.0で比較式を確認、`NormalMaxSpeed`=14はrunning capから推定）。2段目→3段目には2段目初速 ≥ 19.305も必要（§4.5.1）。 |
+| TJ speed threshold | Wiki 13.84 / code `NormalMaxSpeed×0.99` = 13.86（1.0.0で比較式を確認、`NormalMaxSpeed`=14はrunning capから推定）。2段目→3段目には2段目初速 ≥ 19.305も必要（§4.5.1）。 → 解決 [実測 1.3.0]（エミュ + LunaKit、実機計測は未）: 平地直線で `13.84591`・`13.859340 u/fr` は False Triple（`vy = 19.46〜19.47`）、`13.860011 u/fr` で TJ 成立（`vy = 24.93`）。code理論値 **13.86**（`14 × 0.99`）と一致し、Wiki 13.84 は不成立を確認（§4.5.1）。 |
 | RF連続Triple Jump | 原因と条件はcodeで確定（§4.10）。最大10連続などのframe境界は実機未計測。 → 部分解決 [実測 1.3.0]（エミュ + LunaKit、実機計測は未）: RF通常2段目着地で `mCount: 1→0` リセット、CRJ 2段目からの水面走り4連続TJ（`vy = 18 / 重力 1.0 / 延長 10f`）、通常2段目直後RF取得でのTJ、水面走りでの `mCount` 維持・`mTimer` 1fごと `+1`、および `mTimer = 0`（先行入力）〜`9` 成立 / `10` リセットの境界をすべてcodeと一致確認（§4.10）。RF 2本以上での10連続通し・RF切れ直後 `vy = 25`・経路B（ホウスイ）は未実測。 |
 | Walking exact acceleration | 式あり。braking/turn transitionを含むfull code modelは要確認。 |
 | Moonwalk coyote | VC modelあり。gameでのexact trigger/commandを整理したい。 **追記:** −7 = `GravityMove`、−3 = `Gravity` と既定値が一致（対応は推定）。→（[Game code 1.0.0]、`rs::waitGround`、§3.7・§23.5） |
