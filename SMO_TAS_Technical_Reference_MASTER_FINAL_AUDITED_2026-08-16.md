@@ -7179,6 +7179,38 @@ bool isSwingLeftHand() const {
 
 元ソース: [LunaKit RE `JoyPadAccelPoseAnalyzer.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/JoyPadAccelPoseAnalyzer.md) §1.1・§2.1–§2.6 / [LunaKit RE `re-batch/analyzer/queries.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/queries.md) / [LunaKit RE `re-batch/analyzer/sim_result_default.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/sim_result_default.md) （macro表の再現） / [LunaKit RE `re-batch/analyzer/sim_result_dev1.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/analyzer/sim_result_dev1.md) （センサー1個） / [LunaKit RE `re-batch/player-input/PlayerInput.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/PlayerInput.md) §2
 
+#### 25.2.2 smo-practice（Practice Mod）のTAS motionとの違い
+
+[Current code: smo-practice（MonsterDruide1）438922e] smo-practice のTAS Script Player（nx-TAS形式。1.0.0・1.3.0で動く）は、motionを**ボタンで表し、振り判定を通さずに結果を直接書く**。TAS再生中は `JoyPadAccelPoseAnalyzer::update` を呼ばず（`motionUpdate` で置き換え）、そのframeに次のボタンが押されていれば、振りのflag（`mSwingLeft` / `mSwingRight` / `mSwingAny`）、振りの向き（`mAccel…Vel`）、履歴（`hist0` 1.4・`hist1` −0.5）を書く。
+
+| nx-TASのボタン | TSV-TAS-2の名前（nx-tasモードの変換） | smo-practiceでの振り | 向き |
+|---|---|---|---|
+| L＋十字上 | `m-u` | **右手** | 上 |
+| L＋十字下 | `m-d` | **右手** | 下 |
+| L＋十字右 | `m-r` | **右手** | 右 |
+| L＋十字左 | `m-l` | 左手 | 左 |
+| Lだけ | `m` | **右手** | 上 |
+| 十字上・下・左・右だけ | `m-uu` / `m-dd` / `m-ll` / `m-rr` | 両手 | 各方向 |
+
+「Old Motion Mod」（menuのTAS）を有効にすると、Lは向きに関係なく右手・上になる。
+
+LunaKit（STAS）のmotionは加速度・角速度を書いてゲームの振り判定に任せる（§25.2・§25.2.1）。そのため、同じnx-TASのscriptをTSV-TAS-2で変換しても、次の2点で同じ動きにならない。
+
+- **遅れ**: smo-practiceは押したframeに振りが成立する。STASは振りが入力の**1f後**に成立する（§25.2.1）ので、motionを1f前に置く必要がある（VCの「TSV-TAS (Lunakit)」出力が自動で行う、§29.18）。振りを成立させたいframeの直前が、sceneが止まっているframe（ヒットストップなど、Marioの位置が変わらないframe）だと、1f前に置いたmotionが止まっているframeに入って振りにならない。ずらさなければ振りにはなるが、1f遅れる。この場合はSTASでは再現できない。
+- **手**: TSV-TAS-2（非nx-tasモード）の片手macroは左手の加速度を書く（`m-u` = 左手 accel (0,3,0)、§25.2.1）。smo-practiceでは同じ名前の多くが右手になる。片手の振りの手でCap Throwの曲がり方が変わる（§8 の MCCT、Appendix E）。
+
+[実測 1.3.0] People Room V2（Xiivler・Intral、smo-practice用nx-TAS script）を、smo-practiceとLunaKitで流し、毎frameの位置を比べた。smo-practiceの2回の再生は完全に一致した。LunaKit版（nx-TASをTSVへ変換。frame番号はLunaKitの方が1大きい）は次のとおり。
+
+| LunaKit版の作り方 | 一致したframe | 最初のずれ |
+|---|---|---|
+| motionを全部1f前に置く | 302まで | 303: 空中CTが起きない（302の直前298〜301はsceneが止まっていた） |
+| motionをずらさない | 67まで | 68: 地上での両手の振り（`m-rr`）が1f遅れ、Rollの向き替えの代わりにCTになった |
+| 1f前に置き、直前が止まっている振りだけずらさない | 302まで | 303: CTは起きるが1f遅れ、Facingも違う（smo-practice −49°、LunaKit 352°） |
+
+smo-practice用のscriptをLunaKitで同じように再生するには、LunaKit側にsmo-practiceと同じ「振りの結果を直接書く」motionが必要 [未実装]。
+
+元ソース: [smo-practice `motionUpdate`（TAS中の振りの直接書き込み）](https://github.com/MonsterDruide1/smo-practice/blob/438922e/source/main.cpp#L308-L420) / [TSV-TAS-2 の motion macro](https://github.com/Asitano-Syuyaku/TSV-TAS-2-GUI/blob/aeced01/tsv-tas.py#L1013-L1085)
+
 ### 25.3 物理Joy-Con legality
 
 [Discord]
@@ -8537,7 +8569,7 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 - **初速の向き**: Solveでは、初速の向きをtargetの方位から決める。実測の速度の向きに合わせるには、targetを踏み切り点のまわりで回す（今回は1.5°）。Calculate（INITIAL_ANGLE）に切り替えても、うまくいかなかった。`SOLVE_DIVES` は「Could not reach target height」で止まった。
 - **初速の大きさ**: 実測23.97ではなく、`initialHorizontalSpeed` 23.2 を入れて合わせた。縦（y）はVCとゲームで完全に一致した [要再検証: 23.2が必要だった理由は切り分けていない。同時に下のmotionのずれも直している]。
 - **initialRotation**: 独自の値を入れると、jumpの縦のmodelが崩れた。使わない。
-- **motion入力のframe（script type）**: VCの出力形式（`scriptType`）は **「TSV-TAS (Lunakit)」（2）** を選ぶ。この形式では、VCがmotion（`m-u` など、帽子投げの振り）を自動で **1f前** に置く（`VectorDisplayWindow` の `shiftMotion`、コードのコメントは「newer mods where motion inputs have to be 1f earlier」）。「TSV-TAS (Practice Mod)」（1）で出力してLunaKitで流すと、振りが1f遅れ、帽子投げのFacingが約40°ずれ、Dive CBが外れた。1fの差は、ゲームが振りを入力の1f後に認識すること（avgMのピークで成立、§25.2.1）で説明できる。古いPractice Modは同じframeに振りが効く形で入力していたと読める [推定: Practice Mod側の実装は未確認]。LunaKitの不具合ではない。
+- **motion入力のframe（script type）**: VCの出力形式（`scriptType`）は **「TSV-TAS (Lunakit)」（2）** を選ぶ。この形式では、VCがmotion（`m-u` など、帽子投げの振り）を自動で **1f前** に置く（`VectorDisplayWindow` の `shiftMotion`、コードのコメントは「newer mods where motion inputs have to be 1f earlier」）。「TSV-TAS (Practice Mod)」（1）で出力してLunaKitで流すと、振りが1f遅れ、帽子投げのFacingが約40°ずれ、Dive CBが外れた。1fの差は、ゲームが振りを入力の1f後に認識すること（avgMのピークで成立、§25.2.1）で説明できる。smo-practice（Practice Mod）は振り判定を通さずに、押したframeに振りの結果を直接書く（§25.2.2）。LunaKitの不具合ではない。
 - **予測と実測の差**: VCの予測より、ゲームの方が約16u奥に着地した（予測33110.9、実測33127）。縦は一致し、ずれは水平だけ。
 - **Edge Cap Bounce Angle Tolerance**（`diveCapBounceTolerance`、既定0.01°、0〜1）: CBが成立する角度の範囲の幅がこの値以上あるときだけ、その投げ方を採用する安全側の設定。距離は伸びない。今回は0〜1のどれでも出力が同じだった。
 - **解き直しの効き**: 踏み切りが約6u・速さが0.03変わっても、VCの解き直しで変わったのはstick角の0.01〜0.02°だけで、着地の差は0.2u（誤差の範囲）だった。踏み切りが少し変わっただけなら、前の空中入力がそのまま使える。
