@@ -1,0 +1,22 @@
+# 森の塔の入場付近からの記録（2026-12-20）
+
+[ForestWorldTowerStage の278件](forest-tower-entry.csv)。scenario 1、ゲームのversionは未確認。yuzu MCP のwatchを開始した時点で、すでに塔内のF10412、PlayerStateBind、座標は約 (0, 0, 2340) だった。ロード開始や入場直後の最初のframeは特定できない。F10689のシーン停止までLunaKitのframeは連続。F10412の停止中は重複をまとめた。F10413以降はheartbeat、seq、表示フレーム番号も1ずつ進んだ。stateは先頭32バイトを記録した。
+
+| F | 観測 |
+|---|---|
+| 10412〜10450 | Bind。Zが2340から2150へ移動 |
+| 10451〜10461 | Jump → SpinCap → HipDrop → HeadSliding |
+| 10491〜10493 | Rolling → Jump |
+| 10524〜10533 | SpinCap → HipDrop → HeadSliding |
+| 10561〜10590 | Jump → HipDrop → HeadSliding → Rolling |
+| 10625〜10671 | SpinCapのまま。途中にJumpは観測されない |
+| 10672〜10689 | RunHakoniwa2D3D。F10678で水平速度がゼロになり、F10680でFacingが約163°から343°に変化 |
+
+## 再走時の比較点
+
+ロード名と同名の `start-end.stas` ではF10638に左stick (−28377, 16383)、F10640〜10647にA、F10648にA解除を指定する。実際の入力受理は未計測。
+
+- F10640〜10642は座標 (−1860.515, 899.993, −824.320)、速度 (+4.871, −7, −26.605)、Facing 91.11° が3標本とも同値。水平速度を持ったまま座標・速度・Facingが連続で同値になるのは今回の区間ではここだけ。
+- F10643は速度 (+26.907, −7, −1.132)。水平速度方向は169.63°から92.41°へ約77.22°変わり、Facing 92.41°と揃う。方向は atan2(vX, vZ) で算出した。
+
+前回の[Moonwalk記録](moonwalk/forest.csv)はForestWorldHomeStageでF9521まで。塔の同一区間を比較できる過去の座標ログは見つかっていない。この2fの停止が前回との相違点か、何が停止を起こしたかは未確定。
