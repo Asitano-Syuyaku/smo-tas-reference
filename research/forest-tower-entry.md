@@ -98,3 +98,25 @@ Bike EX MODが設定上オフでも2f停止とJump不成立が再現した。今
 共通335件すべてでNpadのA trigger・holdとSTASのAビットが一致した。Marioの初差はF10641だが、停止カウンターにはすでにF10638で差が出ている。この2走でAの押し始めがずれた形跡はない。停止要求の時期が6f違う原因は未特定。
 
 1.3.0の `direct_x/y/z` はMario、`cap_x/y/z` はHackCapの姿勢情報から同時に読んだ座標。Marioの直接値は連続する全区間で次の行の公開座標と一致した。Cappyの直接値はF10643〜10649に (−1363.665, 1028.527, −1306.054) u で固定された。固定開始はstop / delayが2 / 2になる1行前。Cappyの位置だけでは接触先も停止要求元も判定できない。1.0.0ではCappy未記録のため、同じactorへのhitが6f遅れたとは断定できない。
+
+## 1.3.0でのCappyとセノビーの接触
+
+[actor・入力・乱数](forest-tower-actors-130.csv)と[24個のHitSensor](forest-tower-sensors-130.csv)を同じ走行で記録した。F10403〜10807のうちF10413を除く404件。以下のF番号はLunaKitの公開frameで、表中のnerve・sensor・stopはその行の直接読み取り値。
+
+| F | Cappy・セノビー | stop / delay |
+|---|---|---|
+| 10638 | ThrowSpiralのstep 6。CappyのAttackの接触リストにセノビーのBodyとSwoonBodyが初めて並ぶ | −1 / 0 |
+| 10640 | AttackはBodyとSwoonBodyを含む5個に接触。A triggerが立ち、MarioのnerveがJumpに変わる | −1 / 0 |
+| 10642 | Attackの相手はSwoonBodyのみ。SpiralTail1〜5が有効になる | −1 / 0 |
+| 10643 | SpiralTail1〜5の全てとAttackにSwoonBodyが入る | −1 / 0 |
+| 10644 | CappyがReboundへ。Attackの相手はBodyとSwoonBody。SpiralTail1〜5は無効。セノビーのvYが−10から+26.1へ変化 | 2 / 2 |
+| 10646〜10647 | Reboundのstep 2で停止。MarioはすでにJump | 2 / 0 → 1 / 0 |
+| 10649、10653、10659 | Return → LockOn（SwoonBody参照）→ Hack。F10659にセノビーとMarioもHackへ | 0 / 0 |
+
+**Attackの初接触からReboundまで6fある**。接触リストは反応の成立を保証しない。実行中の反応設定で、Cappyの「帽子ヒット」「帽子反射ヒット」はともにstop 2、hit effect用の停止が有効。セノビー自身の18件に正の停止設定は見当たらなかった。どのreactionが呼ばれたかは直接記録していない。1.0.0と比較する際は初接触、SpiralTail有効化、Rebound、停止要求を分けて見る。
+
+### 記録の読み方
+
+- actor表の `published_*` と `mario_state` はLunaKitの公開値。各actorのnerve・step・座標と入力、stop・delay、GlobalRandomの4語はwatchから直接取得した。進行中のMarioの直接座標は通常、次の公開frameの座標と一致する。F10412〜10415付近には欠測と更新時点のずれがある。最終行は一時停止中。乱数は比較用に保存し、因果関係は未検証。
+- sensor表の座標は各行の読み取り時点での中心。接触リストを作った時点とずれる場合がある。`count` は全センサーの接触数。`contacts` はCappyのAttack・SpiralTail1〜5とセノビーのBody・SwoonBodyの8個だけ取得し、順に「|」で区切った。他の16個の空欄は未取得。同名の別個体は区別できない。
+- 前の1.3.0詳細走行と重なる362件はMarioの公開state・座標・速度・向き、Aのtrigger・hold、stop・delayが一致。Cappyの直接座標も、前走だけが一時停止したF10765を除く361件で一致した。
