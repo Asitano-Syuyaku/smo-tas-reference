@@ -1,17 +1,34 @@
-# KFRCascade5 レース開始から QT Roll までの引き継ぎ
+# KFRCascade5 レース開始から fs 前の岩まで
 
-[Jumpfire から fs 前の岩までの入力条件と yuzu 試走結果](jumpfire-to-rock.md) に最新の比較を記載。
+**2026-12-21 時点の基準**　[air133（右 DT）](results/air133-rock666-tj668.tsv) と [ru10（右 UT）](results/dec21/ru10.tsv) は F524 に上段へ接触し、F527 に QT Roll、F668 に岩で TJ 上昇。10.31 の参考走と上昇 F は同じで、F667 の踏切は 230° 方向に 58.4 u 遅れる。[入力・速度・10.31 との差と失敗候補](results/dec21/README.md) と [実測の比較表](results/dec21/checkpoints.csv) を起点にする。fs と完走タイムは未検証。
 
-対象は SMO 1.3.0 の WaterfallWorldHomeStage、scenario 5 のノコノコレース。このコースの最初の QT Roll までを高速に探索し、yuzu と LunaKit で上位候補を確認する。
+対象は滝の国 WaterfallWorldHomeStage、scenario 5 のノコノコレース。基準走は SMO 1.3.0 の yuzu / LunaKit。10.31 の記録だけは SMO 1.0.0 での別計測。以下は特記しない限り watch F。
 
-**現在できること**　SJ 直前の実測状態から岩の接触候補と TJ 着地を試算し、実測に基づく候補をレース開始前から再生できる TSV にする。初動・RCJ の物理、接地の持続、Run の厳密な移動、QT Roll 初速予測は未完成。QT は実測との比較と入力生成まで。[次の実装順と判定基準](#次の実装順) を参照。
+| 調べたいこと | 読む資料 |
+|---|---|
+| 2 段＋Dive と 3 段＋QT の差、Jumpfire 位置、B 保持、岩の縁 | [10.31 の実測と進路比較](jumpfire-to-rock.md) |
+| 坂で速度を保つ振り、QT 初速、空中 133° で岩に乗る条件 | [連続振りと角度の探索](roll-grid.md) |
+| 右 UT の成立確認、F525 の QT が通しで遅くなる理由 | [最新の試走](results/dec21/README.md) |
+| 上昇中に Run へ移る条件、足の支持と通常接触の差 | [1.0.0 の RE と 1.3.0 の試走](jumpfire-re.md)・[前脚の深さと t1 の誤判定](simulator/src/jumpfire-notes.md) |
+| コース形状、入力だけの計算、実測から始める区間計算 | [C++ の使い方](simulator/README.md)・[検証結果](simulator/STATUS.md)・[探索の種類](simulator/SEARCH.md) |
+| 初期の地形候補・g15・左岩・VC の再現 | [データ](#データ)・[VC の精度](../vector-calculator-accuracy.md)・[解析ツール](../../tools/romfs/README.md) |
 
-[接地継続の条件と476Fの成功・失敗比較](jumpfire-re.md) に、モデルで見落としている足の支持判定と、次の検証に使う実測6本をまとめた。空中の計算は [VCの精度調査](../vector-calculator-accuracy.md) を参照。
+## 判定と次の課題
+
+上段の Y≈1000 への接触、Run、Squat、Rolling を別々に記録する。坂の目標は QT 後から RC 前までの水平速度が最低 28、最高 32 u/F 以上。air133 は F528〜614 に 28.159〜32.336。岩では最初の Y=1200、踏切 XZ、TJ の vY 25 初出を別々に比較する。早い QT だけでは後続のタイムを判定できない。
+
+1. **経路**　F525 の [u1](results/dec21/u1.tsv) は F569 被ダメージ。[u1k12](results/dec21/u1k12.tsv) は初速 28.557 を保って回避したが、F579 に 23.745、岩 TJ は F680 推定。次は F518 より前の TJ 中の角度と切替も動かし、坂の進入位置と速度を比較する。
+2. **モデル**　[木探索](simulator/validation/tree_search.cpp) は開始から QT までを試算できる。F475〜477 の接触や上段の縁で予測が外れるため、上位候補を yuzu で確認する。[必要な追加計測](simulator/src/jumpfire-notes.md) は前脚の通常接触と再掃引、次 F への接地の持ち越し。
+3. **比較の境界**　[旧 Python 探索](../../tools/romfs/kfr.py) は SJ 直前の実測から内挿する。C++ の通し計算、実測を与えた区間計算、ゲームでの通し再生を区別する。入力だけの厳格な精度判定は未合格。
 
 ## 最初に実行するもの
 
+以下は保存した試走と初期の地形探索の再現手順。入力だけの軌道計算には [C++ の手順](simulator/README.md) を使う。
+
+リポジトリのルートで Python 3.11 以降、NumPy 1.26.4、bash を使用。オフラインで動く。yuzu、GPU は不要。
 
 ```sh
+python3 research/kfr-cascade/results/dec21/check.py
 python3 -m unittest tools.romfs.test_cascade tools.romfs.test_kfr
 d=$(mktemp -d)
 python3 research/kfr-cascade/unpack.py "$d"
@@ -34,9 +51,11 @@ bash research/kfr-cascade/verify.sh "$r"
 | `ObjectData/WaterfallWorldHomeGround000.szs` | 岩と進入路の KCL |
 | `ObjectData/WaterfallWorldBreakParts006.szs` | 破壊前の着地点の KCL。Y=1000 の上面が含まれる |
 
-ZIP の SHA-256 は `8d43307f09d49ec3cd80e308f0f713d07d3b00cda51520f0c8cf6fcaebc69e65`。これは現行モデルの最小構成。今後、開始地点からの全衝突を検証する際には不足する配置物や PlayerConst の実値を別途確認する。
+ZIP の SHA-256 は `8d43307f09d49ec3cd80e308f0f713d07d3b00cda51520f0c8cf6fcaebc69e65`。これは初期の地形探索用の最小構成。今後、開始地点からの全衝突を検証する際には不足する配置物や PlayerConst の実値を別途確認する。
 
 ## 目標と基準走
+
+以下は g15 の再現・モデル検証用に残した初期の目標。岩到達の比較は [air133 と ru10](results/dec21/README.md) を使う。
 
 - watch 518F（3.68）までの着地を優先。519F（3.70）は右 QT Roll の初速とその後の進みが良い場合に残す。520F は3.71。速度は u/F。岩の左側の目印は X=10173.074、Y=493.477、Z=2509.394。できるだけ左に着地し、QT Roll で右へ曲がって次の足場へ向かう。カメラに対する左右を world X の大小だけで決めない。
 - 基準は右岩の `g15.tsv`。入力ファイルの1行目から流す。411Fまでの通常入力 `lsx`、gyro、開始操作を残す。412F の `/absStick on` 以降だけ AB。全区間に AB を掛けると初動が変わる。ゲーム内のレース開始は298F付近。watch のフレーム番号とレースタイマーを区別する。
@@ -55,6 +74,8 @@ ZIP の SHA-256 は `8d43307f09d49ec3cd80e308f0f713d07d3b00cda51520f0c8cf6fcaebc
 | 628 / 637 / 663 / 685 | g15 の次の RC / FJ / SJ / TJ 入力。686F に vY 25 |
 
 ## QT Roll の直前旋回と最速振りの試走
+
+ここからは過去の比較走。g15 の岩 TJ は F686、hill32a は F679、qt527-tj673 は F674。その後の [連続振りと空中角度の調整](roll-grid.md) で F668 に到達した。
 
 [実行log 1.3.0] [通し入力 qt527-tj673](results/qt527-tj673.tsv)・[watch 実測 F479〜675](results/qt527-tj673.csv)。小足場で TJ の vY 25 が出たのは F674。g15 より12F、hill32a-tj678 より5F早い。
 
@@ -99,16 +120,22 @@ F615 に左振りで RC。F616 は B + ls(132.5)、F617 は ls(42.5)、F618〜67
 
 ## 次の実装順
 
-1. **初動と RCJ**　現状は SJ 入力Fの直前までを実測から取り、近いログの状態を線形内挿する。まず race0 の298〜412Fを固定リプレイとして扱い、412Fの位置・速度・Facing・状態を照合する。初動失敗は同一入力の複数ログで最初の差を探す。乱数の影響は未確認。続いて RC 開始F、AB、FJ、SJ の入力からこの区間を前進計算できるようにする。
-2. **接触継続を再現**　現在は SJ の vY=21、重力1.5、前後3脚、体球と静的三角形の押し戻し、面法線速度の符号変化を使用。上昇中に接地が続くと仮定している。右の成功3本を拾うが前述の失敗3本も拾う。30u 刻みの掃引、前回姿勢からの補間、接地支持、頭球、押し戻しの再判定、連続接地Fと Run 遷移、法線の選択を実装し、475〜477Fの位置・速度で比較する。最初の判定目標は成功3本の維持と失敗3本の除外。
-3. **TJ**　Run の向き・移動量・高度は右の実測から近似。地形が異なる左岩への外挿は不確実。現状は水平24から左右の横加速を1回切り替え、下降時に3脚が足場上面を横切るか判定。側壁、弱入力と Facing の変化は要改善。`--measured` は SJ 1F目の速度を使用。`--v19` は v19 の TJ 速度と Facing を使うので v19 自身との一致は独立検証にならない。枝分かれ前の同一軌道を学習用・検証用に重複させない。
-4. **QT Roll**　着地前の弱入力角と長さ、最後の強入力、ZL、Y のタイミングを探索する。着地時の Facing と速度方向の差、Pivot / Squat / Rolling のF、初速、522〜538Fの位置、水平速度、次の足場への進みを評価する。[平地モデル](../qt-roll/route.py) と [実測](../qt-roll/README.md) は1.0.0が中心。1.3.0の v 系ログで再調整する。現状の TSV 生成は QT 付近を v19 の固定入力にしているため、着地がずれる候補は要調整。
+[現行の課題](#判定と次の課題) と、[初期の Python モデル](../../tools/romfs/kfr.py) から進んだ点を区別する。
+
+1. **初動と RCJ**　Python 版は SJ 入力直前を実測から内挿した。C++ 版は開始から前進計算し、[カメラと入力](simulator/trace130/routes/README.md) を照合できる。F430 の速度差と F472〜473 の位置差が残る。
+2. **接触の継続**　Python 版は上昇中の接地を仮定し、成功 3 本に加え失敗 3 本も拾った。C++ 版では 30 u 刻みの掃引、姿勢補間、接地支持、押し戻し後の再判定、連続接地と Run 遷移を実装した。[前脚の 20 u 境界](simulator/src/jumpfire-notes.md) は未解決。
+3. **TJ**　初期の左岩探索は右岩の Run から外挿した。`--measured` は SJ 1F 目の速度、`--v19` は v19 の TJ 速度と Facing を使う。v19 自身や分岐前の同じ軌道を独立の検証例に数えない。
+4. **QT Roll**　初期の TSV 生成は QT 付近が v19 固定。[平地モデル](../qt-roll/route.py) と [実測](../qt-roll/README.md) は 1.0.0 が中心。1.3.0 での弱入力・旋回・斜面の結果は [坂の試走](roll-grid.md) を参照。
+5. **本番検証**　最終判定は yuzu / LunaKit の再生で行う。保存済み入力と比較し、未検証の候補で動作中のスクリプトを置き換えない。
 
 ## 実装と資料の所在
 
+- [OdysseyDecomp 保存版](https://github.com/Asitano-Syuyaku/Lunakit-private/tree/a3c56f170dc1a642e23fc5445960f7a8618743f6/research/OdysseyDecomp) と [未マージPR 14件・作業枝2件](https://github.com/Asitano-Syuyaku/Lunakit-private/tree/a3c56f170dc1a642e23fc5445960f7a8618743f6/research/OdysseyDecomp-prs) は非公開の Lunakit にある。公開元は [本体](https://github.com/MonsterDruide1/OdysseyDecomp/tree/696db2f)、[Jump](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1327)、[Collision](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1404)、[Run関連](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1205)、[Collider](https://github.com/MonsterDruide1/OdysseyDecomp/tree/c4e882f9c7691f13a9b1de0a63087c31a2d78125)。保存版は参照用。未マージ箇所の一致は保証されない。資料は [MASTER](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md) §13、§15.2、§20.9 と [RE手順](../re-todo.md)。
 - [VC探索](vc/Sweep.java) は [公開Vector Calculator](https://github.com/xiivler/vector-calculator/tree/0fa6d00b850138378597e3ff4dccd3723caf7008) の Triple Jump で水平24・B 8F、入力角2区間を各−90°〜90°、0.5°刻みで列挙する。横移動0.1u単位で終速最大を保存。表の列は F数、角1、角2、切替F、前進、横移動、終速。展開先の pub に保存済み。[518F](vc/rank.py) と [519F](vc/rank519.py) の比較は展開先 pub を作業ディレクトリにして実行する。衝突は含まない。
+- [ビルド](vc/build.sh) は上記の VC clone を引数に取り、JDK 25、Maven キャッシュの Lombok と Jakarta XML Bind API を使う。
 - [試作一式](experiments/) は開発途中の補助スクリプト。オフライン解析は `unpack.py` に `--romfs "$r"` を追加し、展開先に experiments の Python と [finalgrid.csv](results/finalgrid.csv) をコピー、PYTHONPATH に tools/romfs の絶対パスを入れ、展開先で [validate.py](experiments/validate.py) を実行する。ログの探索順で重複の代表名は変わりうる。末尾の Run 延長試験は地面の支持を無視した到達距離の目安。
-- **yuzuに接続する試作に注意**　[watch](experiments/qtwatch.py)、[通し計測](experiments/racewatch.py)、[連続試走](experiments/scan.py)、[復元](experiments/finalcheck.py) などはローカルの yuzu MCP 用 control / lunakit、TSV-TAS-2-GUI に依存する。再生、速度、watch、作業ファイル、yuzu の STAS を変更する。接続なしの開発は上の verify.sh だけでよい。元環境固有の保存先は KFR_STAS（ファイル）と KFR_SCRIPTS（親ディレクトリ）に置換した。試走時は専用のコピーで使用し、元の入力と録画を保つ。配布物には本体、MOD、認証情報、解析バイナリ、動画、RomFS は含めていない。
+- **yuzuに接続する試作に注意**　[watch](experiments/qtwatch.py)、[通し計測](experiments/racewatch.py)、[連続試走](experiments/scan.py)、[復元](experiments/finalcheck.py) などはローカルの yuzu MCP 用 control / lunakit、TSV-TAS-2-GUI に依存する。再生、速度、watch、作業ファイル、yuzu の STAS を変更する。接続なしの開発は上の verify.sh だけでよい。保存先は KFR_STAS（ファイル）と KFR_SCRIPTS（親ディレクトリ）で指定する。試走時は専用のコピーで使用し、元の入力と録画を保つ。配布物には本体、MOD、認証情報、解析バイナリ、動画、RomFS は含めていない。
+- [一括試走](experiments/batch_run.py) は `KFR_YUZU_SERVER` に yuzu-mcp の server.py、`KFR_TSV_TAS` に tsv-tas.py、`KFR_SCRIPTS` に SD の smo/tas/scripts を指定して使う。`python3 experiments/batch_run.py OUTDIR a.tsv b.tsv` で各走の watch を JSON に保存する。試走時は kfr_qt.stas を上書きする。[VC 連携](experiments/landingvc.py) は `KFR_VC_JAR` に vector-calculator.jar を指定する。
 
 ## TSV の生成例
 
