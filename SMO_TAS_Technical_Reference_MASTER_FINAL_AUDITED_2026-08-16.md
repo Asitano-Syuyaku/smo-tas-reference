@@ -8025,6 +8025,10 @@ bool isStop() { return mDelayFrames == 0 && mStopFrames > 0; }
 
 元ソース: [LunaKit RE `re-batch2/scene-stop/hitstop.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/hitstop.md) §1–§4 / [LunaKit RE `re-batch2/scene-stop/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/README.md)
 
+**森の塔でのA入力と2f停止** [実測 1.0.0、yuzu + LunaKit]。RE裏付け: 一致（delay 2、stop 2の更新順）。ForestWorldTowerStageで、停止1f目にNpadのAがtrigger・holdともに1、2f目と解除時にはtrigger 0・hold 1だった。Marioは公開F10641〜10642で位置が止まり、F10643にSpinCapのまま移動を再開した。この例ではAの押し始めが停止に重なり、押し続けてもJumpに移らなかった。停止を要求したactorは未特定。
+
+元ソース: [森の塔の計測条件とframeの対応](research/forest-tower-entry.md#100の停止カウンターとa入力の実測) / [停止カウンターと入力の実測値](research/forest-tower-hitstop-100.csv) / [LunaKitのtrigger生成](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/smo-tas/STAS.cpp#L526-L535)
+
 ### 29.7 メニュー / スナップショット / デモの開始判定順
 
 [Game code 1.0.0] 通常プレイ中（`StageScene::exePlay`）は、**actor更新の後**に次の順で判定し、最初に成立した1つだけが遷移する。押したframeはフル更新され、menuは次frameから。

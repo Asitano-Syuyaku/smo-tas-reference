@@ -66,3 +66,19 @@ Bike EX MODが設定上オフでも2f停止とJump不成立が再現した。今
 判別にはF10638〜10644のscene更新前の `SceneStopCtrl` のstop・delay、Marioの更新有無、Aのtrigger・holdを同時に記録する。Aの押し始めだけをSTAS F10642へ遅らせてJumpが戻るかも比較できるが、入力変更だけでは停止原因を特定できない。
 
 元ソース: [LunaKitの状態公開](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/main.cpp#L588-L606) / [scene更新順](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/main.cpp#L187-L230) / [trigger生成](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/smo-tas/STAS.cpp#L526-L535) / [STASのframe進行](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/smo-tas/STAS.cpp#L744-L778) / [1.0.0のscene stop解析](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/hitstop.md)
+
+## 1.0.0の停止カウンターとA入力の実測
+
+[詳細ログ](forest-tower-hitstop-100.csv)はReload Scene後のF10403〜10738、F10413を除く335件。前の1.0.0再走と共通の309件はMarioのstate、座標、速度、Facingがすべて一致した。sceneとcontrollerの参照先を照合しながら記録した。
+
+**同じ行に異なる時点の値がある。** この区間の `frame` とMarioの値はLunaKitがsequence更新前に公開したもの。`stas_frame` は入力処理後の次のコマンド番号で、進行中は `frame + 1`。stop、delay、Aのtrigger・holdはwatch時点の直接読み取りで、対応するMarioの結果を見るには次の行を使う。最終行はシーン停止中。Aの列はNpadの押し始めと押下状態、stas_aはSTASが保持するボタン値のAビット。
+
+| 公開frame | stop / delay | A trigger / hold | 次の公開frameで確認した結果 |
+|---|---|---|---|
+| 10638 | 2 / 2 | 0 / 0 | F10639 移動 |
+| 10639 | 2 / 1 | 0 / 0 | F10640 移動 |
+| 10640 | 2 / 0 | 1 / 1 | F10641 停止 |
+| 10641 | 1 / 0 | 0 / 1 | F10642 停止 |
+| 10642 | 0 / 0 | 0 / 1 | F10643 移動再開、SpinCap継続 |
+
+**2fのscene stopとAのtriggerの重なりを確認。** AはNpadに届いた。解除時にはholdだけが残っており、Marioが押し始めを取得できなかったという§29.6の説明と一致する。PlayerInputの内部や停止要求元は未計測。1.3.0で同じ要求が出たか、Cappyと対象actorの位置・接触に違いがあるかは未検証。
