@@ -1,0 +1,4 @@
+watch_frame,collide,sweep,leg,kind,face_triIndex,depth,hit_x,hit_x_from_arrow,hit_y_from_arrow,hit_z_from_arrow,kcl_header
+519,2,1,LegRight,regular,9,20.9919434,9437.19336,9437.19248,1000,1734.90771,0x21786b0bdc
+520,3,1,LegRight,support,9,19.9999981,9437.19336,9437.19238,999.999998,1734.90767,0x21786b0bdc
+520,3,1,LegFront,regular,9,27.0008545,9408.14746,9408.14673,1000,1761.85707,0x21786b0bdc
