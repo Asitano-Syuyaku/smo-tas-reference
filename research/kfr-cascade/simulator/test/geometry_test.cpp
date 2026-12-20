@@ -23,6 +23,12 @@ int main(int argc,char** argv)try{
         require(std::abs(mesh.sphere({2,.75,2},1).at(0).depth-.25)<1e-10,"face overlap");
         auto h=mesh.sphere({-.6,.6,2},1).at(0);
         require(h.face==104&&h.push.y>0&&h.push.x<0&&std::abs(h.point.x)<1e-10,"edge sphere push");
+        const kfrgeo::Triangle floor{{0,0,0},{10,0,0},{0,0,10},{0,1,0}};
+        using kfrgeo::detail::playerSphereDepth;
+        require(std::abs(playerSphereDepth(floor,{0,0,2},{-.6,.6,0},1)-.2)<1e-10,"edge normal depth");
+        require(playerSphereDepth(floor,{0,0,2},{-.6,.5,0},1)==0,"reject oblique edge");
+        require(playerSphereDepth(floor,{},{-.4,.5,-.4},1)>0,"corner wider than edge");
+        require(playerSphereDepth(floor,{},{-.6,.5,-.6},1)==0,"reject oblique corner");
         require(mesh.sphere({2,1,2},1).empty(),"tangent sphere is not penetrating");
     }else if(mode=="course"){
         require(mesh.size()==43272&&mesh.objects()==17,"supplied course inventory");

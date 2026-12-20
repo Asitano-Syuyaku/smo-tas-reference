@@ -74,6 +74,17 @@ struct Prism{
     F3 base,n,e1,e2,e3;float len;uint32_t face,mat,obj;
 };
 struct Node{Box box;uint32_t first,last,left=0,right=0;};
+// KCollisionServer::KCHitSphereForPlayer (OdysseyDecomp PR #1404).
+// 推定: prism の領域判定を再構成三角形の最近点で近似。辺は45°、頂点は
+// 横距離が面距離の√2倍まで。球の断面から面法線方向の侵入量を求める。
+inline double playerSphereDepth(const Triangle& t,Vec3 pt,Vec3 delta,double radius){
+    const double face=dot(delta,t.normal);
+    const Vec3 offset=delta-t.normal*face;
+    const double lateral2=dot(offset,offset);
+    const bool corner=length(pt-t.a)<1e-6 || length(pt-t.b)<1e-6 || length(pt-t.c)<1e-6;
+    if(lateral2>(corner?2.:1.)*face*face)return 0.;
+    return std::sqrt(std::max(0.,radius*radius-lateral2))-face;
+}
 // Closest point on a nondegenerate triangle, with face, edge and corner regions.
 inline Vec3 closest(Vec3 p,const Triangle& t){
     Vec3 ab=t.b-t.a, ac=t.c-t.a, ap=p-t.a;
@@ -209,7 +220,7 @@ public:
     }
     // Sphere is a geometric front-face/edge/corner overlap. It does NOT
     // reproduce KCL prism thickness, sphere collision priority or area codes.
-    template<class Emit> void sphere_each(Vec3 center,double radius,Emit emit)const{
+    template<class Emit> void sphere_each(Vec3 center,double radius,Emit emit,std::optional<double> slopeFloorMinY={})const{
         if(!(radius>0)||!std::isfinite(radius)||!finite(center)||nodes_.empty())return;
         auto accept=[&](const detail::Box& box){return box.near(center,radius);};
         auto visit=[&](auto i){const auto& t=triangles_[i];
@@ -217,11 +228,18 @@ public:
             Vec3 pt=detail::closest(center,t), delta=center-pt;
             double dist=length(delta);if(!(dist<radius))return;
             Vec3 n=dist>1e-12?delta/dist:t.normal/length(t.normal);
-            emit(SphereHit{pt,t.normal,n*(radius-dist),radius-dist,t.face,t.object,t.material});};
+            double depth=radius-dist;
+            // 推定: Roll 制御の坂区分を適用範囲とする。Collider 自体の閾値は未確認。
+            // push は壁などの幾何近似用に残し、床の法線押しに使う depth を補正する。
+            if(slopeFloorMinY && t.normal.y>=*slopeFloorMinY && t.normal.y<std::cos(10.*std::acos(-1.)/180.)){
+                depth=detail::playerSphereDepth(t,pt,delta,radius);
+                if(depth<=0.)return;
+            }
+            emit(SphereHit{pt,t.normal,n*(radius-dist),depth,t.face,t.object,t.material});};
         walk(0,accept,visit);
     }
-    std::vector<SphereHit> sphere(Vec3 p,double r)const{
-        std::vector<SphereHit> out;sphere_each(p,r,[&](auto h){out.push_back(h);});
+    std::vector<SphereHit> sphere(Vec3 p,double r,std::optional<double> slopeFloorMinY={})const{
+        std::vector<SphereHit> out;sphere_each(p,r,[&](auto h){out.push_back(h);},slopeFloorMinY);
         std::sort(out.begin(),out.end(),[](const auto& a,const auto& b){
             if(a.depth!=b.depth)return a.depth>b.depth;
             return a.object!=b.object?a.object<b.object:a.face<b.face;});return out;

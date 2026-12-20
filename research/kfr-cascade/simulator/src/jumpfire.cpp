@@ -65,7 +65,8 @@ Sample atPose(const kfrgeo::Mesh& mesh, Vec p, Orientation pose,Form form, Diagn
     std::array<std::vector<kfrgeo::SphereHit>,2> sh;
     for(int k=0;k<(form==Form::Mini?1:2);++k){
         const double height=k?105:(form==Form::Mini?55:65);
-        sh[k]=mesh.sphere(qf(add(p,rotate(pose,{0,height,0}))),55.);
+        sh[k]=mesh.sphere(qf(add(p,rotate(pose,{0,height,0}))),55.,
+                          form==Form::Mini?std::optional{cos_floor}:std::nullopt);
         if(!sh[k].empty())out.regular=true;
     }
     for(int i=0;i<3;i++){
@@ -108,6 +109,7 @@ Sample atPose(const kfrgeo::Mesh& mesh, Vec p, Orientation pose,Form form, Diagn
                 const double dx=r.point.x-center.x,dz=r.point.z-center.z;
                 const bool supports=k==0 && (dx*dx+dz*dz<=14.5*14.5 ||
                        (supportN && r.point.y<=ysum/supportN+25.));
+                // PlayerCollider::calcResultVecSphere → SphereHitInfo::calcFixVectorNormal
                 if(supports){mergePush(mul(r.normal,r.depth),lo,hi);
                     if(!out.floor||r.depth>out.record_depth){
                         out.face=r.face;out.object=r.object;out.record_depth=r.depth;
