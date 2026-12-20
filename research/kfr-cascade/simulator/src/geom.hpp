@@ -109,7 +109,10 @@ inline float f32(std::istream& in){
 inline F3 read3(std::istream& in){return {f32(in),f32(in),f32(in)};}
 } // namespace detail
 
+// The shallow-slope mode is calibrated only for seeded Mini roll trials.
+enum class MiniFloor { SteepOnly, AllInclines };
 class Mesh {
+    MiniFloor miniFloor_=MiniFloor::SteepOnly;
     std::vector<detail::Transform> transforms_;
     std::vector<detail::Prism> prisms_;
     std::vector<Triangle> triangles_;
@@ -179,10 +182,11 @@ class Mesh {
     }
 public:
     Mesh()=default;
-    static Mesh load(const std::filesystem::path& path){
+    static Mesh load(const std::filesystem::path& path, MiniFloor mode=MiniFloor::SteepOnly){
         std::ifstream in(path,std::ios::binary);char magic[8];
         if(!in.read(magic,8)||std::memcmp(magic,"KFRKCL1",8))throw std::runtime_error("not a KFRKCL1 mesh; run geometry_export.py");
-        Mesh m;uint32_t objects=detail::u32(in);if(!objects||objects>65536)throw std::runtime_error("bad KFRKCL1 object count");
+        Mesh m; m.miniFloor_=mode;
+        uint32_t objects=detail::u32(in);if(!objects||objects>65536)throw std::runtime_error("bad KFRKCL1 object count");
         for(uint32_t oi=0;oi<objects;++oi){
             auto id=detail::u32(in),num=detail::u32(in);
             if(id!=oi||!num||num>2000000||m.prisms_.size()+num>2000000)throw std::runtime_error("bad KFRKCL1 object");
@@ -231,7 +235,8 @@ public:
             double depth=radius-dist;
             // 推定: Roll 制御の坂区分を適用範囲とする。Collider 自体の閾値は未確認。
             // push は壁などの幾何近似用に残し、床の法線押しに使う depth を補正する。
-            if(slopeFloorMinY && t.normal.y>=*slopeFloorMinY && t.normal.y<std::cos(10.*std::acos(-1.)/180.)){
+            const double upper=miniFloor_==MiniFloor::AllInclines ? 1. : std::cos(10.*std::acos(-1.)/180.);
+            if(slopeFloorMinY && t.normal.y>=*slopeFloorMinY && t.normal.y<upper){
                 depth=detail::playerSphereDepth(t,pt,delta,radius);
                 if(depth<=0.)return;
             }
