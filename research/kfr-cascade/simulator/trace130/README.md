@@ -43,7 +43,7 @@ TSV-TAS-2-GUI で STAS に変換したもの（元の `KFRCascade5.stas` は変�
 | kind | フック（1.3.0 offset、1.0.0 名） | w の中身 |
 |---|---|---|
 | UcIn / UcOut | `PlayerColliderHakoniwa::updateCollider` 0x3d7eb0 入口/出口 | In: 要求移動 0–2、開始位置 3–5、姿勢 Matrix34 6–17、状態 13–25。Out: 戻り値 0–2、状態 3–15 |
-| ColIn / ColOut | `PlayerCollider::collide` 0x3d2f30 | In: 移動 0–2、開始位置 3–5、前回姿勢 Matrix34 6–17、keeper 半径 18、scale 19、fast/recovery flag 20、前回 size 21、連続接地 22、床深さ 23。Out: 戻り値 0–2、状態 3–15、今回姿勢 16–27 |
+| ColIn / ColOut | `PlayerCollider::collide` 0x3d2f30 | In: 移動 0–2、開始位置 3–5、前回姿勢 Matrix34 6–17、keeper 半径 18、scale 19、fast/recovery flag 20、前回 size 21、連続接地 22、床深さ 23。Out: 戻り値 0–2、状態 3–15、今回姿勢の先頭10語 16–25（128バイトのレコードに収まる範囲。完全な終端姿勢は FcpOut を参照） |
 | FcpIn / FcpOut | `PlayerCollider::findCollidePos` 0x3d3b30 | In: SpherePoseInterpolator 0x0–0x4c（19語）、curr/prev 19–20。Out: 結果 0、step/curr/prev 1–3、掃引姿勢 4–15、flag 16 |
 | ArrowOut | `CollisionShapeInfoArrow::calcWorldShapeInfo` 0x39d900 出口（collide 中だけ） | leg 0、scale 1、world 始点/終点/ベクトル 2–10、margin 11、行列 12–23、名前 24–25（8文字） |
 | CbIn / CbOut | `CollisionMultiShape::callbackFromServer` 0x39ca20（collide 中だけ） | In: KCPrismData 生 0–4、header ポインター 5–6、prism ポインター 7–8、header 生 9–16、通常/支持の結果数・shape index 17–19、scale 20。Out: 結果数 0–2 |
@@ -62,6 +62,7 @@ KCL の添字の起点（0 か 1 か）はまだ照合していない `[要再�
 
 元ソース: 1.3.0 の関数対応とメンバーオフセットは 1.0.0（OdysseyDecomp の名前、
 [Collision PR](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1404)）との命令照合と、
+SMO 1.3.0 の Ghidra による解析結果に基づく。
 フックは非公開の LunaKit `port/smo130` の [計測フック](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a1a2331/src/smo-tas/KfrTrace130.cpp)。
 
 ## 追加計測（6本）
