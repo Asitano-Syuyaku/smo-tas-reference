@@ -63,3 +63,9 @@ KCL の添字の起点（0 か 1 か）はまだ照合していない `[要再�
 元ソース: 1.3.0 の関数対応とメンバーオフセットは 1.0.0（OdysseyDecomp の名前、
 [Collision PR](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1404)）との命令照合と、
 フックは非公開の LunaKit `port/smo130` の [計測フック](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a1a2331/src/smo-tas/KfrTrace130.cpp)。
+
+## 追加計測（6本）
+
+6本（base8・sj1・rc232・sj5・rc138・rcL）の入力とカメラ（296〜480F）と、Collider（472〜480F）は [6本の計測](routes/README.md) にある。
+成功3本は476Fの最初の掃引で LegFront が通常当たり（深さ20.0003〜20.0004）、失敗3本は支持当たりだけ。
+RC 中のスティックがワールド方向に変換されるのは `rs::isOnGround` が真のフレームだけ（296〜412Fで9回）。

@@ -49,6 +49,6 @@ F331–335 で「衝突から返る法線・slide controller の旧法線・hop 
 
 ## 取得済み
 
-B の `base8` と `rc138` の472〜480Fは [1.3.0 Collider 計測](trace130/README.md) にある。
+B は6本すべて取得済み（[1.3.0 Collider 計測](trace130/README.md)、[6本の計測](trace130/routes/README.md)）。
 476F の最初の掃引で LegFront が通常当たり（深さ20以上）になるかどうかで、Run に移るかが分かれた。
-`rc232`・`sj5` と g15 の A は未取得。
+g15 の A（F331–335 などの SlopeSlideControl 内部の値）は未取得。296〜480F の入力とカメラは取得済み。
