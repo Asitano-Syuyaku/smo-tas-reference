@@ -120,3 +120,21 @@ Bike EX MODが設定上オフでも2f停止とJump不成立が再現した。今
 - actor表の `published_*` と `mario_state` はLunaKitの公開値。各actorのnerve・step・座標と入力、stop・delay、GlobalRandomの4語はwatchから直接取得した。進行中のMarioの直接座標は通常、次の公開frameの座標と一致する。F10412〜10415付近には欠測と更新時点のずれがある。最終行は一時停止中。乱数は比較用に保存し、因果関係は未検証。
 - sensor表の座標は各行の読み取り時点での中心。接触リストを作った時点とずれる場合がある。`count` は全センサーの接触数。`contacts` はCappyのAttack・SpiralTail1〜5とセノビーのBody・SwoonBodyの8個だけ取得し、順に「|」で区切った。他の16個の空欄は未取得。同名の別個体は区別できない。
 - 前の1.3.0詳細走行と重なる362件はMarioの公開state・座標・速度・向き、Aのtrigger・hold、stop・delayが一致。Cappyの直接座標も、前走だけが一時停止したF10765を除く361件で一致した。
+
+## 両版の比較 — F10638の接触と反射
+
+[1.0.0のactor・入力・乱数](forest-tower-actors-100.csv)と[1.0.0のHitSensor](forest-tower-sensors-100.csv)を、上の1.3.0と同じ項目で記録。F10403〜10723のうち両版で欠測したF10413を除く320件、センサーは各24個。以前の1.0.0の詳細ログとも共通309件でMarioの公開state・座標・速度・向きとstop・delayが一致した。
+
+**同じF10638でCappyのAttackに同じ順序でBody、SwoonBodyが並んだが、1.0.0だけがその行でReboundになった。** ここで判定できるのは接触リストに入った時期と反応の差まで。攻撃メッセージの受理条件や更新順がどこで違うかは未確認。
+
+| 直接読み取りの行 | 1.0.0 | 1.3.0 |
+|---|---|---|
+| F10637 | ThrowSpiral、Attackの接触数0 | 同左 |
+| F10638 | Rebound、セノビーのvY +26.1、stop / delay = 2 / 2 | ThrowSpiral継続、セノビーのvY −10、stop / delay = −1 / 0 |
+| F10640 | A triggerあり、停止1f目、MarioはSpinCap | 同じA triggerでMarioがJumpへ |
+| F10644 | CappyはReturn、停止解除済み | Rebound、セノビーのvY +26.1、stop / delay = 2 / 2 |
+| F10659 | MarioはSpinCap | Mario・Cappy・セノビーがHack |
+
+- F10637までの共通234件で24個のセンサーの記録項目が全て一致した。F10637でAttackとBodyの中心間距離は両版とも189.669u、半径の和は190u。座標と接触リストの更新時点が違うため、これだけで判定の実行時点は特定できない。F10638のセノビー側のBodyとSwoonBodyは1.0.0で接触数0、1.3.0で2と3。Cappy側とは記録が非対称になる。
+- F10637までCappyとセノビーの位置・速度、Cappyの回転、GlobalRandomの4語も一致。F10638で初めてこれらが分かれる。同一frame内の乱数消費順は未計測。F10414は直接読み取りのMarioのX・ZとCappyのstepに一時差があり、翌行には解消している。
+- 全320件でNpadのhold・trigger、STASのボタン、左stickが一致した。両版で帽子ヒット・帽子反射ヒットの設定はstop 2、hit effect用の停止が有効。入力のずれや停止時間の設定差は見つからなかった。ゲーム本体とLunaKitの版別処理は独立に変更していないので、どちらが反応差を生んだかは未確定。
