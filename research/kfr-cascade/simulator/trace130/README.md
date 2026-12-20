@@ -62,4 +62,4 @@ KCL の添字の起点（0 か 1 か）はまだ照合していない `[要再�
 
 元ソース: 1.3.0 の関数対応とメンバーオフセットは 1.0.0（OdysseyDecomp の名前、
 [Collision PR](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1404)）との命令照合と、
-フックは非公開の LunaKit `port/smo130` の `src/smo-tas/KfrTrace130.cpp`（未コミット）。
+フックは非公開の LunaKit `port/smo130` の [計測フック](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a1a2331/src/smo-tas/KfrTrace130.cpp)。
