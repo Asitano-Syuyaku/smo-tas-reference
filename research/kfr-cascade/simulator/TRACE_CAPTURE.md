@@ -46,3 +46,9 @@ F331–335 で「衝突から返る法線・slide controller の旧法線・hop 
 メモリに貯め、区間終了後にまとめて出力する。各行に `watch_frame`、`phase`、掃引の
 `retry_index` と `substep_index`、`leg_id` を付ければ既存CSVと突き合わせられる。
 フックを入れた状態でも、元の watch の位置・速度・状態が非計測版と一致することを先に確認する。
+
+## 取得済み
+
+B の `base8` と `rc138` の472〜480Fは [1.3.0 Collider 計測](trace130/README.md) にある。
+476F の最初の掃引で LegFront が通常当たり（深さ20以上）になるかどうかで、Run に移るかが分かれた。
+`rc232`・`sj5` と g15 の A は未取得。
