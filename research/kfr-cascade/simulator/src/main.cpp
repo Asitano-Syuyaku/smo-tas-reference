@@ -56,7 +56,7 @@ static std::ostream& emit(std::ostream& o, const State& s) {
              << s.v.x << ',' << s.v.y << ',' << s.v.z << ',' << s.facing << ','
              << mot::state_name(s) << ',' << s.contacts.floor << ',' << rock << ','
              << corr.x << ',' << corr.y << ',' << corr.z << ',' << s.qt << ','
-             << valid << ',' << s.landed << ',' << s.jumpfire << ',' << s.contacts.consecutive << ',' << s.contacts.face << ',' << s.contacts.object << ',' << s.jump_stage << ',' << s.contacts.normal.x << ',' << s.contacts.normal.y << ',' << s.contacts.normal.z << '\n';
+             << valid << ',' << s.landed << ',' << s.jumpfire << ',' << s.contacts.consecutive << ',' << s.contacts.face << ',' << s.contacts.object << ',' << s.jump_stage << ',' << s.contacts.normal.x << ',' << s.contacts.normal.y << ',' << s.contacts.normal.z << ',' << s.view_yaw << '\n';
 }
 
 static unsigned end_frame(const in::Timeline& pad, unsigned requested) {
@@ -86,7 +86,7 @@ static void trace(const kfrgeo::Mesh& mesh, const std::string& tsv, const std::s
     // Buffer the small trace so a failed simulation never publishes a partially valid trace.
     std::ostringstream csv;
     csv.imbue(std::locale::classic());
-    csv << std::setprecision(12) << "frame,x,y,z,vx,vy,vz,facing,state,floor,rock,correction_x,correction_y,correction_z,qt_roll,physical_valid,landed,jumpfire,floor_consecutive,floor_face,floor_object,jump_stage,floor_nx,floor_ny,floor_nz\n";
+    csv << std::setprecision(12) << "frame,x,y,z,vx,vy,vz,facing,state,floor,rock,correction_x,correction_y,correction_z,qt_roll,physical_valid,landed,jumpfire,floor_consecutive,floor_face,floor_object,jump_stage,floor_nx,floor_ny,floor_nz,view_yaw\n";
     run(mesh,pad,profile,end_frame(pad,end),[&](const auto& s){emit(csv,s);});
     if (output == "-") {
         if (!(std::cout << csv.str())) throw std::runtime_error("stdout write failed");

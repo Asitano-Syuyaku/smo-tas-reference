@@ -160,8 +160,8 @@ Timeline parse_stream(std::istream& source,bool strict_course) {
     if(strict_course) {
         if(frames.size()<=412) throw std::invalid_argument("course script ends before frame 412");
         for(std::size_t f=1;f<frames.size();++f)
-            if(frames[f].mode!=(f<412?StickMode::Normal:StickMode::Absolute))
-                throw std::invalid_argument("KFRCascade5 needs Normal F1..411, Absolute from F412; mismatch at F"+std::to_string(f));
+            if(f>=412 && frames[f].mode!=StickMode::Absolute)
+                throw std::invalid_argument("KFRCascade5 needs Absolute from F412; mismatch at F"+std::to_string(f));
     }
     return frames;
 }
