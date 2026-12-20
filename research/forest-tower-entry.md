@@ -54,3 +54,15 @@
 - 1.3.0の2走とはそれぞれ309件を比較。F10640までの237件は一致し、F10641からF10712までの72件で差が出た。今回もF10640の値がF10641〜10642で繰り返され、F10643で移動を再開した。SpinCapのままF10660を通過し、F10672にRunHakoniwa2D3Dに入った。
 
 Bike EX MODが設定上オフでも2f停止とJump不成立が再現した。今回の比較ではversionごとに結果が分かれたが、停止を起こしたイベントや過去の1.0.0成功時との条件差は未特定。
+
+## F10641〜10642のヒットストップ仮説
+
+[推定] 1.0.0の停止中もLunaKitのframeとheartbeatは1ずつ進む。F10640のゼロでない速度を保ったまま座標が2f変わらず、F10643に1.3.0のF10641と同じ位置・速度・Facingへ進む。表示データの重複だけでは、復帰後もJumpに入らない点を説明できない。
+
+[実装確認] LunaKitの `RunTasHook` はsequence更新前に状態を公開し、`RunTasHookScene` はscene本体のmovementより先にTASを処理する。`STAS::exeUpdate` は毎回triggerを消し、新規の押下だけを `buttons & ~previous` で立ててframeを進める。STASのF10640に指定したAの押し始めは、通常の1倍速なら表示F10641に反映される更新に当たる。
+
+[Game code 1.0.0 / 推定] MASTER §29.6のscene stop中はMarioの入力読み取りが止まる。この2fに該当すれば、更新再開時にはAがholdだけになってJumpが出ない。stop 2・delay 2の単独要求なら、表示F10639に反映された更新でのhitが候補。Cappyの帽子ヒット・反射ヒットにこの設定があるのは1.3.0のromfs資料で、今回の1.0.0の反応名・要求元は未確認。
+
+判別にはF10638〜10644のscene更新前の `SceneStopCtrl` のstop・delay、Marioの更新有無、Aのtrigger・holdを同時に記録する。Aの押し始めだけをSTAS F10642へ遅らせてJumpが戻るかも比較できるが、入力変更だけでは停止原因を特定できない。
+
+元ソース: [LunaKitの状態公開](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/main.cpp#L588-L606) / [scene更新順](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/main.cpp#L187-L230) / [trigger生成](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/smo-tas/STAS.cpp#L526-L535) / [STASのframe進行](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/smo-tas/STAS.cpp#L744-L778) / [1.0.0のscene stop解析](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/scene-stop/hitstop.md)
