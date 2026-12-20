@@ -6694,7 +6694,9 @@ for (n = 0; ; n++) {
 
 [実行log 1.3.0] 森の国のBackflip型2例とTriple Moon Clipの1例では、本体位置が大きく変化した次の更新に、本体XYZを保ったままFootからHeadへの軸が鉛直に戻った。3例とも位置が変化した行から208fにわたり本体XYZが一定だった。Triple Moon ClipではF8370→8371に本体がX方向へ+80.11u動き、センサー軸が鉛直から89.12°傾いた。F8371→8372の直立時はHead中心がX方向へ+109.98u移動した。これはセンサー中心の移動量で、壁への侵入量は未計測。
 
-元ソース: [Backflip型の上昇中と下降中の比較](research/moon-clip-forest.md#130での再走と直立の時期) / [Triple Moon Clipの本体移動と直立](research/tmc-forest.md#130の再走と横方向の移動)
+[実行log 1.3.0] ForestWorldWaterExStageのTriple Moon Clipも、上のForestWorldHomeStageと同じく本体のJump step 32の次にSpinCap step 0へ移った。このときのvYはそれぞれ−6と−20。次の更新でFoot→Head軸は両例とも鉛直から約89.12°傾き、本体のYはそれぞれ+86.41uと+86.46u動いた。今回は主に−Z方向へ移動し、208fの座標固定後、最初の2更新でXは元に戻り、Zの変位は残った。両例で一致したstepが必須かは未確認。
+
+元ソース: [Backflip型の上昇中と下降中の比較](research/moon-clip-forest.md#130での再走と直立の時期) / [Triple Moon Clipの本体移動と直立](research/tmc-forest.md#130の再走と横方向の移動) / [TMCの2地点比較](research/tmc-forest.md#水中ステージでの再走とtmcの比較)
 
 元ソース: [SMO Wiki「Moon clip」](https://smo.wiki/Moon_clip) / [Triple Moon Clipの入力と場所別の違い](https://goryuyaodyssey.hatenablog.com/entry/2023/05/23/193826) / [LunaKit RE（空中CTの位置補正）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9809-L9974) / [取得開始](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/24bdcf3/research/re/re-batch2/player-physics/s/exe/startDemoShineGet.s) / [速度リセット](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/24bdcf3/research/re/re-batch2/player-physics/s/exe/startPlayerPuppet.s) / [森の国の観測条件](research/moon-clip-forest.md)
 
