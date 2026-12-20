@@ -8027,7 +8027,9 @@ bool isStop() { return mDelayFrames == 0 && mStopFrames > 0; }
 
 **森の塔でのA入力と2f停止** [実測 1.0.0、yuzu + LunaKit]。RE裏付け: 一致（delay 2、stop 2の更新順）。ForestWorldTowerStageで、停止1f目にNpadのAがtrigger・holdともに1、2f目と解除時にはtrigger 0・hold 1だった。Marioは公開F10641〜10642で位置が止まり、F10643にSpinCapのまま移動を再開した。この例ではAの押し始めが停止に重なり、押し続けてもJumpに移らなかった。停止を要求したactorは未特定。
 
-元ソース: [森の塔の計測条件とframeの対応](research/forest-tower-entry.md#100の停止カウンターとa入力の実測) / [停止カウンターと入力の実測値](research/forest-tower-hitstop-100.csv) / [LunaKitのtrigger生成](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/smo-tas/STAS.cpp#L526-L535)
+[実行log 1.3.0] 同じ塔の再走では、Aのtriggerは1.0.0と同じ公開F10640の行で立ち、F10641でJumpに入った。stop / delay が2 / 2になったのはF10644（1.0.0はF10638）。Marioの公開座標はJump中のF10647〜10648に2f止まった。両走で停止時期に6fの差があったが、同じactorが停止を要求したかは未確認。
+
+元ソース: [1.3.0の停止・入力・Cappy座標](research/forest-tower-hitstop-130.csv) / [森の塔の計測条件とframeの対応](research/forest-tower-entry.md#100の停止カウンターとa入力の実測) / [停止カウンターと入力の実測値](research/forest-tower-hitstop-100.csv) / [LunaKitのtrigger生成](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/smo-tas/STAS.cpp#L526-L535)
 
 ### 29.7 メニュー / スナップショット / デモの開始判定順
 
