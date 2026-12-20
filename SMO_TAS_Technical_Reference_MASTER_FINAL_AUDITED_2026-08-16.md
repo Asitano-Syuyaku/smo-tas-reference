@@ -4646,7 +4646,7 @@ GP を入れた frame の処理で vY がちょうど 24 になっているの�
 
 **TT＋fs は通常 CB より踏み切りが 25f、頂点到達が 22f 早く、頂点が 9.45u 低い。** fs は CT+2 に帽子が壁の手前 60u に止まり、CT+4 の HipDrop で帽子との水平差が 164.74u。床から 681.66u の位置から 300u 上がる。通常 CB は Dive 開始の次から左 6f、前 9f、後ろの順に入れ、CT+29 に水平差が 0.34u まで縮む。760.11u からの上昇は 231u で、踏み切り位置の差 78.45u のうち 69u を fs が取り戻す。
 
-RE裏付け: 一致（§10.2.1・§10.4 の GP Start 中の通常 CB と vY 24 が整合）。Discord の 22f と一致するのは頂点到達差。報告の約 10.1u とは約 0.65u 差があり、動画と同一の入力・地形・計時区間かは未確認。比較相手にも依存する。DevTestShapesStage の通常 Y では TJ+96 に 964u で、fs の方が 17.66u 高かった。同ステージの TT＋Dive で GP を CT+3 と +4 にした例はどちらも CT+32 に跳ねたが、後者は Dive が 1f 短く、頂点が 917.59u から 931.19u に上がった。
+RE裏付け: 一致（§10.2.1・§10.4 の GP Start 中の通常 CB と vY 24 が整合）。Discord の 22f と一致するのは頂点到達差。頂点の高さの差は fs と通常 CB の両方の入力をどこまで最適化したかで変わる。Discord の約 10.1u と今回の 9.45u はそれぞれの入力例での比較値。実際、Bike EX で通常 CB の壁距離を 492u に固定し、Dive 後に左へ 6f 入れると、横補正なしの 979.11u から 991.11u まで頂点が 12u 上がった。DevTestShapesStage の通常 Y では TJ+96 に 964u で、fs の方が 17.66u 高かった。同ステージの TT＋Dive で GP を CT+3 と +4 にした例はどちらも CT+32 に跳ねたが、後者は Dive が 1f 短く、頂点が 917.59u から 931.19u に上がった。
 
 元ソース: [Bike EX と DevTestShapesStage の比較条件](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cdf3fbe/research/fs/README.md)、[Bike EX の座標・state](research/fs/bike.csv)、[TJ 10f 保持の比較](research/fs/tj10.csv)、[Dive 開始時刻の比較](research/fs/regular.csv)
 
