@@ -16,7 +16,7 @@ struct Sensor {
 struct Pad {
     StickMode mode = StickMode::Normal;
     std::int16_t lx = 0, ly = 0;
-    bool a=false, b=false, y=false, zl=false, plus=false;
+    bool a=false, b=false, x=false, y=false, zl=false, plus=false;
     bool shake=false; // KFR motion pulse requested, NOT evidence the game accepted a gesture.
     Sensor left{}, right{};
     double strength() const; // raw stick magnitude normalized to 32767; unit-clamped.

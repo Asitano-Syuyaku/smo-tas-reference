@@ -267,11 +267,11 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
     const double r=cs(pad.strength(),0.,1.);
     Control c{bool(hd)&&r>=.1,hd?*hd:0.,r,hd?axis(*hd)*r:Vec{}};
     if(!c.active)c.stick=Vec{};
-    const bool held=pad.a||pad.b,jedge=held&&!(prev.a||prev.b),yedge=pad.y&&!prev.y;
+    const bool held=pad.a||pad.b,jedge=held&&!(prev.a||prev.b),cap_edge=(pad.x&&!prev.x)||(pad.y&&!prev.y);
     // Script motion pulse peaks one tick later in the game's swing analyzer.
     const bool swing=prev.shake;
     s.jump_buffer=jedge?5:max(0,s.jump_buffer-1);
-    s.cap_buffer=(swing||yedge)?5:max(0,s.cap_buffer-1);
+    s.cap_buffer=(swing||cap_edge)?5:max(0,s.cap_buffer-1);
     s.landed=s.jumpfire=s.qt=s.rock=false;
     Vec n=s.contacts.floor?s.contacts.normal:up;
     // GroundMoveControl::updateNormalAndSnap: snapping changes the *motion
@@ -332,7 +332,7 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
             s.v=f*fw+lateral-n*3.;
             if(mag(f*fw+lateral)<=3.5){s.v.x=0.;s.v.z=0.;}
             updatePose(s,n,getFront(s));
-            if(pad.zl&&s.contacts.floor&&(yedge||swing))begin_roll(s,n,s.last_was_triple);
+            if(pad.zl&&s.contacts.floor&&(cap_edge||swing))begin_roll(s,n,s.last_was_triple);
             else if(!pad.zl)phase(s,Phase::Run);
             break;}
         case Phase::Rolling:{
@@ -340,7 +340,7 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
             roll_update(s,c,n,support);
             // RC uses a jump edge plus a current/buffered cap trigger; ordinary shakes alone boost.
             if(jedge && s.cap_buffer && support){phase(s,Phase::SpinCap);s.rc_motion=swing||prev.shake||pad.shake;s.jump_buffer=s.cap_buffer=0;s.rolling_hop=false;}
-            else if(pad.zl && s.contacts.floor && (yedge||swing)){
+            else if(pad.zl && s.contacts.floor && (cap_edge||swing)){
                 if(s.roll_age>=15)boost(s,n,swing);
                 s.press_gap=0;
             }else if(!pad.zl && support && s.roll_age>=45)phase(s,Phase::Run);

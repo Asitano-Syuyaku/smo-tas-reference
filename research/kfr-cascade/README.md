@@ -1,5 +1,7 @@
 # KFRCascade5 レース開始から QT Roll までの引き継ぎ
 
+[Jumpfire から fs 前の岩までの入力条件と yuzu 試走結果](jumpfire-to-rock.md) に最新の比較を記載。
+
 対象は SMO 1.3.0 の WaterfallWorldHomeStage、scenario 5 のノコノコレース。このコースの最初の QT Roll までを高速に探索し、yuzu と LunaKit で上位候補を確認する。
 
 **現在できること**　SJ 直前の実測状態から岩の接触候補と TJ 着地を試算し、実測に基づく候補をレース開始前から再生できる TSV にする。初動・RCJ の物理、接地の持続、Run の厳密な移動、QT Roll 初速予測は未完成。QT は実測との比較と入力生成まで。[次の実装順と判定基準](#次の実装順) を参照。

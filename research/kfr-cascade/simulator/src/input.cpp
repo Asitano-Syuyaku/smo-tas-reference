@@ -76,6 +76,7 @@ void token_to_pad(Pad& p,const std::string& token,bool independent) {
     if(token.empty()) return;
     if(token=="a") p.a=true;
     else if(token=="b") p.b=true;
+    else if(token=="x") p.x=true;
     else if(token=="y") p.y=true;
     else if(token=="zl") p.zl=true;
     else if(token=="+" || token=="plus") p.plus=true;

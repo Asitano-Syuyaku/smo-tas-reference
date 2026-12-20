@@ -26,6 +26,9 @@ int main(int argc,char**argv) {
         check(v[1].heading(80.)==80. && v[2].heading(80.)==350., "normal camera frame");
         check(!v[4].heading(1.) && v[4].strength()==0., "no invented neutral heading");
         auto p=parse("1\tls(226.70529)\n")[1];check(p.lx==-22470 && p.ly==-23849, "quantized reference");
+        const auto held=parse("1\ty\tzl\n1\ty\tzl\tx\n1\ty\tzl\n");
+        check(!held[1].x && held[2].x && held[2].y && held[2].zl && !held[3].x && held[3].y,
+              "X boost while holding Y");
         auto s=parse("$independent_gyro = true\r\n1\t+\tal(3;3;0)\tgl(0;0;0;-3;-3;0)\n1\tm-uu\tb\n1\t\n");
         check(s[1].left.accel[0]==3 && s[1].left.gyro[1]==-3 && s[1].right.gyro[0]==0 && s[1].plus && s[1].shake,"independent left motion");
         check(s[2].left.gyro[0]==-2 && s[2].right.gyro[0]==-2 && s[2].b && !s[2].plus,"both motion; new buttons");
