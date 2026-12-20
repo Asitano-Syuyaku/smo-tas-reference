@@ -5621,6 +5621,19 @@ alongVectorNormalH(v, n_old, n_new):
 
 元ソース: [bulk `rs::calcGroundNormalExceptJustLandOrGravityDir`（L102850–102883）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L102850-L102883) / [re100_all.c `PlayerCollider::collide`（velocityを書かない）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3004-L3270)
 
+**滝の国のJumpfire → 高速TJ → QT Roll** [実行log 1.3.0]。yuzu / LunaKit の `WaterfallWorldHomeStage`、scenario 5、KFRCascade5 の例。以下はwatchのframe番号。442fにRCJのBを1f、473fにDouble JumpのBを1f入れる。476fは上昇中（vY 18、水平速度23.82 u/fr）で、坂に当たって478fにはRunで30.41 u/frになる。479fにTJを入力すると、480fはvY 25、水平速度24.00 u/fr。坂で得た30.41 u/frがそのまま空中に残るわけではない。
+
+| TJのB保持 | 最高点Y | 519fのY | Y=1000の足場への到達 |
+|---|---:|---:|---|
+| 7f（479〜485f） | 1002.01 | 966.01 | 513fには既にY=999.01。足場の側面に当たり520fに水平速度5.91 u/fr |
+| 8f（479〜486f） | 1027.01 | 999.01 | 520fにY=1000、521fにRun、522fにSquat、523fにRolling |
+
+比較の2本は486fのBだけを変えた。7fでも最高点は足場より高いが、この踏み切り位置と進路では縁までの水平距離が足りない。別の進路での最短保持は未確認。
+
+8fのまま、Absolute Joystickで487〜516fを121°、517〜518fを強さ0.11の267.1°、519〜520fを強さ0.11の325.12°、521〜522fを133.1°に調整した。522fはZL、523fはneutralでZL＋Y。522fの水平速度は22.60 u/fr、523fのQT Roll初速は調整前の26.52から28.83 u/frになった。524fはvY 10.5で浮く。
+
+元ソース: [滝の国のwatch抜粋（7・8はB保持の比較、8-QTは調整後）](research/qt-roll/cascade.csv)
+
 ### 15.3 variants / Discord shorthand
 
 Discord logでは `SJF / DJF / TJF / CRJF / RCJF` 等の略号が使われるほか、Vaultfire / Divefireが区別される。**これらの略号の正式な展開形は手元Wiki abbreviation listにないため、この資料では推測して固定しない**。名称が確認できるまではraw Discord labelとして扱う。
