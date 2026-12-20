@@ -1,0 +1,19 @@
+<properties>
+<version>2.2.0</version>
+<mode>CALCULATE</mode>
+<initialMovementCategory>RCV</initialMovementCategory>
+<initialMovementName>Motion Cap Throw RCV</initialMovementName>
+<initialHorizontalSpeed>29.94</initialHorizontalSpeed>
+<calculateUsing>INITIAL_ANGLE</calculateUsing>
+<initialAngle>270</initialAngle>
+<initialAngleGiven>true</initialAngleGiven>
+<targetCoordinatesGiven>false</targetCoordinatesGiven>
+<durationFrames>true</durationFrames>
+<initialFrames>82</initialFrames>
+<rightVector>false</rightVector>
+<midairPreset>None</midairPreset>
+<cameraType>ABSOLUTE</cameraType>
+<scriptType>2</scriptType>
+<coyoteType>NONE</coyoteType>
+<framesMoonwalk>0</framesMoonwalk>
+</properties>
