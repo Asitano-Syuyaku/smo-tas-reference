@@ -1,0 +1,30 @@
+// BikeSteelExStage 1 / +X / Spinpound RC / True-backward (270 deg) Moonwalk TJ / DJ 10f hold (vY=-33.0, vH=24.00000)
+// 1 ULP boundary: start_x = -42007.26171875 succeeds (X_land = -39963.54688, X_TJ = -39843.54688, vY = 25), -42007.2578125 fails (WallCatch)
+/absStick on
+/tp -42007.26171875 10002 -15867.742 90
+$initial_joystick_angle = 0
+$frames_y = 15
+$rc_angle = -244.58
+5
+1	ls(0)
+18
+12	ls(90)/ls(180)/ls(270)/ls(0)
+6
+1	b
+2
+3	zl
+5	zl	ls(0)
+1	zl	y	ls(0)	m-u
+1	a
+1		y	ls($rc_angle)
+6		y	[# + 1] ls($initial_joystick_angle)
+1	a	y
+22		y
+1		y	ls(.11; -90)
+1		y	ls(.11; -5)
+1		y	ls(.1196; 90)
+11	a	y
+36	[# + $frames_y] y
+$motion_offset = 0
+6	[5] | b
+11

@@ -1135,6 +1135,46 @@ RE裏付け: 一致（§3.7 の水平速度保持と重力 3、§4.5.1 の Backw
 
 元ソース: [VC の Moonwalk triple テンプレート](https://github.com/xiivler/vector-calculator/blob/78e789015dc600816908d6b8a64ff3ef64fd062c/Templates/moonwalk-triple.tsv)、[＋X の再生入力](research/moonwalk/moonX.tsv)、[3設定の成功・落下比較](research/moonwalk/bike-x.csv)
 
+#### 3.6.3 Moonwalk接地限界の理論式（足矢印・30u掃引・前後比較・TJ後Vectoring）
+
+[Game code 1.0.0]（§20.9 の足矢印 3 本・刻み幅 30、`PlayerCollider::moveCollide`）+ [実測 1.0.0]（yuzu + LunaKit、改造 BikeSteelExStage、scenario 1、+X 方向、1 ULP = `1/256 u` 精度）。
+
+**接地限界と踏み切り上限の式**: 直線の縁（実効端 $X_{\text{edge,eff}}$）から進行方向へ飛び出しつつ最終接地 frame に着地判定を取る条件は、3 本の足矢印（中心から半径 30・120° おき、1 本は `LegFront`）と、1 刻み 30u の掃引（`SpherePoseInterpolator`）の 2 つで決まる。
+
+```text
+X_land_max = X_edge_eff + 30 * cos(alpha) + delta_x_rem
+X_TJ_max   = X_land_max + 5 * vH                            // 5f Moonwalk（水平減速なし）後
+
+alpha = min_{k in {0,1,2}} |(Facing + 120°*k) - (Dir + 180°)|   // 進行逆方向へ最も伸びる矢印との角差 (0°..60°)
+delta_x_rem = vH * (1 - 30 / sqrt(vH^2 + vY^2))                 // 条件: sqrt(vH^2 + vY^2) > 30 かつ第1刻みで床に食い込むこと
+```
+
+- **30u 掃引の残りボーナス（$\Delta x_{\text{rem}}$）の成立条件**: 最終接地 frame の移動距離 $\sqrt{v_H^2 + v_Y^2}$ が 30 を超えると 2 刻みに分かれる。第 1 刻み終了時の足元高度 $Y_{\text{step1}} = Y_{\text{prev}} - |v_Y| \cdot \frac{30}{\sqrt{v_H^2 + v_Y^2}}$ が床面 $Y_{\text{floor}}$ より下（押し上げ量 `当たりの深さ − 余裕 20 > 0`）に入れば第 1 刻みで接地して床面へ押し戻され、残りの水平移動 $\Delta x_{\text{rem}}$ だけ崖の外へ進んだ状態で接地扱いになる。逆に $Y_{\text{step1}} > Y_{\text{floor}}$ の場合（例: 平地 Double Jump 2f 延長の $Y_{\text{prev}} - Y_{\text{floor}} = 21, v_Y = -22.5 \Rightarrow Y_{\text{step1}} - Y_{\text{floor}} = +0.48$）は第 1 刻みで押し上げが起きず第 2 刻み（終点）で判定されるため、$\Delta x_{\text{rem}} = 0$ に落ちる。
+- **前向き TJ vs 後ろ向き TJ の理論差**:
+  - **前向き TJ**（$|\text{Facing} - \text{Dir}| \le 45^\circ$、§4.5.1）は 120° 対称性から $\alpha \ge 15^\circ$ が下限となり、最良は $\text{Facing} = \text{Dir} \pm 45^\circ$ の $30 \cos 15^\circ \approx \mathbf{28.9778\text{ u}}$（真正面 $0^\circ$ は $\alpha = 60^\circ$ で $15.0\text{ u}$ と最悪）。また Moonwalk 中の WallCatch 回避に進行方向入力を要する。
+  - **後ろ向き TJ**（$|\text{Facing} - \text{Dir}| \ge 135^\circ$）は真後ろ（$\text{Facing} = \text{Dir} + 180^\circ$）で `LegFront` が $\alpha = 0^\circ$ に一致し **30.0000 u** を取れる。stick neutral で WallCatch を回避でき、TJ 成立角の余裕も 45° ある。
+  - したがって同速度・同着地 $v_Y$ における**純粋な幾何学理論差は $30(1 - \cos 15^\circ) \approx \mathbf{1.0222\text{ u}}$**。加えて低速時（$v_H < 14 / \cos 45^\circ \approx 19.80\text{ u/fr}$）は前向き 45° だと $|mVelocityFront| = v_H \cos 45^\circ$ が 14（TJ 初速 25 上限）や 13.86（TJ 成立閾値、§4.3・§4.5.1）を割るが、後ろ向き真後ろは $|mVelocityFront| = v_H$ を満額使える。
+- **着地 $v_Y$（Double Jump の A/B hold 延長・落差）による $\Delta x_{\text{rem}}$ の増加**:
+  - 平地 Double Jump（$v_H = 24$）では、1f 押し（$v_Y = -22.5, Y_{\text{prev}} = Y_{\text{floor}}$）で $\Delta x_{\text{rem}} = \mathbf{2.1139\text{ u}}$、最大 10f 延長（$v_Y = -33.0, Y_{\text{prev}} = Y_{\text{floor}}$）で $\Delta x_{\text{rem}} = \mathbf{6.3548\text{ u}}$（**+4.2409 u**）。
+  - 段差降り等で終端速度 $v_Y = -35.0$ かつ第 1 刻み突き抜けを満たす場合の一般理論上限（$v_H = 24$）は $\Delta x_{\text{rem}} = \mathbf{7.0341\text{ u}}$（合計オーバーハング $37.0341\text{ u}$＋床端余白、5f Moonwalk 後 $157.0341\text{ u}$＋床端余白）。
+- **BikeSteelExStage +X での 1 ULP 実測照合**（静的実測 $v=0$ は Yaw 270° / 90° / 45° すべてで $X_{\text{edge,eff}} = -39999.90$〔`-40000 + ~0.10`、1 ULP 内〕に一致）:
+
+| 条件（すべて $v_H = 24.000$、注記除く） | Facing / $\alpha$ | 着地 $v_Y$ | $30\cos\alpha + \Delta x_{\text{rem}}$ | 理論 $X_{\text{land}}$ | 実測最大 $X_{\text{land}}$ | 実測 $X_{\text{TJ}}$ | 隣 (+1 ULP) |
+|---|---|---:|---:|---:|---:|---:|---|
+| 静的 $v=0$（Yaw 270° / 90° / 45°） | 270°/90°/45° | 0 | 30 / 15 / 28.978 | −39969.90 / −39984.90 / −39970.92 | −39969.902 / −39984.902 / −39970.926 | — | 落下 |
+| 前向き限界・DJ 1f hold | 45.00° / 15.00° | −22.5 | 31.0917 | −39968.8083 | −39968.81250 | −39848.81250 | 落下 |
+| 後ろ向き真後ろ・DJ 1f hold | 270.000° / 0.000° | −22.5 | 32.1139 | −39967.7861 | −39967.78906 | −39847.78906 | 落下 |
+| 前向き限界・DJ 10f hold | 45.00° / 15.00° | −33.0 | 35.3326 | −39964.5674 | −39964.57031 | −39844.57031 | 落下 |
+| **後ろ向き真後ろ・DJ 10f hold** | **270.000° / 0.000°** | **−33.0** | **36.3548** | **−39963.5452** | **−39963.54688** | **−39843.54688** | WallCatch |
+| 後ろ向き真後ろ・DJ 2f hold（$Y_{\text{step1}}=+0.48$） | 270.000° / 0.000° | −22.5 | 30.0000（$\Delta x_{\text{rem}}=0$） | −39969.9000 | −39970.53516 で成功 | −39850.53516 | −39969.035 で落下 |
+
+- **全 4 条件で理論値との差は 0.3〜0.7 ULP（0.003u 未満）**。前向き限界と後ろ向き真後ろの差は DJ 1f / 10f ともに実測 **1.0234375 u**（理論 1.022225 u）。なお VC テンプレートのまま 3f 旋回（`turnaround` / `ls(0)` / `counter`）の強度だけを変えると、2f 目の Quickturn 継続閾値 135° の境界で `267.5°〜272.5°` に 5° の禁止帯が生じる（強度 226.24 では `272.51°`・`vH = 23.9786`・`X_TJ = -39847.92578` まで）。1f 目と 3f 目を進行直交の `±90°`、2f 目を `-5°`（135° 維持・横成分は 3f 目の強さ 0.1196 で相殺）にし `$rc_angle = -244.58` とすると、減速ゼロ（`vH = 24.00000`）のまま `Facing = 270.000°` を実現できる。
+- **TJ 後の Vectoring**: TJ（`PlayerActionAirMoveControl`）の Initial Direction は踏み切り時の水平速度方向で固定され Facing に依存しない（§5.1）。前向き 45° と後ろ向き 270°（ともに `vH = 24.000`・DJ 1f）から TJ 後 35f 間まったく同じ Vectoring 入力（10f B hold + `ls(45)`）を与えた実測では、相対変位・高度・速度が全 frame で一致した（$|\Delta X\text{差}| = 0.000000\text{ u}$、$|\Delta Y\text{差}| = 0.000000\text{ u}$、$|\Delta Z\text{差}| \le 0.00195\text{ u}$〔初期進行方向 0.00012° 差由来〕、$|\Delta v_H| \le 0.000004\text{ u/fr}$）。したがって踏み切り位置の優位（+1.022 u）はそのまま飛距離差になる。異なるのは空中 Facing の旋回軌跡のみ（`ls(45)` に対し 270° 開始は 135° 差で Quickturn が入り 10f で 135° 到達、45° 開始は通常旋回で 30f）。
+
+RE裏付け: 一致（§20.9 の足矢印 3 本・半径 30・刻み幅 30・`moveCollide` の残り掃引、§4.5.1 の TJ 角度・速度条件、§5.1 の Vectoring 軸固定）。
+
+元ソース: [真後ろ 270°・DJ 10f hold の再生入力](research/moonwalk/moonX-270-hold10.tsv)、[静的・動的 1 ULP 境界比較](research/moonwalk/bike-x-limits.csv)
+
 ### 3.7 Waiting-state Coyote
 
 [Discord観測 / Xiivler 2024-10-22]
