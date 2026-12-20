@@ -36,6 +36,7 @@ void mergePush(Vec v,Vec& lo,Vec& hi) {
     hi={std::max(hi.x,v.x),std::max(hi.y,v.y),std::max(hi.z,v.z)};
 }
 struct Slots{
+    int prior_contacts=0;
     std::array<std::optional<kfrgeo::Hit>,3> hit{};
     std::array<double,3> depth{{-1.,-1.,-1.}};
 };
@@ -44,7 +45,7 @@ bool nearDirection(Vec a,Vec b){
     return dp(a,b)>=0. && std::abs(c.x)<=.01 && std::abs(c.y)<=.01 && std::abs(c.z)<=.01;
 }
 struct Sample{
-    bool regular=false, floor=false;
+    bool regular=false, floor=false, lateral_block=false;
     Vec push{},normal{},single_normal{};
     double record_depth=-1;
     std::uint32_t face=0,object=0;
@@ -72,7 +73,12 @@ Sample atPose(const kfrgeo::Mesh& mesh, Vec p, Orientation pose,Form form, Diagn
     for(int i=0;i<3;i++){
         auto r=mesh.arrow(qf(add(p,rotate(pose,a[i]))),delta);
         if(!r)continue;
-        float depth=(1.0f-r->arrow_fraction)*std::sqrt((float(delta.x)*float(delta.x)+float(delta.y)*float(delta.y))+float(delta.z)*float(delta.z));
+        const float length=form==Form::Mini ? leg_len : std::sqrt((float(delta.x)*float(delta.x)+float(delta.y)*float(delta.y))+float(delta.z)*float(delta.z));
+        float depth=(1.f-r->arrow_fraction)*length;
+        // Inferred contact skin at a previously supported sweep origin only.
+        if(form==Form::Normal && slots.prior_contacts && diag.samples==1 &&
+           r->normal.y>=cos_floor && depth>foot_margin-.001f)
+            depth=std::max(depth,foot_margin);
         if(regularLeg(depth))out.regular=true;
         if(r->normal.y<cos_floor)continue;
         h[i]=r; depths[i]=depth;
@@ -118,6 +124,7 @@ Sample atPose(const kfrgeo::Mesh& mesh, Vec p, Orientation pose,Form form, Diagn
                     }
                     out.floor=true;
                 }else if(!supportN||r.point.y>ysum/supportN+2.5){
+                    out.lateral_block=true;
                     mergePush({r.push.x,0,r.push.z},lo,hi);
                 }
             }else if(r.normal.y<=-cos_floor) mergePush(r.push,lo,hi);
@@ -134,6 +141,7 @@ Sample atPose(const kfrgeo::Mesh& mesh, Vec p, Orientation pose,Form form, Diagn
                                   return leg && leg->object==top.object && leg->face==top.face;
                               });
                    })) continue;
+                out.lateral_block=true;
                 mergePush(face?r.push:Vec{r.push.x,0,r.push.z},lo,hi);
             }
         }
@@ -208,6 +216,7 @@ Vec sweepSegment(const kfrgeo::Mesh& mesh, Vec start,Vec req,Orientation a,Orien
             const auto q=qinterp(a,b,t);poseOut=q;
             Sample hit=atPose(mesh,pos,q,form,out.diagnostics,slots);
             if(hit.regular){
+                out.contact.lateral_block |= hit.lateral_block;
                 if(hit.floor && hit.record_depth>rawDepth){
                     out.contact.floor=true;out.contact.normal=hit.single_normal;out.contact.face=hit.face;
                     out.contact.object=hit.object;rawDepth=hit.record_depth;
@@ -217,7 +226,17 @@ Vec sweepSegment(const kfrgeo::Mesh& mesh, Vec start,Vec req,Orientation a,Orien
                 if(t>=1.) break;
                 Vec remain=qf(mul(move,1.-t));
                 double l=mag(hit.push); Vec dir{};
-                if(l>1e-7){
+                // A resting contact can constrain inward travel without penetration.
+                // Drop this approximation on first contact and abrupt reversals.
+                if(form==Form::Normal && slots.prior_contacts>=2 && t==0 && hit.floor &&
+                   l<1e-7 && dp(poseFront(a),poseFront(b))>0.){
+                    double inward=dp(hit.normal,remain);
+                    if(inward<0){
+                        remain=qf(sub(remain,mul(hit.normal,inward)));
+                        ++out.diagnostics.projected_moves;
+                    }
+                }
+                if(l>(form==Form::Mini ? .0001 : 1e-7)){
                     dir=mul(hit.push,1./l);
                     double inward=dp(dir,remain);
                     if(inward<0) ++out.diagnostics.projected_moves;
@@ -241,7 +260,7 @@ Vec sweepSegment(const kfrgeo::Mesh& mesh, Vec start,Vec req,Orientation a,Orien
 Step sweepShifted(const kfrgeo::Mesh& mesh,Vec old,Vec start,Vec req,Orientation a,Orientation b,
                   const ContactState& previous,Form form){
     old=qf(old);start=qf(start);req=qf(req);
-    Step out{};Slots slots;double rawDepth=-1.;Orientation q=a;Vec delta=qf(sub(start,old));
+    Step out{};Slots slots{previous.consecutive};double rawDepth=-1.;Orientation q=a;Vec delta=qf(sub(start,old));
     // On static geometry the platform translation is zero.
     bool pre=mag(delta)>=.001;
     Vec from=pre?sweepSegment(mesh,old,delta,a,b,form,29.7f,false,out,rawDepth,q,slots):old;

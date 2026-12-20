@@ -27,6 +27,7 @@ struct ContactState {
     Vec normal{0,1,0};
     std::uint32_t face=0, object=0;
     bool floor=false;
+    bool lateral_block=false;
 };
 struct Diagnostics {
     unsigned samples=0, regular_legs=0, support_legs=0, sphere_contacts=0;

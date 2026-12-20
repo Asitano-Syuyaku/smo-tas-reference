@@ -188,6 +188,7 @@ void ground_run(State&s,Control c,Vec n,bool entering){
     if(entering){
         s.v=tangent-n*7.;s.pivot=false;s.remembered_n=n;s.off_floor_steps=0;s.pivot_age=0;s.smoothed_turn=0.;reset_turn(s);return;
     }
+    if(c.r<.15 && abs(diff(c.direction,s.facing))>=95.)c.active=false;
     bool away=c.active && abs(diff(c.direction,s.facing))>=95.;
     bool opposite=abs(diff(oldHeading,s.facing))>=90.;
     if(s.pivot){
@@ -221,7 +222,9 @@ void air(State&s,Control c,bool held){
     if(s.air_steps==0){
         // Air setup erases gravity/normal component of the just-finished ground move.
         Vec n=s.contacts.floor?s.contacts.normal:up;
-        Vec h=hv(proj(s.v,n));s.axis=mag(h)>1.e-7?unit(h):axis(s.facing);
+        Vec h=hv(proj(s.v,n));
+        // Inferred for a jump after Run has lost floor contact.
+        s.axis=(!s.contacts.floor && s.off_floor_steps) || mag(h)<=1.e-7 ? axis(s.facing) : unit(h);
         s.v=s.axis*min(mag(h),24.)+up*s.jump_power;
         s.cap=max(14.,min(mag(h),24.));
     }
@@ -308,6 +311,10 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
     const Q poseBefore=s.pose;
     bool support=s.contacts.floor && (mag(s.v)<.001||kfrgeo::dot(unit(s.v),n)<.001);
     const Phase oldPhase=s.phase;
+    // Inferred wall braking acts on the next update, preserving the sampled impact velocity.
+    const bool blocked=support && s.contacts.lateral_block && mag(hv(s.correction))>5. && kfrgeo::dot(s.correction,hv(s.v))<0.;
+    if(blocked && (s.phase==Phase::Run || (s.phase==Phase::Jump && !s.air_steps)))
+        s.v=hv(s.v)*.25+up*s.v.y;
     switch(s.phase){
         case Phase::Wait:
             if(pad.zl){phase(s,Phase::Squat);s.v=up*(-3.);}
@@ -381,7 +388,7 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
                 else s.chain=0;
                 s.chain_age=0;s.last_land_heading=landedDir;
                 s.jumpfire=s.jump_stage==2&&ascending&&s.contacts.consecutive>=2;
-                Vec h=lim(hv(s.v),s.cap);s.v.x=h.x;s.v.z=h.z;
+                Vec h=lim(hv(s.v)*(blocked?.25:1.),s.cap);s.v.x=h.x;s.v.z=h.z;
                 if(s.jump_buffer) start_jump(s);
                 else {ground_run(s,c,n,true);phase(s,Phase::Run);}
             }

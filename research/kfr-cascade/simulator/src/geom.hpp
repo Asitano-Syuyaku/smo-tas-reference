@@ -61,7 +61,7 @@ struct Box {
 struct F3 { float x,y,z; };
 inline F3 f3(Vec3 v){return {float(v.x),float(v.y),float(v.z)};}
 inline Vec3 v3(F3 v){return {v.x,v.y,v.z};}
-inline float fdot(F3 a,F3 b){return (a.x*b.x+a.y*b.y)+a.z*b.z;}
+inline float fdot(F3 a,F3 b){return a.x*b.x+(a.y*b.y+a.z*b.z);}
 inline F3 sub(F3 a,F3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 struct Transform{
     F3 offset; float c,s;
