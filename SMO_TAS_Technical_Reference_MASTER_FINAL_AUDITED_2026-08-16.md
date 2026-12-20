@@ -6185,6 +6185,10 @@ Convexなsurface transitionが重要そうで、Bがflat / nearly flat / downwar
 
 [Game code推定] 姿勢の点からの説明: 壁へ向かう上り坂Aの上では、Marioのupは面の法線へ寄る（Roll中は毎frame15%、§11.5）ので、頭側が壁と反対へ傾く。平らなBでRCすると、地上CTの最初のframeにupが真上へ一気に戻る（§19.1のRE裏付け）。当たり判定の形はMarioの位置（足元）を中心に姿勢で回して置かれる（§20.9）ので、この回転で**体の上の方の形が壁の方へ振り出される**。「平ら → 壁へ向かう下り坂」でRCする場合も、upが壁の方へ倒れる向きのsnapになるので、同じ向きの振り出しが起きる。どちらも「壁へ向かってupが前へ回るsnap」で、PlacidMinkの2つの地形と整合する。横向き（壁と平行な傾き）では振り出しが壁へ向かない（Intralの「壁へ向かう向き」）。どの形がどれだけ動けば壁を越えるかはMarioの形の寸法（§20.9、[Game code 1.0.0] で確定。RC中の組と振り出し量は §19.3）が要る。
 
+[実行log 1.3.0] 森の国のRCCではMario本体がRollingからSpinCapに移ったF6972（step 0）にSquatHeadからHeadへ切り替わった。大きく姿勢が変わったのは次のF6973（step 1）。upは鉛直から6.90°の傾きから8.28°の傾きへ、水平成分の向きを変えながら13.48°回転した。この1更新で本体は水平に27.23u、Head中心は52.37u移動した。通常のHeadはactor間のHitSensorで、地形判定用の球とは中心位置が異なる。この値から壁の通過frameは特定できない。
+
+元ソース: [森のRCCの実測とframeの対応](research/rcc-forest.md#130での姿勢とセンサーの切り替え) / [Mario本体の位置と姿勢](research/rcc-forest-130.csv) / [センサーの位置と有効状態](research/rcc-forest-sensors-130.csv)
+
 ### 19.2 speed tunnelingだけではない
 
 [Discord June13–15 2026]
