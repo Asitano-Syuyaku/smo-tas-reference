@@ -6665,6 +6665,21 @@ for (n = 0; ; n++) {
 
 元ソース: [master PlayerConst.cpp L342–L344](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerConst.cpp#L342-L344) / Discord（上記id）
 
+### 20.11 Moon Clip / Triple Moon Clip
+
+[Wiki] 未取得のPower Moonに触れる瞬間にClassic Skew（§17.2）を作る。壁や天井側へずれた足元を基準に取得演出でMarioが直立し、hit sensorが足元の上に並び直すため、通常は入れない位置に体が出る。取得済みのMoonでは同じ演出を使えない。復帰後は壁の奥へ進む。天井抜けではCap Bounceで上に残る場合もある。
+
+| 型 | 足元を抜けたい側へ向ける方法 | Cap Throw（CT）を合わせる目印 |
+|---|---|---|
+| Backflip | 壁に背を向けて静止し、ZL＋Jump。回転で足が壁側を向く時点を使う | [Wiki] 出現させるMoonなら取得判定が有効になる瞬間にCTによるずれが出るよう、跳び始めを調整する |
+| Triple Moon Clip | Triple Jump（§4.4〜4.5）の前転を使う。踏切位置で壁との距離、A/Bのholdで接触高度を調整する | [RTA手順] Moonに触れる1f前にCT入力。壁に近すぎると先に壁に当たり、遠すぎると足が届かない。1fは紹介された手順の入力目安で、全地点共通の受付幅は[未RE] |
+
+[Game code 1.0.0] RE裏付け: 一致（空中CTの位置補正と取得時の速度リセット）。非接地でCT開始時のroot jointの傾きが60°以上なら、rootを動かさずに姿勢を変えたときの足元の変位を D として、SpinAirのstep 0で0.9D、step 1で0.8Dが残る（§17.2）。壁抜けに効くのはこのうち壁の奥向きの成分。CTを1fずらすと、取得までに戻す量に加え、回転中の姿勢から決まるD自体も変わる。通常のMoon取得で `startDemoShineGet` から入る `startPlayerPuppet` は速度をゼロにする。取得判定がどのstepの座標を使うか、直立後にどちら側へ押し出されるかは[未RE]。
+
+[yuzu観測・version未確認] 森の国の[Backflip型の記録](research/moon-clip-forest.csv)では、F5082→5084の2fで位置が約 (−50.91, +160.73, −51.20) u 変化し、速度がゼロになった。直前の上昇速度18から通常の減速だけなら2fの上昇は17＋16＝33u。差の約128uは通常の上昇だけでは説明できない。F5083は欠測で、差には衝突や演出開始の補正も含み得る。Dや壁への侵入量はこの差から直接求められない。
+
+元ソース: [SMO Wiki「Moon clip」](https://smo.wiki/Moon_clip) / [Triple Moon Clipの入力と場所別の違い](https://goryuyaodyssey.hatenablog.com/entry/2023/05/23/193826) / [LunaKit RE（空中CTの位置補正）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9809-L9974) / [取得開始](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/24bdcf3/research/re/re-batch2/player-physics/s/exe/startDemoShineGet.s) / [速度リセット](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/24bdcf3/research/re/re-batch2/player-physics/s/exe/startPlayerPuppet.s) / [森の国の観測条件](research/moon-clip-forest.md)
+
 ## 21. Upwarp
 
 [未RE] Marioの押し戻し本体 `PlayerCollider::collide` / `moveCollide` / `findCollidePos` / `calcResultVec*` は1.0.0 decompで未実装。地形側（`CollisionParts` / Octree / KCL）と汎用actorのcollider（`al::Collider`）はDecomp PR #1404で読めるようになった（§2.7、§20.7、§20.8）。Marioについて分かっていることは§17冒頭。— 元ソース: [LunaKit RE `re-batch2/player-physics/README.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/README.md) 「未解決」 / [LunaKit RE `re-batch2/actor-system/03_components.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/actor-system/03_components.md) §5 押し戻し本体はGhidra decompile（1.0.0）で読めた: §20.9。Marioの形の寸法・組の切り替えも §20.9（[Game code 1.0.0]）。
