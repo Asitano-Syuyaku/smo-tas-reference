@@ -150,7 +150,7 @@ h1〜h3 は追加の探索。GP に入った試行を収録し、CB 不成立で
 
 ## BikeSteelExStage での TJ＋fs と Dive CB
 
-[実測 1.0.0] yuzu / LunaKit、scenario 1、`fs-BikeSteelEx` の改造マップ（`BikeSteelExStageMap.szs` の SHA-256 は `c69d3ecca96ce10ed02aa717afdf526fd924d1dd220223f090ef61f07ce071e6`）。床 Y = 10000、壁 Z = −7000、開始 X = −47000。各 TSV はステージ進入後に実行する。AB を有効にし、前進は `ls(1; 270)`（+Z）、後退は `ls(1; 90)`。終了時も AB は有効。
+[実測 1.0.0] yuzu / LunaKit、scenario 1、`fs-BikeSteelEx` の改造マップ（`BikeSteelExStageMap.szs` の SHA-256 は `c69d3ecca96ce10ed02aa717afdf526fd924d1dd220223f090ef61f07ce071e6`）。床 Y = 10000、壁 Z = −7000、開始 X = −47000。各 TSV はステージ進入後に実行する。AB を有効にし、前進は `ls(1; 270)`（+Z）、後退は `ls(1; 90)`。LunaKit の `STAS::endScript` で AB は OFF に戻る。
 
 TJ は全例 10f 保持、CT は TJ+35。壁距離を調整するため開始 Z は別々。上表と同じく TJ の vY 25 初回を 0f とし、TT の仕込みは含めない。[座標と state の抜粋](bike.csv) の座標はワールド座標、下表の高さは床基準。
 

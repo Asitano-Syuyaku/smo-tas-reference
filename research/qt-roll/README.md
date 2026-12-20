@@ -1,6 +1,6 @@
 # Moving Pivot からの QT Roll
 
-[実測 1.0.0] yuzu / LunaKit、[fs と同じ改造 BikeSteelExStage](../fs/README.md#bikesteelexstage-での-tjfs-と-dive-cb) の平地、scenario 1。[再生用 TSV](qtPivot.tsv) はステージ進入後に実行する。AB は有効のまま。速度は水平速度の大きさ（u/fr）。[MASTER §13](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#13-quickturn-roll) の Moving Pivot 例を、地上走りからの Single Jump で調べた。
+[実測 1.0.0] yuzu / LunaKit、[fs と同じ改造 BikeSteelExStage](../fs/README.md#bikesteelexstage-での-tjfs-と-dive-cb) の平地、scenario 1。[再生用 TSV](qtPivot.tsv) はステージ進入後に実行する。先頭で AB を有効にし、LunaKit の `STAS::endScript` で OFF に戻る。速度は水平速度の大きさ（u/fr）。[MASTER §13](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#13-quickturn-roll) の Moving Pivot 例を、地上走りからの Single Jump で調べた。
 
 ## 入力と計測区間
 
