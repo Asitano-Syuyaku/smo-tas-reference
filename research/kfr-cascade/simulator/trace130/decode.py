@@ -1,5 +1,5 @@
 import gzip, struct, sys, collections
-K='? UcIn UcOut ColIn ColOut FcpIn FcpOut ArrowOut CbIn CbOut CrvaIn CrvaOut Legs UnsIn UnsOut Cibc OnGround Frame'.split()
+K='? UcIn UcOut ColIn ColOut FcpIn FcpOut ArrowOut CbIn CbOut CrvaIn CrvaOut Legs UnsIn UnsOut Cibc OnGround Frame MoveInput'.split()
 def load(p):
     d=(gzip.open if p.endswith('.gz') else open)(p,'rb').read()
     count,cap,lo,hi,en,dropped,seq,inst=struct.unpack_from('<IIiiIIII',d,0x10)
