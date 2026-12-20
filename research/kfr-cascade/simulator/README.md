@@ -1,0 +1,50 @@
+# KFRCascade5 軽量物理シミュレーター（試作）
+
+**精度ゲート未合格。探索や実運用に使う版ではない。**
+
+滝の国 WaterfallWorldHomeStage scenario 5 専用の CPU シミュレーター。
+**近似モデルであり、実機と同じ結果を保証しない。** リプレイ入力から順方向に状態を計算する。
+実測座標は C++ の入力ではなく、比較ツールだけが読む。大規模探索は独立検証に通るまで実行しない。
+プロジェクトには RomFS、KCL キャッシュ、実測ログ、元の TSV のコピーを含めない。
+
+## VM / Linux
+
+以下の `ROMFS`、`HANDOFF` は手元に展開したユーザー提供 ZIP の場所。RomFS のルートには `StageData/` と
+`ObjectData/` が必要。データは展開先でのみ使い、生成キャッシュも共有しない。
+
+```sh
+make
+mkdir -p .build
+python3 src/geometry_export.py "$ROMFS" .build/course.kclcache \
+  --romfs-tools "$HANDOFF/tools/romfs"
+python3 "$HANDOFF/research/kfr-cascade/unpack.py" .build/trials
+./kfr_sim replay --mesh .build/course.kclcache --tsv .build/trials/g15.tsv --out .build/g15.csv
+python3 validation/compare_trace.py --trace .build/g15.csv --watch .build/trials/race0.json
+python3 validation/compare_trace.py --watch .build/trials/v19.json --qt-seed
+./kfr_sim bench --mesh .build/course.kclcache --tsv .build/trials/g15.tsv --repeat 100
+```
+
+`replay` の既定出力は watch 規約の F298–538（TSV が短ければ末尾まで）。`--end` で短区間専用の
+デバッグも可能。`--profile` は固定初期条件の実験用で、数値5個（開始位置 x y z、Facing、
+通常入力のカメラ上方向）を1行に書く。試走別の観測座標・速度は渡さない。
+`batch` は入力TSVパス・タブ・出力CSVパスを標準入力で受け取り、同じメッシュを一度だけ読み込む。
+
+### フレームと出力
+
+- TSV は1始まり。F411 まではカメラ相対の `Normal`、F412 から `Absolute`。
+  `/absStick on` は次の入力行から適用。途中から撮ったログや異なるモードの TSV は検証に転用しない。
+- 通し再生はレース開始時点のシナリオ固有座標から始める。シーンロード、カウントダウン前の
+  プレイヤー操作、完全なカメラ更新・モーション認識の再実装ではない。
+- 観測速度とフレーム変位は衝突補正で異なる。F476 は両者の差と床接触を照合する。
+  着地は足場の初回接触、Run 遷移とは別。基準走は接触519F、Run 520F、QT Roll 522F。
+- `physical_valid` はゲーム成立を示さない。現段階の近似出力を成功として集計しない。
+  どの検索結果も、採用前に別途ゲームで再生・確認する。
+
+### 根拠
+
+[依頼元](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/tree/036afabcb811fc282989725111620b33961c407f/research/kfr-cascade) の
+README、jumpfire-re、tools/romfs/cascade.py、tools/romfs/kfr.py、research/qt-roll/README と添付を参照。
+元の model は主に実測 SJ 状態からの部分試算。この実装とは入出力の境界が異なる。
+KCL は静的 Ground000 と BreakParts006 のみ。アクターやコース状態変更、バージョン違いは対象外。
+接地処理は OdysseyDecomp/LunaKit の照合資料を参照するが、実ゲームの数値・分岐の同一性はまだ未確認。
+

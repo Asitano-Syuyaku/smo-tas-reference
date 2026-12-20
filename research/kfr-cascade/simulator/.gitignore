@@ -1,0 +1,5 @@
+/kfr_sim
+/kfr_sim_asan
+/.build/
+*.kclcache
+__pycache__/

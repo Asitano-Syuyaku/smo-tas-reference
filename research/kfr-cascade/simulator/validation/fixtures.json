@@ -1,0 +1,27 @@
+{
+  "description": "Identity checks for the supplied 1.3.0 capture bundle. TSV hashes cover exact bytes; JSON hashes use sorted keys and compact separators before SHA-256. No trajectory values or game assets are embedded.",
+  "sha256": {
+    "base8.tsv": "4ef22ea6e077d2be1e9c8e517e409d69ab0bc1eaccd575dba9df51160ca0b2a6",
+    "base8.json": "0dfb423fbc42d77cc040884866294f95c9afbbd17ef7f537b1870df7c765cf8c",
+    "sj1.tsv": "d0fbd5245ed5db14ad7f7a2e7d85238af7fe42d87b2f2f5be19c342e51507651",
+    "sj1.json": "d5ab8802081e2a70fb4973911256bb025e946dd5dae60bf1dfd6959d4a68627b",
+    "rc232.tsv": "0dd61feafd2b54e422e44c1a8fb1b90b3bfcc1095872c16d8d67a7d82bdce00c",
+    "rc232.json": "728762837d41f9cfca3f89b8f3e750a4245f868576ce4a5a2530004736400133",
+    "sj5.tsv": "828aea1db723a7e22bd8253fbfb60942d5955bc86ca0d0ea09ec09a07c629291",
+    "sj5.json": "e76d887e80d9369c0d352d192560ba44a9816db2095ec670293efe70bf6356b6",
+    "rc138.tsv": "0357f885b730a827b07b218eeecbf76aef9b5b482ddb87af15aa7f08afc00e44",
+    "rc138.json": "431e7e6848712ad98428d4f1bfdc54b4a31e372031b2b94a58269b634f24a511",
+    "rcL.tsv": "834f011c0509e952616291cf6cb20cffb59dbf6c7d19d2567426f3df87130ff4",
+    "rcL.json": "bdb82290ad8949258f1643e2e2e8be5b6bb6d3ee6512b7c8c6f2c61394e0f0ab",
+    "g15.tsv": "b8148acc29194809f8c944dae3bc73f94318444e4852bd6ba99b0730dbb75624",
+    "race0.json": "dfaf27a56738d345fcb6c9b7a231b0fd09229bfa0ae76e6344131492d882e296",
+    "v19.tsv": "2017e9cd82f8f769982db3febe45d4e5eb9c3c8414816c948906f135c99d7d76",
+    "v19.json": "ecd374972a762710762214353bc20a59a3d468944e93fd678e72b3765cb455ea",
+    "r9.tsv": "798bf3b12a4870f861884e59657ce9d8e9d4b412ee0e2ba35575ce3b01213d26",
+    "r9.json": "f75e2d0fa208da5cfe3cfaf7869d3fdf3fbf19f3f12de193a59dde4120857d8d",
+    "v16.tsv": "88a755157a3b8c7c4c6355b62da3b8a274d8f81caab9a6665b45186d642be86c",
+    "v16.json": "740df0ff61f7da7de5fe7ffcbe1f9e42a55680d9d6d8b636310407bddd45b621",
+    "v17.tsv": "63a12d5b82ce42b2423011bdd7ad7f203618b964b5f6ad6f4a86a573ad0a0fcd",
+    "v17.json": "d33a57dc242d5ed351e199fcbda4ec8a1c73ddb3604ff3f70be730339dfd0642"
+  }
+}

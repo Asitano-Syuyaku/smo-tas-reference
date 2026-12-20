@@ -1,0 +1,39 @@
+# 次に必要な LunaKit 計測
+
+目的は、ログの軌道をモデルへ渡すことではなく、最初に分岐した演算を特定して
+同じ入力から予測すること。1.0.0 の関数名は目印のみ。1.3.0 で同じアドレスと仮定しない。
+
+## A. まず g15 一本
+
+通常の watch 座標・速度・Facing に加え、初めは F331–335、F349–353、F369–373、F389–393。
+記録箇所は `PlayerActionSlopeSlideControl::update` と `PlayerStateRolling::restartRolling`
+の入口と出口。フレーム番号は既存 watch と同じ `qtf` を使う。
+
+| 区分 | 最小の項目 |
+|---|---|
+| 速度 | update 前、update 後、restart 前後、次Fでの hop 処理後の XYZ |
+| 地面 | 前回フレームの床法線、SlopeSlideControl が保持した法線、Collision の現在法線、相対速度での接地判定、just-land、面ID |
+| 動作 | 状態と step、shake accepted、boost accepted、tier、押し出し手前の姿勢 quaternion |
+| 入力 | 量子化入力と `calcMoveInput(..., up)` のワールドXYZ、画面基準が必要なときだけ `PlayerFunction::getPlayerViewMtx` |
+
+F298–333 の一部ではこれまでの実測と一致しているので、最初から113F全部に詳細フックを付ける必要はない。
+F331–335 で「衝突から返る法線・slide controller の旧法線・hop 後速度」のどれが先に違うかを比較する。
+ここで差がカメラ側と確定した場合だけ F298–411 の view matrix 時系列を追加する。
+
+## B. 成功/失敗3本で岩を切り分ける
+
+まず `base8`（成功）、`rc232`（成功）、`sj5`（失敗）の F474–477。
+これで原因を同定した後に残り3本も取り、6本はもれなく検証する。
+全フレームの全メモリは不要。
+
+- `PlayerColliderHakoniwa::updateCollider` へ入った **要求移動XYZ**。watch の速度と同じと決め打ちしない。
+- `PlayerCollider::collide` の開始/終了位置と前回/今回の collider quaternion、形状セットとスケール。
+  事前掃引・先頭ステップの省略有無。形状が差し替わった場合は前のセットも。
+- 各 `findCollidePos` サブステップの率と再掃引番号、`LegFront/Left/Right` の始点/終点、
+  KCL instance/face ID、交点、法線、深さ、通常と支持の区分。足3本以外に regular 接触があるなら種類とIDも。
+- `calcResultVecArrow` の採用床法線、実際の押し出しベクトル、補正後移動、floor 登録、連続接触数。
+- F477 Run に入る手前の `rs::isOnGround` の法線・速度内積と、旧法線を選んだ側の値。
+
+出力は JSONL/CSV どちらでも可。浮動小数点は **少なくとも float32 を往復できる9桁の有効数字**、
+または生の float32 ビット列。フェーズ前後を同じ watch フレームに紐づける。
+実測の F476 補正や成否はモデル入力にはしない。
