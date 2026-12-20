@@ -81,11 +81,12 @@ static void sim(motion::State& st,const TL& t,int to){
 
 struct Res{double key; int qf; double h, lead; Params p;};
 static motion::State BASE535; static double UX,UZ;
-static std::vector<Res> top;
+static std::vector<Res> top[9];
 static long leaves=0;
+static int cls(const Params& p){return (p.usj+1)*3+(p.utj+1);}
 static void keep(const Res& r){
-    top.push_back(r);
-    if(top.size()>400){std::sort(top.begin(),top.end(),[](auto&a,auto&b){return a.key>b.key;});top.resize(200);}
+    auto& T=top[cls(r.p)]; T.push_back(r);
+    if(T.size()>200){std::sort(T.begin(),T.end(),[](auto&a,auto&b){return a.key>b.key;});T.resize(60);}
 }
 static const int END=540;
 // returns qt frame (or -1); state advanced to END
@@ -148,7 +149,7 @@ int main(int argc,char**argv) try{
             }
         }
     }
-    std::sort(top.begin(),top.end(),[](auto&a,auto&b){return a.key>b.key;}); if(top.size()>200) top.resize(200);
     std::printf("count %d %ld\n",id,leaves);
-    for(auto&r:top){std::printf("%.3f %d %.3f %.3f | ",r.key,r.qf,r.h,r.lead);printParams(r.p);std::printf("\n");}
+    for(auto& T:top){std::sort(T.begin(),T.end(),[](auto&a,auto&b){return a.key>b.key;}); if(T.size()>60) T.resize(60);
+        for(auto&r:T){std::printf("%.3f %d %.3f %.3f | ",r.key,r.qf,r.h,r.lead);printParams(r.p);std::printf("\n");}}
 } catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}
