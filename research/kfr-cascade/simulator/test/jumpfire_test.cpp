@@ -50,6 +50,12 @@ int main(int argc,char** argv)try{
         ContactState inclined{1,{.6,.8,0},17,0,true};check(close(oldGroundNormal(inclined).y,1.,1e-12),"first contact has no old normal");
         inclined.consecutive=2;check(close(oldGroundNormal(inclined).y,.8,1e-12),"continuous contact activates old normal");
         std::cout<<"jumpfire synthetic: PASS\n";
+    }else if(mode=="lip"){
+        auto lip=sweep(mesh,{-5,0,100},{0,-12,0},0.,0.,{},Form::Mini);
+        check(lip.contact.floor && lip.diagnostics.sphere_contacts>=2,"shared edge setup");
+        check(close(lip.position.x,-5.,1e-5),"wall rim must not add lateral push");
+        auto wall=sweep(mesh,{-50,-110,100},{0,0,0},0.,0.,{},Form::Mini);
+        check(close(wall.position.x,-55.,1e-5),"actual wall face must still push");
     }else if(mode=="airpose"){
         // Diagnostic only: projected yaw+known initial up, initial desired
         // sky yaw, then sequence of yaw increments. Does not accept case labels.

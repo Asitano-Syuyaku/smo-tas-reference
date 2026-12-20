@@ -13,20 +13,22 @@ struct Profile {
     int start_frame = 297;
     Vec position{13900.0, 588.4940795898438, 5700.0};
     double facing = 225.;
-    // Countdown camera obj2903 yaw. The post-countdown camera is not emulated.
+    // Countdown camera obj2903 yaw. Initial yaw for the horizontal follow approximation.
     double normal_up_world_deg = 225.;
 };
 struct State {
     int frame=0;
     Phase phase=Phase::Wait;
     Vec p{},v{},correction{};
-    double facing=0., omega=0., prev_stick_deg=0., smoothed_turn=0.,hill=0.;
+    double follow_yaw=0., view_yaw=0.;
+    double facing=0., omega=0., smoothed_turn=0.,hill=0.;
     bool has_prev_stick=false,grounded=false,jumpfire=false,landed=false,qt=false,rock=false;
     // No module can certify an exact game trajectory from a static prediction.
     bool physical_valid=false;
     kfrjump::ContactState contacts{};
     kfrjump::Orientation pose{};
     double last_turn_sign=0.;std::array<double,5> turn_history{};
+    Vec prev_stick{},prev_plane{0,1,0};
     Vec old_n{0,1,0}, remembered_n{0,1,0}, axis{0,0,1};
     double cap=14.,jump_power=0., last_land_heading=0.; 
     bool extend=false, countable=true,last_was_triple=false, rolling_hop=false, pivot=false, rc_motion=false;

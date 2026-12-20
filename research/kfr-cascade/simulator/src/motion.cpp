@@ -19,7 +19,6 @@ double mag(Vec v){return sqrt(kfrgeo::dot(v,v));}
 Vec unit(Vec a){double l=mag(a);return l>1.e-8?a/l:Vec{};}
 Vec proj(Vec a,Vec n){return a-n*kfrgeo::dot(a,n);}
 Vec lim(Vec a,double l){double m=mag(a);return (m>l && m>0.)? a*(l/m):a;}
-double to(double a,double b,double step){return a+cs(diff(b,a),-step,step);}
 Vec along(Vec v,Vec a,Vec b){
     // al::alongVectorNormalH discards old-normal velocity and rotates between frames.
     v=proj(v,a);Vec k=kfrgeo::cross(a,b);double d=kfrgeo::dot(a,b);
@@ -72,17 +71,18 @@ Vec onPlaneTurn(Vec v,Vec dst,Vec normal,double limitDeg){
 Vec add_at_least(Vec v,Vec a,double h){return v+a*max(0.,h-kfrgeo::dot(v,a));}
 void phase(State& s,Phase p){s.phase=p;s.phase_age=0;}
 struct Control{bool active;double direction,r; Vec stick;};
-void turn(State&s,Control c,bool air,double speed,Vec plane=up){
+Vec turn(State&s,Control c,bool air,double speed,Vec plane=up){
     const double L=air?6.:cs(22.5-speed,6.5,8.5), fast=air?25.:L;
     const double k=cs(c.r/.8,.25,1.),start=air?1.:.5,fastdeg=air?135.:45.,brake=air?10.:20.;
     Vec f=unit(along(getFront(s),apply(s.pose,up),plane));
     if(!c.active){s.omega=max(0.,s.omega-L/brake);s.has_prev_stick=false;s.last_turn_sign=0.;
-        s.turn_history={};updatePose(s,plane,f);return;}
+        s.turn_history={};updatePose(s,plane,f);return f;}
     Vec d=unit(proj(c.stick,plane));
     double e=std::atan2(kfrgeo::dot(plane,kfrgeo::cross(f,d)),cs(kfrgeo::dot(f,d),-1.,1.))*180./pi;
     double twist=0.,av=0.;bool revolve=false,keepSign=false;
     if(s.has_prev_stick){
-        twist=diff(c.direction,s.prev_stick_deg);
+        Vec old=unit(along(s.prev_stick,s.prev_plane,plane));
+        twist=atan2(kfrgeo::dot(plane,kfrgeo::cross(old,d)),cs(kfrgeo::dot(old,d),-1.,1.))*180./pi;
         if(abs(twist)>=70.)s.turn_history={};
         else{
             for(std::size_t j=0;j+1<s.turn_history.size();++j)s.turn_history[j]=s.turn_history[j+1];
@@ -108,7 +108,7 @@ void turn(State&s,Control c,bool air,double speed,Vec plane=up){
     Vec target=f*cos(theta)+kfrgeo::cross(plane,f)*sin(theta);
     updatePose(s,plane,target);
     if(!keepSign||s.last_turn_sign==0.)s.last_turn_sign=sign;
-    s.prev_stick_deg=c.direction;s.has_prev_stick=true;
+    s.prev_stick=d;s.prev_plane=plane;s.has_prev_stick=true;return target;
 }
 void reset_turn(State&s){s.omega=0;s.has_prev_stick=false;s.last_turn_sign=0.;s.turn_history={};}
 Vec tangentDir(double dir,Vec n){return unit(proj(axis(dir),n));}
@@ -204,15 +204,16 @@ void ground_run(State&s,Control c,Vec n,bool entering){
         double target=c.active&&!away&&!opposite?3.+(11.+15.*max(0.,s.hill))*c.r:0.;
         if(h>target)h=max(target,h-((away||!c.active)?1.4:(opposite?14.:14./120.)));
         else h=min(target,h+.35*(h<7.?2.:1.));
-        turn(s,c,false,h,n);
-        Vec forward=tangentDir(s.facing,n);
+        Vec forward=turn(s,c,false,h,n);
         double F=kfrgeo::dot(tangent,forward);
         double limangle=cs(22.5-h,6.5,8.5);
         double q=cs((s.omega-.5)/(limangle-.5),0.,1.);
         double p=1.5*q*q-.5*q*q*q;
         double keep=.3+.6*cs(p-s.smoothed_turn,0.,1.);
         s.smoothed_turn+=.15*(p-s.smoothed_turn);
-        tangent=unit(forward*max(3.,F)+(tangent-forward*F)*keep)*h;
+        // Neutral Run braking keeps the decelerated magnitude along
+        // facing. Carrying sideways drift here creates a false QT boost.
+        tangent=c.active?unit(forward*max(3.,F)+(tangent-forward*F)*keep)*h:forward*h;
     }
     s.v=tangent-n*7.;
 }
@@ -243,6 +244,7 @@ State initial(const Profile& p) {
        !std::isfinite(p.position.x)||!std::isfinite(p.position.y)||!std::isfinite(p.position.z))
         throw std::invalid_argument("nonfinite KFR race-start profile");
     State s{};s.frame=p.start_frame;s.p=p.position;s.facing=normdeg(p.facing);s.pose=kfrjump::yawPose(s.facing);
+    s.follow_yaw=s.view_yaw=p.normal_up_world_deg;
     s.grounded=true;s.contacts.floor=true;s.contacts.normal=up;s.contacts.consecutive=2;return s;
 }
 const char* state_name(const State&s){
@@ -261,7 +263,7 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
         s.p=settled.position;s.contacts=settled.contact;s.grounded=s.contacts.floor;
     }
     ++s.frame; ++s.phase_age;
-    auto hd=pad.heading(prof.normal_up_world_deg);
+    auto hd=pad.heading(s.view_yaw);
     const double r=cs(pad.strength(),0.,1.);
     Control c{bool(hd)&&r>=.1,hd?*hd:0.,r,hd?axis(*hd)*r:Vec{}};
     if(!c.active)c.stick=Vec{};
@@ -294,6 +296,14 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
             s.remembered_n=s.old_n;s.old_n=snap(s.old_n);
         }
         n=snap(s.old_n);
+    }
+    // calcMoveInputImpl projects the view right vector first. Rotating
+    // the combined horizontal stick onto a slope changes its polar angle.
+    if(c.active && (s.phase==Phase::Rolling || s.phase==Phase::Squat || s.phase==Phase::SpinCap || s.phase==Phase::Run)){
+        double camera=pad.mode==input::StickMode::Absolute?180.:s.view_yaw;
+        Vec right=unit(proj(axis(camera-90.),n));
+        Vec forward=kfrgeo::cross(n,right);
+        c.stick=unit(right*pad.lx+forward*pad.ly)*r;
     }
     const Q poseBefore=s.pose;
     bool support=s.contacts.floor && (mag(s.v)<.001||kfrgeo::dot(unit(s.v),n)<.001);
@@ -373,7 +383,7 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
                 s.jumpfire=s.jump_stage==2&&ascending&&s.contacts.consecutive>=2;
                 Vec h=lim(hv(s.v),s.cap);s.v.x=h.x;s.v.z=h.z;
                 if(s.jump_buffer) start_jump(s);
-                else {ground_run(s,c,n,true);phase(s,pad.zl?Phase::Squat:Phase::Run);}
+                else {ground_run(s,c,n,true);phase(s,Phase::Run);}
             }
             break;}
         case Phase::Run:
@@ -398,6 +408,13 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
     if(result.diagnostics.iteration_limit)throw std::runtime_error("motion collision sweep iteration limit");
     bool prevFloor=s.contacts.floor;
     s.correction=result.correction;
+    // Scenario 5 horizontal follow approximation. Transport the camera boom
+    // by the resolved displacement, then lag the published azimuth.
+    if(s.frame>prof.start_frame+23){
+        const Vec boom=axis(s.follow_yaw)*1200.+hv(result.position-s.p);
+        s.follow_yaw=yaw(boom);
+        s.view_yaw=normdeg(s.view_yaw+.16*diff(s.follow_yaw,s.view_yaw));
+    }
     s.p=result.position;s.contacts=result.contact;s.grounded=s.contacts.floor;
     s.landed=!prevFloor&&s.grounded&&s.v.y<0.;
     // This route's rock window is spatial; bindings never depend on trial names.

@@ -121,6 +121,17 @@ Sample atPose(const kfrgeo::Mesh& mesh, Vec p, Orientation pose,Form form, Diagn
             }else if(r.normal.y<=-cos_floor) mergePush(r.push,lo,hi);
             else{
                 Vec rv=norm(r.push);bool face=dp(rv,r.normal)>.99999;
+                // At a platform lip the closest point on the vertical side
+                // can be the same edge already supported by the top face.
+                // Avoid a second, sideways response to that shared edge.
+                if(!face && supportN && rv.y>=cos_floor &&
+                   std::any_of(sh[k].begin(),sh[k].end(),[&](const auto& top){
+                       return top.object==r.object && top.normal.y>=cos_floor &&
+                              mag(sub(top.point,r.point))<.01 &&
+                              std::any_of(slots.hit.begin(),slots.hit.end(),[&](const auto& leg){
+                                  return leg && leg->object==top.object && leg->face==top.face;
+                              });
+                   })) continue;
                 mergePush(face?r.push:Vec{r.push.x,0,r.push.z},lo,hi);
             }
         }
