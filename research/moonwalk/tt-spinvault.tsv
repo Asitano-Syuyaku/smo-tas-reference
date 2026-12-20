@@ -1,0 +1,26 @@
+// BikeSteelExStage 1, +X. Adapted from Xiivler, Vector Calculator Templates/tt-spinvault.tsv
+/absStick on
+/tp -40664.3984375 10002 -15867.742 90
+20
+$motion_offset = -1
+4
+1	r
+1	y
+1			ls(0)
+58		r/
+1	y
+1			ls(0)
+42
+16			ls(0)/ls(120)/ls(240)
+1	a		ls(0)
+7	zl		ls(0)
+1	zl	y	ls(0)
+1	m-u	a	ls(0)
+2			ls(-20)
+1	a		ls(-20)
+8		y	ls(-20 + 180)
+16 - 8		y	ls(-20)
+11		[13] y	[12] ls(-60)
+$motion_offset = 0
+1			[2] ls(-60)
+14
