@@ -24,7 +24,7 @@
 | **[実行log 1.3.0]** | 1.3.0上で、log出力用に作ったMOD build（smo-practice-3）をエミュで動かして観測した値。実機計測ではない。 |
 | **[romfs 1.3.0]** | ユーザー提供のromfs（SMO 1.3.0、提供者確認済み）のBYML・animationなどから読んだ実値。1.0.0のromfsと同じとは限らない。Movement Data等の実測と一致した値は、その測定に使われたversionでも同じ値と言える。 |
 | **[実測 1.3.0]** | このrepoの作業で、SMO 1.3.0をLunaKit（TAS再生）で動かし、毎frameの位置・state等を記録して得た値。特定の場所・入力での観測で、一般式とは限らない。 |
-| **[実測 1.0.0]** | このrepoの作業で、SMO 1.0.0をsmo-practice-1-trace（smop1にframeごとの記録を足したbuild）のTAS再生で動かし、毎frameの位置・速度・yaw等を記録して得た値。実機計測ではない。特定の場所・入力での観測で、一般式とは限らない。 |
+| **[実測 1.0.0]** | このrepoの作業で、SMO 1.0.0をsmo-practice-1-trace または yuzu + LunaKit で動かし、frame ごとの位置・速度・yaw・state 等から得た値。記録項目と計測環境は各節を参照。実機計測ではない。特定の場所・入力での観測で、一般式とは限らない。 |
 | **[Decomp PR #番号]** | OdysseyDecomp（MonsterDruide1/OdysseyDecomp）の**未マージPR**のソース（head commit時点。保存場所は LunaKit `research/OdysseyDecomp-prs/`）で確認した挙動（SMO 1.0.0）。バイナリと一致するとは限らないので、確度を下の3段階で書き分ける。PlayerConst・ActorParamの値は既定値扱い。 |
 
 `[Decomp PR #n]` の確度の書き分け（ラベルの後ろに付ける）:
@@ -4548,7 +4548,7 @@ RE裏付け: 一致（1Pで保持不可、5f差）。
 
 [Game code 1.0.0]（§10.2.1）「throw state中はCBできない」はコードどおり: Mario が空中CT（`SpinCap` の空中nerve）の **step 0〜22** の間は、`attackSensor` が踏みつけ（`CapTrample`）も体・頭（`CapTouchJump`）も Cappy へ送らない。step 23 からは送る（`isEnableCancelAir` が真になる区間と同じ、§8.5）。GPは空中CTで Cappy を発射した step から受け付け（§8.5）、GP中の踏みつけは `CapHipDrop` として送られ、この制限を受けない。したがって「CT → 早いGP → Cappyへ落下」は、CB不可の区間を GP で抜けてCBする手順になる。RE裏付け: 一致（Discordの説明）。GP中に当たった場合は GP CB になるので、Wiki の「GP Cap BounceはFoot/Catch conditionを満たす必要がある」（踏みつけの経路だけで、体・頭の経路が無い）とも一致する。— 元ソース: [bulk `PlayerActorHakoniwa::attackSensor`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L37600-L37830) / [re100_all.c `isSpinAttackAir`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9214-L9233)
 
-→ 補足 [Game code 1.0.0 + romfs 1.3.0]: 「TTならCTから3f後にGP可能」は、TT（3投目）の空中の投げフレーム 2（§8.2.1）と、GP を Cappy の発射 step から受け付けること（§8.5）から F+3 になる（§8.2 表の Triple「Jump/GP 3」と同じ）。RE裏付け: 一致。ただし上の「GP中の踏みつけは `CapHipDrop` として送られ」は **HipDrop の `Fall` nerve の間だけ**（`isEnableHipDropAttack`、§7.5.1 の追記）。GP の `Start`（`HipDropStart` 24 frame、速度0 で空中に止まる、§7.6）の間に Cappy の `Trample` の条件（上下 ≤ 70u・水平 ≤ 200u・仰角 > 20°、§10.2.1）を満たすと、`attackSensor` は通常の踏みつけ（`CapTrample`）を送り、**通常の CB**（vY 24）になる。`Fall` に入ってから当たれば GP CB（`CapHipDrop`、vY 33.5）。RE裏付け: 差異（この段落の「GP中は `CapHipDrop`」の書き方）。GP へ移ると Mario は SpinCap の state ではなくなるので、空中CTの step 0〜22 の CB 不可の制限は `Start` 中の通常の踏みつけにも掛からない。Discord の 22f faster の例は失う高さが約10u で通常の CB の高さ（300u 級）に近いので、GP CB（390.5u）ではなく、この `Start` 中の通常の CB と考えられる [推定: 高さの比較から]。通常のCTでは step 23（F+24）まで CB できないのに対し、TT の GP なら F+4 から `Start` に入り、Cappy が近く（壁で止まる等）で `ThrowStay` になった frame に CB できるので、差が約 20f 前後になることは「22f faster」と矛盾しない [推定]。22f・10.1u の値そのものは Cappy の止まる位置と frame（TT の速度 64・壁停止、§8.1・§8.4）と Discord の例の geometry に依存し、再現していない [未RE]。
+→ 補足 [Game code 1.0.0 + romfs 1.3.0]: 「TTならCTから3f後にGP可能」は、TT（3投目）の空中の投げフレーム 2（§8.2.1）と、GP を Cappy の発射 step から受け付けること（§8.5）から F+3 になる（§8.2 表の Triple「Jump/GP 3」と同じ）。RE裏付け: 一致。ただし上の「GP中の踏みつけは `CapHipDrop` として送られ」は **HipDrop の `Fall` nerve の間だけ**（`isEnableHipDropAttack`、§7.5.1 の追記）。GP の `Start`（`HipDropStart` 24 frame、速度0 で空中に止まる、§7.6）の間に Cappy の `Trample` の条件（上下 ≤ 70u・水平 ≤ 200u・仰角 > 20°、§10.2.1）を満たすと、`attackSensor` は通常の踏みつけ（`CapTrample`）を送り、**通常の CB**（vY 24）になる。`Fall` に入ってから当たれば GP CB（`CapHipDrop`、vY 33.5）。RE裏付け: 差異（この段落の「GP中は `CapHipDrop`」の書き方）。GP へ移ると Mario は SpinCap の state ではなくなるので、空中CTの step 0〜22 の CB 不可の制限は `Start` 中の通常の踏みつけにも掛からない。Discord の 22f faster の例は失う高さが約10u で通常の CB の高さ（300u 級）に近いので、GP CB（390.5u）ではなく、この `Start` 中の通常の CB と考えられる [推定: 高さの比較から]。通常のCTでは step 23（F+24）まで CB できないのに対し、TT の GP なら F+4 から `Start` に入り、Cappy が近く（壁で止まる等）で `ThrowStay` になった frame に CB できるので、差が約 20f 前後になることは「22f faster」と矛盾しない [推定]。22f・10.1u の値そのものは Cappy の止まる位置と frame（TT の速度 64・壁停止、§8.1・§8.4）と Discord の例の geometry に依存する。後の Bike EX 実測で頂点到達の 22f 差を再現した。高さの差は 9.45u（§10.4.2）。
 元ソース: [LunaKit Ghidra 1.0.0（`attackSensor` の踏みつけの分岐）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L37679-L37705) / [master PlayerStateHipDrop.cpp L57–61（`isEnableHipDropAttack`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp#L57-L61) / romfs（1.3.0）`ObjectData/PlayerAnimation.szs` の `PlayerAnimation.bfres`（`HipDropStart` 24）
 
 [動画観測 Xiivler 2024-06-21]（「A cool type of cap bounce…」の動画。60fpsのdebug overlayを読んだもの。nerveのcounterが1ずつ進むのでframeの抜けは無い）: その場の小jumpから、Jump の step 8（Y 10099.0、vY 5.0）で MCCT（`SpinCapAirStartLeft`）。`SpinCap` の step 8 の次が `HipDrop (0)`（SpinCap の開始から +9 frame、Y 10139.5）、その次の frame が `Jump (1)`・**vY 24.0**。GP の `Start` 中の通常の CB（上の補足）と一致する。もう一方の動画（「This type of cap bounce is even more useful…」、Skew との比較）は overlay が切れていて nerve を読めない。
@@ -4594,7 +4594,9 @@ GP を入れた frame の処理で vY がちょうど 24 になっているの�
 
 [実測 1.0.0] yuzu + LunaKit、DevTestShapesStage の X = 2000 の壁へ −X 方向に正対。両手上投げ2回 → TJ → TJ+36 に Y → Y を保持して CT+4 に ZL で、CT+5 に Jump（vY 24）。CT 開始時の壁距離 L は **226.00000〜276.43872u** で成功例があり、両端の外側で隣接する float32 座標では失敗した。近すぎると Cappy が壁に残らず、遠すぎると壁に止まっても仰角が足りない。壁停止時は Cappy の X = 2060、GP 時の水平差は L − 90.5625u、Foot − Trample の高さは約 67.65344u（§10.2.1 の中心位置で計算）。仰角 > 20° から L < 276.4388u と予測できる。この範囲は入力と向きを固定した場合に限る。TJ+35 でも成立し、TJ+38 では CT+3 に HipDrop に入って CT+5 に跳ねた。
 
-元ソース: [再現用入力・Cappy 座標・距離境界の実測](research/fs/README.md)
+[実測 1.0.0] [194f の短縮入力](research/fs/fs35.tsv) では TJ+35 に CT、壁距離 239.28735u。CT+4 に GP、CT+5 に Jump（vY 24）を 2 回確認した。別の TJ+36 の比較では、上投げ 1 回を仕込んだ 2 投目は CT+8 に GP となり、壁距離 289.92u で Foot が Trample より 12.38u 下に残った。上投げ 2 回の 3 投目は壁距離 239.92u・274.92u で斜め 2 方向とも CT+5 に跳ね、GP 時の帽子位置はボタン版と同じだった。投数は入力上の区別で、内部カウントは未取得。
+
+元ソース: [再現用入力・Cappy 座標・距離境界の実測](research/fs/README.md)、[2投目と斜め入力の比較](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/42c80a7/research/fs/throws.csv)
 
 [実測 1.0.0]（エミュ + LunaKit `port/smo130`（1.0.0/1.3.0 共通の build）、`DevTestShapesStage`、実機計測ではない）: 動画と同じ小 jump → MCCT（`m-d`）→ GP で、Mario と Cappy の位置を毎frame読み、§10.2.1 の sensor（Mario の `Foot` = 位置 + 40、Cappy の `Trample` = 位置 + 20。`Foot` は romfs の `InitSensor.byml` で joint の指定が無く、Mario の位置に固定）で比べた。
 
@@ -4610,7 +4612,9 @@ GP を入れた frame の処理で vY がちょうど 24 になっているの�
 - 片手の斜め振り（§8「カーブ角の効き方」）で Cappy を下げると、上寄りの斜め（LunaKit の gyro (−3, ±3, 0)）では、Cappy が 340u 飛んだ後に約 47u 下がる。一方、下寄りの斜めや真下の振りでは上へずれる [実測 1.3.0]。ずれが出るのは Cappy が飛んでいる間だけなので、壁で早く止まる距離では効かず、この geometry では足りない。
 - LunaKit で Backflip（CT を跳んでから 3〜46 frame）と Triple Jump（B を 1 frame だけ押したもの。CT を TJ の開始から +10〜+44 frame）の空中CTを試したが、skew のずれ（`D`）は一度も出なかった（`D = 0`）。どの action のどの frame で root joint が 60° を超えるかは [未RE]（§8.1 の既存の [未RE] と同じ）。cascade の TJ は A を 10 frame 押していて、投げる前に stick を回している点が違う。
 
-動画（Xiivler 2024-06-21）は、小 jump からで skew が無いのに CB している。動画の overlay を 1 frame ずつ読むと、CT 中の Y・vY（毎frame −0.3）、GP に入る frame（SpinCap (8) の次、Y 10139.5）に加えて、SpinCap (7) から向いている方へ stick を入れた水平速度 0.5 → 1.0 → 1.5 まで、上の再現（壁から 60〜300u）とすべて一致させても CB は出なかった [実測 1.0.0]。Xiivler は当時 custom stage で試していたと書いている [Discord 2024-07-12]。動画の stage と見られる custom の `BikeSteelExStageMap`（Y 10000 の床、X −47000）に同じ位置から入れても、Y・Z・速度は動画と小数点まで一致したが CB は出なかった。GP に入った frame の Cappy は (−47000, 10206.2, −7060)、つまり Mario の 70u 上・148u 前で、Foot（Y 10179.5）は Trample（Y 10226.2）より約 47u 下にある [実測 1.0.0]。服装も動画と同じ（白い帽子と緑の甲羅）にして 4 通り流し直したが、結果は変わらなかった [実測 1.0.0]。overlay と地形と服装をそろえても再現しないので、動画の CB が何で起きているかは分かっていない [未RE]。Mario の高さは上の再現と完全に一致するので、動画では Cappy が少なくとも 50u 低く出ているか、Mario が高い位置にいる理由がほかにあるはずだが、まだ分からない [未RE]。Discord では「slant shirane」（Xiivler 2026-03、Bela 2026-10）という語も使われているが、定義は書かれていない。
+**初期の再現試験（後続の成功例は §10.4.1）**
+
+動画（Xiivler 2024-06-21）は、小 jump からで skew が無いのに CB している。動画の overlay を 1 frame ずつ読むと、CT 中の Y・vY（毎frame −0.3）、GP に入る frame（SpinCap (8) の次、Y 10139.5）に加えて、SpinCap (7) から向いている方へ stick を入れた水平速度 0.5 → 1.0 → 1.5 まで、上の再現（壁から 60〜300u）とすべて一致させても CB は出なかった [実測 1.0.0]。Xiivler は当時 custom stage で試していたと書いている [Discord 2024-07-12]。動画の stage と見られる custom の `BikeSteelExStageMap`（Y 10000 の床、X −47000）に同じ位置から入れても、Y・Z・速度は動画と小数点まで一致したが CB は出なかった。GP に入った frame の Cappy は (−47000, 10206.2, −7060)、つまり Mario の 70u 上・148u 前で、Foot（Y 10179.5）は Trample（Y 10226.2）より約 47u 下にある [実測 1.0.0]。服装も動画と同じ（白い帽子と緑の甲羅）にして 4 通り流し直したが、結果は変わらなかった [実測 1.0.0]。overlay と地形と服装をそろえても再現しないので、この時点では動画の CB が何で起きているかは分からなかった。Mario の高さは上の再現と完全に一致するので、動画では Cappy が少なくとも 50u 低く出ているか、Mario が高い位置にいる理由がほかにあるはずだが、当時は未解決だった。§10.4.1 の Body → Catch の検証を参照。Discord では「slant shirane」（Xiivler 2026-03、Bela 2026-10）という語も使われているが、定義は書かれていない。
 
 この資料では名称が見つかるまで**偽シラネ**と呼ぶ。
 
@@ -4623,6 +4627,28 @@ GP を入れた frame の処理で vY がちょうど 24 になっているの�
 [Game code推定] 今回の MCCT は **Body → Catch** と整合する。GP 時の Cappy は Mario より 66.7u 上、148u 前。Foot は Trample より 46.7u 下、Head は Catch に届かない。一方 Body は高さの差が 8.3u で、中心間は約 148.23u（半径の和 150u）。壁距離の上限予測 212.77019u に対し 212.77002u で成功、212.77026u で失敗。Y 保持を外すか、壁方向への入力を外すと 211u でも不成立。上の「Cappy が少なくとも 50u 低く」という見積もりは踏みつけ経路に限られる。動画そのものの入力・message と再現時の message は未確認。
 
 元ソース: [入力・対照試験・座標](research/fs/README.md#小ジャンプ型classic-skewtt-不要)、[LunaKit RE（送信）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_bulk.c#L37736-L37765)、[共通の除外判定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_player.c#L8076-L8145)、[nerve の対応](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/re-batch2/player-physics/states.md#L17-L46)、[Cappy の受理条件](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_bulk.c#L24654-L24696)
+
+[実測 1.0.0] 壁距離 211u の MCCT で Y を保持し、X を押さずに壁方向へ 3f 全倒しした。GP を CT+9 に固定すると、前入力開始が CT+5〜8 の全例で CT+10 に Jump、頂点 439.5u。CT+4 開始では帽子が壁に残らず、CT+9 開始では Body と Catch の中心間が 150.73u になり届かなかった。前入力を CT+16、GP を CT+19 にすると CT+20 に Jump、頂点 456u。前入力で接触時刻を合わせると、GP 開始時の高さから 300u 上がる。
+
+同じ小ジャンプの落下型 SB は CT+24 に Jump、頂点 454.2u。早い fs はこれより踏み切りが 14f 早く、14.7u 低い。Dive 型 SB では壁距離 234u、GP を CT+19、X を CT+20 に固定し、壁方向への 4f 入力を CT+16 から +17 へずらすと、踏み切りが CT+23 から +24 に移る。Dive の上昇をもう 1f 使えて頂点が 437u から 459u になる。WJ は含めない。
+
+元ソース: [小ジャンプ型の入力と SB 比較](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/4a68fdd/research/fs/README.md)、[fs の前入力 22 試行](research/fs/fs-stick.csv)、[Dive 型の前入力 24 試行](research/fs/stick.csv)
+
+#### 10.4.2 偽シラネと Dive CB の頂点到達差
+
+[実測 1.0.0] yuzu + LunaKit、改造 BikeSteelExStage、scenario 1。床 Y = 10000、壁 Z = −7000。TJ の B を 10f 保持し、3段目の vY 25 初回を TJ+0、空中 SpinCap 初回を CT+0（TJ+35）とする。TT の仕込み時間は含めず、壁距離を各入力に合わせた。CB は Jump 初回、頂点は Jump 中に最高の Y を最初に記録した frame。
+
+| 入力 | CT 時の壁距離 | GP / Dive | CB・初速 vY | 頂点到達 | 床からの高さ |
+|---|---:|---|---|---:|---:|
+| [TT＋fs](research/fs/bikeFS.tsv) | 235u | CT+4 / なし | TJ+40・24 | TJ+63 | 981.66u |
+| [通常 CB・片手 m-u](research/fs/bikeCB.tsv) | 494.85u | CT+9 / CT+10 | TJ+65・21 | TJ+85 | 991.11u |
+| [TT＋Dive](research/fs/bikeTT.tsv) | 540u | CT+19 / CT+20 | TJ+77・21 | TJ+97 | 963.00u |
+
+**TT＋fs は通常 CB より踏み切りが 25f、頂点到達が 22f 早く、頂点が 9.45u 低い。** fs は CT+2 に帽子が壁の手前 60u に止まり、CT+4 の HipDrop で帽子との水平差が 164.74u。床から 681.66u の位置から 300u 上がる。通常 CB は Dive 開始の次から左 6f、前 9f、後ろの順に入れ、CT+29 に水平差が 0.34u まで縮む。760.11u からの上昇は 231u で、踏み切り位置の差 78.45u のうち 69u を fs が取り戻す。
+
+RE裏付け: 一致（§10.2.1・§10.4 の GP Start 中の通常 CB と vY 24 が整合）。Discord の 22f と一致するのは頂点到達差。報告の約 10.1u とは約 0.65u 差があり、動画と同一の入力・地形・計時区間かは未確認。比較相手にも依存する。DevTestShapesStage の通常 Y では TJ+96 に 964u で、fs の方が 17.66u 高かった。同ステージの TT＋Dive で GP を CT+3 と +4 にした例はどちらも CT+32 に跳ねたが、後者は Dive が 1f 短く、頂点が 917.59u から 931.19u に上がった。
+
+元ソース: [Bike EX と DevTestShapesStage の比較条件](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cdf3fbe/research/fs/README.md)、[Bike EX の座標・state](research/fs/bike.csv)、[TJ 10f 保持の比較](research/fs/tj10.csv)、[Dive 開始時刻の比較](research/fs/regular.csv)
 
 ---
 
@@ -5319,7 +5345,7 @@ normal ground / neutral前提のderived approximationとして:
 
 RE裏付け: 一致（[Game code 1.0.0] §3.3のCrouch Slide 1frame + §11.4の(1)）。近似式は「Crouchの最初のframeの処理（≤14なら1.2倍、後ろ向き成分の除去）を受けず、Crouch Slideを1frame（前0.95・横0.93、neutral）受けてからRoll」の場合にあたる。厳密には:
 
-- Crouchの最初のframeに地面平行速度が14以下なら全体が1.2倍され、後ろ向き成分（θ > 90°の分）は消える（§3.3）。
+- Crouchの最初のframeに地面平行速度が14以下で前向き成分が正なら全体が1.2倍され、後ろ向き成分（θ > 90°の分）は消える（§3.3）。
 - Crouch Slideの横の減衰0.93は**横方向のstick成分が約0.11未満**（stick dead zone）のときだけ。stickを入れると減衰しない代わりに前の半分でhard capされる（§3.3）。
 - Rollの20は**面に沿った**Facing方向の成分で、坂の上では水平の20ではない（§11.4）。
 
@@ -5331,11 +5357,49 @@ XiivlerのQT Roll Desmos: <https://www.desmos.com/geometry/jp921xkloz>
 
 Visualizerの「velocity before Mario crouches」は**TurnPoint中のvelocity**を意味し、Moving Pivotに入る際の**1.4 u/frを手動で引く**必要があるという説明があった。Iceでは定数が違うため、1.4を全surfaceへ普遍化しない。
 
+### 13.5 Moving Pivot と QT Roll の実測
+
+[実測 1.0.0] yuzu + LunaKit、改造 BikeSteelExStage の平地。40f 前進して B を 1f、さらに 21f 前進し、着地直前の 5f は強さ 0.25・91° で Facing を回す。f100 の Run で速度 14、f101 に 12.6 u/fr。f102 の AB 角だけを変え、f103 に ZL、f104 に ZL＋Y を入れる。両 frame の stick は neutral。
+
+| f102 の AB | STAS の stick (X, Y) | f103 Squat の角度差 | f104 Roll 初速 |
+|---|---|---:|---:|
+| 226.703125° | (−22470, −23848) | 90.000283° | 23.17998 |
+| 226.70529° | (−22470, −23849) | 89.999916° | 24.44849 |
+
+RE裏付け: 一致（§3.3・§13.3）。速度 12.6 は 14 以下で、前向き成分が正の側では横成分にも 1.2 倍が掛かる。隣接する整数入力で初速が約 1.27 u/fr 変わった。90° ちょうどは未計測。角度差は Facing と水平速度方向のなす角で、AB の入力角とは区別する。
+
+元ソース: [入力角の二分探索](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/78d8e73/research/qt-roll/binary.csv)、[単体入力](research/qt-roll/qtPivot.tsv)、[後続 11f の変位](research/qt-roll/exit.csv)
+
+#### 13.5.1 Spinpound RCV からの接続と前進距離
+
+[実測 1.0.0] Bike EX の落差 2000u。Spinpound 着地で f49 から向きを決め、f54 に ZL＋Y＋m-u、f55 に B。SpinCap の f55・56 とも 29.94 u/fr。中央入力では f126 に強さ 0.11 で旋回を始め、f138 の Run で角度差 100.17°、f140 に ZL、f141 に ZL＋Y で初速 37.018。旋回を 1f 遅らせると角度差 94.23° で f139 に速度方向が Facing に揃い、初速は 30.514 になる。RE裏付け: 一致（§6.2 の Moving Pivot の 95° 条件）。
+
+同じ初速の RCV でも、Roll の目標方向に合わせて助走を斜めにすると、その間の前進距離が短くなる。各落差で開始点を揃え、Roll 後は ZL のみを保持した。前進距離は開始地点から目標軸への射影、横ずれはその直交成分の絶対値。
+
+| 落差・目標方向 | f49 の AB | Roll 開始・初速 | 比較 frame | 前進距離 | 横ずれ |
+|---|---:|---|---|---:|---:|
+| 400u・−X | 159° | f96・31.523 | f144 | 2676.3u | 437.1u |
+| 400u・−X | 139.022° | f95・33.039 | f144 | 2536.9u | 791.5u |
+| 2000u・−Z | 92.2° | f142・35.935 | f190 | 4394.48u | 134.98u |
+| 2000u・−Z | 89.34° | f142・35.459 | f190 | 4390.22u | 0.09u |
+
+400u の 8 試行では f110 で旋回約 10°、f125 で 15°、f144 で 21° が先頭。2000u の表の 2 例は f158 でともに 35 u/fr に揃った。各値はこの入力と地形での比較で、別の落差には着地時刻の調整が要る。
+
+元ソース: [Spinpound RCV の入力](research/qt-roll/spinpound-rcv.tsv)、[旋回と ZL の 1f 差](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/92d963f/research/qt-roll/bike-link.csv)、[400u の 8 試行](research/qt-roll/bike-arc400.csv)、[2000u の比較](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/34678f3/research/qt-roll/bike-arc2000.csv)
+
+#### 13.5.2 落差別の到達予測と実測
+
+[実測 1.0.0] DevTestShapesStage の平らな Cube から +X に進む。600・800・1000u の各 6 試行は f55・56 が 29.94 u/fr。冒頭の待機 10f を除いた共通の frame で比較する。落差と Roll 開始 frame ごとに f49 の AB 角から位置・速度・入力角を二次回帰し、到達時の横ずれ上限内で目標距離を初めて越える frame を探した。学習から外した 3 入力は、順に 2221u / 2500u / 2600u に f129 / f139 / f142 で到達し、予測と一致した。
+
+200u は学習範囲外。400・600u の回帰式から外挿し、目標 2000u・許容横ずれ ±500u で f122 と予測したが、実際は f84 に接地し f85 の角度差が 79.78° で Pivot 不成立。f139 までに届かなかった。弱入力開始を f83 から f82 へ前倒しし、以降も 1f 早めると角度差は 103.36°。さらに f87・88 を AB 301.86° に合わせると f89 に 30.656 u/fr・89.996° で Roll に入り、f121 に前進 2001.16u、横ずれ +264.56u。これは実測を使った補正後の結果。
+
+元ソース: [探索モデルと検証条件](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/e4fabbb/research/qt-roll/README.md)、[600〜1000u の記録](research/qt-roll/grid-arc.csv)、[200u の予測と補正](research/qt-roll/grid-200-check.csv)、[補正後の入力](research/qt-roll/qt200.tsv)
+
 ---
 
 ## 14. RCB / Shirane Bounce
 
-[未RE] 本章（RCB・Shirane・偽シラネ）はCap Bounce / HackCap側の処理で、RE資料では未解析。→ CBの判定そのものは §10.2.1（[Game code 1.0.0]）、偽シラネの「CT中はCBできない」は §10.4。RCB・Shirane の各setupの数値（RC速度の保持、WJへのつなぎ）は Mario の移動側で、この章の範囲では判定以外は [未RE] のまま。Shirane で「CB → WJ」の後は、WJ のflagが立つので次のCBは Cappy 側で拒否される（§10.3.1）。
+[未RE] RCB・Shirane の個別 setup の解析状況は以下のとおり。CB の判定は §10.2.1（[Game code 1.0.0]）、偽シラネの成立条件と再現結果は §10.4〜§10.4.2、落下型・Dive 型 SB との実測比較は §10.4.1 を参照。RCB・Shirane の各setupの数値（RC速度の保持、WJへのつなぎ）は Mario の移動側で、この章の範囲では判定以外は [未RE] のまま。Shirane で「CB → WJ」の後は、WJ のflagが立つので次のCBは Cappy 側で拒否される（§10.3.1）。
 
 ### 14.1 Roll Cancel Bounce
 
