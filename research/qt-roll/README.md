@@ -62,3 +62,17 @@ VC 2.2.0 の CALCULATE で Motion Cap Throw RCV、初速 29.94、82f、ABSOLUTE�
 [縁の位置と Roll 時間の比較](bike-edge.csv) では中央方向に固定。GP Roll から 1f 後の SpinCap は 29.94 u/fr。Z = −6999 では次の frame が 28.4516、Z = −7024 では 29.94 を維持した。同じ Z ≈ −7024 でも 2f Roll は 29.8801、6f Roll は 29.6418。位置の比較では同じスティック列を使用。境界の正確な Z は未測定。
 
 3 本とも f66 GP Roll → f67 SpinCap → f86 FallHakoniwa。f149 に床の高さへ到達し、f150 Run 開始で水平速度 34.89、Facing と速度方向の差は約 100.17°。f151 で 1.4 減速。f152 Squat で差を約 90° にし、f153 は neutral の ZL＋Y。Pivot 後も 14 を超えているため、上の低速例の 1.2 倍は含めず、`hypot(20, 33.4944 × 0.93) ≈ 37.018`。f170 では 34.93 に下がっている。全経路の最高速は未確定。
+
+## Spinpound RCV 検証用テンプレート
+
+[実測 1.0.0] [spinpound-rcv.tsv](spinpound-rcv.tsv) を上記の BikeSteelExStage で使用する。開始地点と rotation は全例 `/tp -45851.16 12002 -6970.43 0`。冒頭の 2 変数だけで切り替える。各設定を TSV-TAS-2 で変換し、個別に再生した STAS とコマンド本体が一致することを確認した。[watch 抜粋](bike-sp.csv)
+
+| 再生例 | $aim | $side | VC 設定 | f49 Facing | f141 QT Roll 進行方向 |
+|---|---:|---:|---|---:|---:|
+| bikeSPLeft | 110 | 1 | [250°](vc250_82_0.xml) | 200° | 182.34° |
+| bikeSPMid | 90 | 1 | [270°](vc270_82_0.xml) | 180° | 162.34° |
+| bikeSPRight | 70 | −1 | [290°](vc290_82_1.xml) | 160° | 177.66° |
+
+Spin Jump → Spindrill の後、f49 の Wait で `ls($aim)` を入れて Facing を決める。f54 に ZL＋Y＋m-u で Roll、f55 に B で SpinCap。3 例とも f55・56 の水平速度が 29.94、f138 着地後の Run が 34.89、f140 Squat が 33.49、f141 Rolling が 37.02 u/fr。RC TJ は含めていない。
+
+別の目標を試す場合、VC の ABSOLUTE・X 軸 0° 設定では `$aim = (360 − initialAngle) mod 360`、rightVector が false なら `$side = 1`、true なら `-1`。落差や初速を変える場合は VC を再計算して、コメント直後の B から差し替える。Falling 終盤の 12f は着地に合わせた手動調整。角度変更で縁の越え方が変わるため、まず SpinCap 初回と次の frame の速度を比較してから、着地時の角度差と QT Roll 初速を確認する。上記 3 例以外の成立は未確認。

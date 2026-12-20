@@ -1,0 +1,36 @@
+// BikeSteelExStage scenario 1 / AB / Spinpound → Motion Cap Throw RCV → QT Roll
+// $aim は AB の角度。中央 90 / 左 110 / 右 70
+// $side は VC rightVector=false で 1、true で -1
+$aim = 90
+$side = 1
+/absStick on
+/tp -45851.16 12002 -6970.43 0
+5
+1	ls(0)
+18
+12	ls(90)/ls(180)/ls(270)/ls(0)
+6
+1	b
+2
+3	zl
+// Spinpound 着地で向きを決める
+5	zl	ls($aim)
+1	zl	y	ls($aim)	m-u
+// VC 出力は次の B から差し替え。Motion Cap Throw RCV, 29.94, 82f
+1	b
+1	ls($aim - 4.3248 * $side)
+1	ls($aim)
+13
+4	ls($aim - 94.3248 * $side)
+// Falling 63f のうち 51f を維持
+51	ls($aim + 72.6752 * $side)
+// 着地前の旋回。残り 12f
+1	ls(0.11; $aim - 102.7448 * $side)
+1	ls($aim + 82.2552 * $side)
+1	ls($aim + 72.6752 * $side)
+10	ls(! - 3.25 * $side)
+// Moving Pivot → Squat → QT Roll
+1	ls($aim + 74.2552 * $side)
+1	zl	ls($aim + 16.57 * $side)
+1	zl	y
+18	zl
