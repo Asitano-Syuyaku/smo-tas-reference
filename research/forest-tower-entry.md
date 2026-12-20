@@ -20,3 +20,22 @@
 - F10643は速度 (+26.907, −7, −1.132)。水平速度方向は169.63°から92.41°へ約77.22°変わり、Facing 92.41°と揃う。方向は atan2(vX, vZ) で算出した。
 
 前回の[Moonwalk記録](moonwalk/forest.csv)はForestWorldHomeStageでF9521まで。塔の同一区間を比較できる過去の座標ログは見つかっていない。この2fの停止が前回との相違点か、何が停止を起こしたかは未確定。
+
+## Reload Scene 後の比較（SMO 1.3.0、Bike EX MOD オフ）
+
+[再走の記録](forest-tower-reload-130.csv)はF10403〜10775の372件。versionとMOD設定はユーザー申告。両走ともForestWorldTowerStage、scenario 1、ロード名は `start-end.stas`。前回のversionは未確認。versionとMOD設定の両方が変わっているため、どちらが差を生んだかは切り分けられない。
+
+前回と同じF10412〜10689をLunaKitのframe番号で照合した。F10412のBind位置とF10451のJump遷移が揃うため、時間の補正は行っていない。再走のF10412→10414でwatchのseqは530→531、heartbeatは13178→13180と進み、F10413は欠測。補間せず比較対象から除いた。
+
+**最初に観測した差はF10641**。F10640までの比較可能な228件はstate、XYZ座標、速度3成分、Facingがすべて一致。F10641〜10689の49件はすべてstateが違う。
+
+| frame | 前回 | 再走 |
+|---|---|---|
+| 10640 | SpinCap、Y = 899.993 | 同じ。STAS上のA開始 |
+| 10641 | SpinCap、前frameと同値 | Jump、Y = 900.027、vY = −7 |
+| 10642 | SpinCap、前frameと同値 | Jump、Y = 919.527、vY = +19.5 |
+| 10643 | SpinCap、Y = 900.027 | Jump、Y = 939.027 |
+| 10660 | SpinCap | Hack |
+| 10689 | RunHakoniwa2D3D | Hack |
+
+前回のF10643と再走のF10641は、座標・速度・Facingの全7成分が記録精度で一致する。前回見えた約77°の方向転換は再走でも起きた。違いは、再走では直前の2fの停止がなく、方向転換したframeにJumpへ遷移したこと。前回の停止の原因とA入力の処理順は未観測。
