@@ -6676,6 +6676,16 @@ for (n = 0; ; n++) {
 
 [Game code 1.0.0] RE裏付け: 一致（空中CTの位置補正と取得時の速度リセット）。非接地でCT開始時のroot jointの傾きが60°以上なら、rootを動かさずに姿勢を変えたときの足元の変位を D として、SpinAirのstep 0で0.9D、step 1で0.8Dが残る（§17.2）。壁抜けに効くのはこのうち壁の奥向きの成分。CTを1fずらすと、取得までに戻す量に加え、回転中の姿勢から決まるD自体も変わる。通常のMoon取得で `startDemoShineGet` から入る `startPlayerPuppet` は速度をゼロにする。取得判定がどのstepの座標を使うか、直立後にどちら側へ押し出されるかは[未RE]。
 
+**取得演出で直立する位置** [Game code 1.0.0] RE裏付け: 一致（通常の3D取得で直立し、衝突判定の基準位置を更新する）。通常の3D Moonは `Shine::receiveMsg` で ShineGet を受け、取得可能な状態なら AckGetShine を返す。取得の応答と、演出で姿勢を決める処理は別に実行される。
+
+非capture時の通常取得では、`StageSceneStateGetShine::exeDemoGetFirst` の最初のstepで、演出用のプレイヤー更新後に重力の逆向きを上、演出用プレイヤーからカメラへの方向を正面の基準にする。`rs::replaceDemoPlayer` に渡す座標は、この時点の `getDemoPlayerTrans`。Moonの中心やCT前の座標に合わせる処理はここにはない。Marioの姿勢、位置の順に反映し、衝突判定があれば `rs::resetCollision` → `PlayerCollider::onInvalidate` で接触情報を消し、現在の位置・姿勢を前回値にする。その後に取得用actorの姿勢と位置を合わせ、GetShineSubを開始する。
+
+[Game code推定] このリセットによって、直立前から直立後までの移動を次の衝突判定で掃引するための履歴は残らない。すでに壁側へずれた位置で直立できる理由の一つになる。取得応答時と直立時の座標が同じか、復帰後の重なりをどちらに解消するかは別途確認が必要。
+
+[yuzu観測・version未確認] [Backflip型の2例目](research/moon-clip-forest-2.csv)と[Triple Moon Clip](research/tmc-forest.csv)では、SpinCapの翌行からそれぞれF5523〜5730、F8372〜8579の208fにわたりXYZが一定だった。固定開始から次の行で向きは90.0°→270.1°、301.3°→242.3°と変化した。位置の固定と向きの変化を別々に観測できる。ログの向きだけでは直立したframeやroot jointの傾きは分からない。
+
+元ソース: [Moonの取得応答](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L6447-L6506) / [通常取得の直立処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L38953-L39013) / [演出用座標の取得と姿勢の反映](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L111443-L111535) / [衝突判定のリセット](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L107619-L107631) / [前回位置の更新](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L2772-L2828)
+
 [yuzu観測・version未確認] 森の国の[Backflip型の記録](research/moon-clip-forest.csv)では、F5082→5084の2fで位置が約 (−50.91, +160.73, −51.20) u 変化し、速度がゼロになった。直前の上昇速度18から通常の減速だけなら2fの上昇は17＋16＝33u。差の約128uは通常の上昇だけでは説明できない。F5083は欠測で、差には衝突や演出開始の補正も含み得る。Dや壁への侵入量はこの差から直接求められない。
 
 元ソース: [SMO Wiki「Moon clip」](https://smo.wiki/Moon_clip) / [Triple Moon Clipの入力と場所別の違い](https://goryuyaodyssey.hatenablog.com/entry/2023/05/23/193826) / [LunaKit RE（空中CTの位置補正）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9809-L9974) / [取得開始](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/24bdcf3/research/re/re-batch2/player-physics/s/exe/startDemoShineGet.s) / [速度リセット](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/24bdcf3/research/re/re-batch2/player-physics/s/exe/startPlayerPuppet.s) / [森の国の観測条件](research/moon-clip-forest.md)
