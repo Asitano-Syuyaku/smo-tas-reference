@@ -167,7 +167,16 @@ Orientation airPose(Orientation q,double yaw,double rate){
     Orientation target=yawPose(yaw);
     return basis(poseUp(qinterp(normalQ(q),target,std::clamp(rate,0.,1.))),poseFront(target));
 }
-bool lands(const ContactState& c,Vec v,bool forceRun){return c.floor && dp(norm(v),c.normal)<.001 && (!forceRun||v.y<0.);}
+bool lands(const ContactState& c,Vec v,bool forceRun){
+    if(!c.floor|| (forceRun&&v.y>=0.))return false;
+    const float x=float(v.x),y=float(v.y),z=float(v.z);
+    const float d2=(x*x+y*y)+z*z;
+    // al::tryNormalizeOrZero uses isNearZero(vec, .001f) first.
+    if(d2<.001f*.001f)return true;
+    const float inv=1.f/std::sqrt(d2);
+    const float d=((x*inv)*float(c.normal.x)+(y*inv)*float(c.normal.y))+(z*inv)*float(c.normal.z);
+    return d<.001f;
+}
 Vec oldGroundNormal(const ContactState& c){return c.floor&&c.consecutive>=2?c.normal:Vec{0.,1.,0.};}
 namespace {
 Vec sweepSegment(const kfrgeo::Mesh& mesh, Vec start,Vec req,Orientation a,Orientation b,

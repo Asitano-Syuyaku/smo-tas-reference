@@ -257,6 +257,7 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
     // against the KCL; no measured starting position is imported.
     if(s.frame==prof.start_frame && s.phase==Phase::Wait){
         auto settled=kfrjump::sweep(mesh,s.p,{},s.pose,s.pose,{},kfrjump::Form::Normal);
+        if(settled.diagnostics.iteration_limit)throw std::runtime_error("spawn collision sweep iteration limit");
         s.p=settled.position;s.contacts=settled.contact;s.grounded=s.contacts.floor;
     }
     ++s.frame; ++s.phase_age;
@@ -276,12 +277,23 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
     // half-angle between the previous plane and a nearby floor. A missing floor
     // must not fabricate a new contact or a physically verified trajectory.
     if(s.phase==Phase::Run || s.phase==Phase::SpinCap){
-        if(s.contacts.floor)s.remembered_n=n;
-        else if(auto h=mesh.arrow(s.p,{0.,-100.,0.}); h && h->normal.y>0.5){
-            if(kfrgeo::dot(s.remembered_n,h->normal)>.087155744){
-                n=unit(s.old_n+h->normal);s.remembered_n=n;
-            }else{s.v=lim(s.v,mag(hv(s.v)));}
+        auto hit=s.contacts.floor?std::optional<kfrgeo::Hit>{}:mesh.arrow(s.p,{0.,-100.,0.});
+        auto snap=[&](Vec old){
+            if(s.contacts.floor)return s.remembered_n=s.contacts.normal;
+            if(!hit || hit->normal.y<=.5) return up;
+            if(kfrgeo::dot(s.remembered_n,hit->normal)<=.087155744){
+                s.v=lim(s.v,mag(hv(s.v)));return up;
+            }
+            return s.remembered_n=unit(old+hit->normal);
+        };
+        if(s.phase==Phase::Run && s.phase_age==1){
+            // exeRun's first-step reset calls calcInitBrakeOnCounter, which
+            // advances the plane but discards its output tangent. Normal update
+            // calls updateNormalAndSnap again; it projects the unchanged actor
+            // velocity from the intermediate plane, not the original plane.
+            s.remembered_n=s.old_n;s.old_n=snap(s.old_n);
         }
+        n=snap(s.old_n);
     }
     const Q poseBefore=s.pose;
     bool support=s.contacts.floor && (mag(s.v)<.001||kfrgeo::dot(unit(s.v),n)<.001);
@@ -383,6 +395,7 @@ void step(State&s,const kfrgeo::Mesh& mesh,const input::Pad& pad,const input::Pa
         updatePose(s,(support && s.phase!=Phase::Jump)?n:up,axis(s.facing));
     const bool mini=(s.phase==Phase::Squat||s.phase==Phase::Rolling);
     auto result=kfrjump::sweep(mesh,s.p,s.v,poseBefore,s.pose,s.contacts,mini?kfrjump::Form::Mini:kfrjump::Form::Normal);
+    if(result.diagnostics.iteration_limit)throw std::runtime_error("motion collision sweep iteration limit");
     bool prevFloor=s.contacts.floor;
     s.correction=result.correction;
     s.p=result.position;s.contacts=result.contact;s.grounded=s.contacts.floor;

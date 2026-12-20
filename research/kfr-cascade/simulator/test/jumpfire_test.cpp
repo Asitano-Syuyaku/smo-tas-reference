@@ -45,6 +45,7 @@ int main(int argc,char** argv)try{
         check(fall.contact.floor&&close(fall.position.y,0.,1e-3),"fast ground sweep");
         check(fall.diagnostics.samples>=4&&!fall.diagnostics.iteration_limit,"30-unit increments");
         check(lands(touch.contact,{5,0,0})&&!lands(touch.contact,{0,5,0})&&lands(touch.contact,{0,-5,0}),"normalized landing predicate");
+        check(lands(touch.contact,{0,.0005,0})&&!lands(touch.contact,{0,.0011,0}),"tryNormalizeOrZero 0.001 speed cutoff");
         check(!lands(touch.contact,{5,0,0},true)&&lands(touch.contact,{0,-5,0},true),"force-run falling gate");
         ContactState inclined{1,{.6,.8,0},17,0,true};check(close(oldGroundNormal(inclined).y,1.,1e-12),"first contact has no old normal");
         inclined.consecutive=2;check(close(oldGroundNormal(inclined).y,.8,1e-12),"continuous contact activates old normal");

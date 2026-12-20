@@ -32,6 +32,24 @@ int main()try{
     step(s,airMesh,crouch,crouch,cfg);double x=s.v.x,z=s.v.z;near(s.v.y,10.5,"rolling launch");
     step(s,airMesh,crouch,crouch,cfg);near(s.v.x,x,"airborne roll vx");near(s.v.z,z,"airborne roll vz");
     near(s.v.y,9.,"single applications of basis change and gravity");
+    // Pure plane regression: after a sloped contact is lost, an empty mesh
+    // returns world-up for the snap. exeRun's first-step reset probes the plane
+    // once and discards the tangent. A later tick does not do this reset.
+    // Thus the same actor velocity (24 forward) must retain 24 vs 19.2 speed
+    // before Run braking, despite having the same end normal and input.
+    Pad forward{};forward.mode=kfr::input::StickMode::Absolute;
+    kfr::input::set_polar(forward,1.,270.); // AB 270 -> world +Z
+    auto leavingSlope=[&](int age){
+        State q=initial(cfg);q.phase=Phase::Run;q.phase_age=age;
+        q.pose=kfrjump::yawPose(0.);q.facing=0.;q.contacts={};
+        q.old_n=q.remembered_n=Vec{0.,.8,.6};q.v={0.,0.,24.};
+        step(q,airMesh,forward,forward,cfg);return q;
+    };
+    auto first=leavingSlope(0),later=leavingSlope(1);
+    near(std::hypot(first.v.x,first.v.z),24.-7./60.,"Run step 0 re-probes motion plane before transport");
+    near(std::hypot(later.v.x,later.v.z),19.2-7./60.,"later Run uses a single snap/transport");
+    near(first.v.y,-7.,"snap is a motion plane, not support");
+    check(!first.grounded && !later.grounded,"normal probing must not register a floor");
     // Neutral slide before Crouch Roll: no sideways clamp. Strong rear stick
     // reverses neither the ongoing old velocity nor the chosen heading here.
     s=initial(cfg);s.phase=Phase::Squat;s.phase_age=0;s.facing=0.;s.pose=kfrjump::yawPose(0.);
@@ -39,5 +57,5 @@ int main()try{
     step(s,airMesh,roll,crouch,cfg);check(s.phase==Phase::Rolling&&s.qt,"QT transition");
     near(s.v.x,12*1.2*.93,"crouch neutral side decay");near(s.v.z,20.,"roll front floor");
     check(!s.physical_valid,"no synthetic test can certify real-game verification");
-    std::cout<<"motion: passed air extension, fixed vectoring, single slope-hop transform, QT preservation\n";return 0;
+    std::cout<<"motion: passed air extension, fixed vectoring, single slope-hop transform, two-pass Run entry snap, QT preservation\n";return 0;
 }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}

@@ -115,8 +115,11 @@ def trace(path, result_end):
                 raise ValueError("empty state")
             obs.update({k: flag(r[k]) for k in BOOLS})
             obs["floor_consecutive"] = int(r["floor_consecutive"])
-            if obs["floor_consecutive"] < 0:
-                raise ValueError("negative contact counter")
+            count=obs["floor_consecutive"]
+            if count<0 or (count>0)!=obs["floor"]:
+                raise ValueError("floor flag disagrees with contact counter at %d" % n)
+            if rows and obs["floor"] and count!=rows[n-1]["floor_consecutive"]+1:
+                raise ValueError("broken floor history at %d" % n)
             rows[n] = obs
     if not rows or max(rows) != result_end:
         raise ValueError("missing final required frame %d" % result_end)
@@ -190,13 +193,13 @@ def case_metrics(pred, truth, target, first=473, last=480):
     # Contact counter and flags are predictions. No floor flag is exposed in
     # these watch files: zero measured correction alone does not disprove a
     # zero-depth contact in the failed runs.
-    held = pred[476]["floor"] and pred[476]["floor_consecutive"] >= 2
+    held = pred[475]["floor"] and pred[476]["floor"] and pred[476]["floor_consecutive"] >= 2
     flagged = any(pred[f]["jumpfire"] for f in range(475, 480))
     ok = (predicted == target and flagged == target and ce <= BOUNDS["correction476_u"] and
           (not target or held) and sp["pass"] and sp["first_state_mismatch"] is None)
     return {"pass":ok,"expected_jumpfire":target,"predicted_jumpfire":predicted,
         "simulator_flagged_jumpfire":flagged,"expected_correction476":[fmt(x) for x in pt], "predicted_correction476":[fmt(x) for x in pp],
-        "correction_error_u":fmt(ce), "predicted_ground476":pred[476]["floor"],
+        "correction_error_u":fmt(ce), "predicted_ground475":pred[475]["floor"], "predicted_ground476":pred[476]["floor"],
         "predicted_continuous_floor476":pred[476]["floor_consecutive"],
         "expected_state477": truth[477]["state"], "predicted_state477":pred[477]["state"],
         "expected_speed478":fmt(speed(truth[478])), "predicted_speed478":fmt(speed(pred[478])),
