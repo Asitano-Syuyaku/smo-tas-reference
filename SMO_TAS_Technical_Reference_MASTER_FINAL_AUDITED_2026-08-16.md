@@ -1118,6 +1118,23 @@ Moonwalkでledgeからどこまでfeet centerを外へ出せるかは、horizont
 
 元ソース: [bulk `PlayerColliderHakoniwa::init` L43680–L43847](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L43680-L43847) / [bulk 矢印を作る無名関数 L43848–L43898](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L43848-L43898)
 
+#### 3.6.2 Spinpound RC からの Moonwalk TJ
+
+[実測 1.0.0] yuzu + LunaKit、改造 BikeSteelExStage、scenario 1。X = −41642、床 Y = 10000、Z = −15867.742 から +X へ。Xiivler の VC テンプレートの助走を Spinpound RC に替え、AB の初期入力角と ledge 角をともに 0°、vector direction を −1、rotation strength を 215、frames_y を 15 に設定した。f54 に ZL＋Y＋m-u、f55 に A で SpinCap、f63 に A で Single Jump。1段目の A の後は 22f、2段目の A の後は 31f を設定した。
+
+**3段目の直前は後ろ向き**。f86〜88 に AB 270°（強さ 0.11）→ 0°（全倒し）→ 90°（強さ 0.11）と入力すると、Facing が 209.10° から 281.60° に回る。f89 に 2 段目の A を押す時点で旋回は終わっている。Double Jump の間も速度方向は 90°、Facing との差は 168.40°。その後は stick を neutral に保ち、f126 に B を押す。
+
+| frame | state | X | 床からの Y | vY | 水平速度 |
+|---|---|---:|---:|---:|---:|
+| 121 | Jump | −39968.625 | 0 | −22.5 | 24 |
+| 122〜125 | Wait | −39944.625 → −39872.625 | −3 → −30 | −3 → −12 | 24 |
+| 126 | Jump | −39848.625 | −45 | −15 | 24 |
+| 127 | Jump | −39824.625 | −20 | 25 | 24 |
+
+RE裏付け: 一致（§3.7 の水平速度保持と重力 3、§4.5.1 の Backwards TJ）。5f 目に Jump に切り替わり、次の frame に vY 25 が出る。開始 X を −41641 にすると f121 で床を通り過ぎ、TJ は出なかった。rotation strength 210 では 2 段目の A 後を 32f にして開始 X −41663 で成功、−41662 で落下。220 では 31f、−41646 で成功、−41645 で落下し、成功時の Facing は 277.42°、水平速度は 23.9904。これらは 1u 刻みで隣り合う入力例。助走中の変位と着地時刻も変わるので、開始 X の差をそのまま足元判定の差には換算できない。
+
+元ソース: [VC の Moonwalk triple テンプレート](https://github.com/xiivler/vector-calculator/blob/78e789015dc600816908d6b8a64ff3ef64fd062c/Templates/moonwalk-triple.tsv)、[＋X の再生入力](research/moonwalk/moonX.tsv)、[3設定の成功・落下比較](research/moonwalk/bike-x.csv)
+
 ### 3.7 Waiting-state Coyote
 
 [Discord観測 / Xiivler 2024-10-22]

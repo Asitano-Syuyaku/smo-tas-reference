@@ -1,0 +1,35 @@
+// BikeSteelExStage 1 / +X / Spinpound RC / Xiivler VC moonwalk-triple template
+/absStick on
+/tp -41642 10002 -15867.742 90
+$initial_joystick_angle = 0
+$ledge_angle = 0
+$vector_direction = -1
+$moonwalk_rotation_strength = 215
+$frames_y = 15
+$moonwalk_rotation = -$ledge_angle + $vector_direction * $moonwalk_rotation_strength
+$rc_angle = $moonwalk_rotation + $vector_direction * 15
+$turnaround_angle = $moonwalk_rotation - $vector_direction * 125
+$counter_turnaround_angle = $initial_joystick_angle * 2 - $turnaround_angle
+5
+1	ls(0)
+18
+12	ls(90)/ls(180)/ls(270)/ls(0)
+6
+1	b
+2
+3	zl
+5	zl	ls(0)
+1	zl	y	ls(0)	m-u
+1	a
+1		y	ls($rc_angle)
+6		y	[# + 1] ls($initial_joystick_angle)
+1	a	y
+22		y
+1		y	ls(.11; $turnaround_angle)
+1		y	ls($initial_joystick_angle)
+1		y	ls(.11; $counter_turnaround_angle)
+1	a	y
+31	[# + $frames_y] y
+$motion_offset = 0
+6	[5] | b
+10
