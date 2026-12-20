@@ -8031,6 +8031,12 @@ bool isStop() { return mDelayFrames == 0 && mStopFrames > 0; }
 
 元ソース: [1.3.0の停止・入力・Cappy座標](research/forest-tower-hitstop-130.csv) / [森の塔の計測条件とframeの対応](research/forest-tower-entry.md#100の停止カウンターとa入力の実測) / [停止カウンターと入力の実測値](research/forest-tower-hitstop-100.csv) / [LunaKitのtrigger生成](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/smo-tas/STAS.cpp#L526-L535)
 
+**森の塔のセノビーと帽子攻撃の受付** [Game code 1.0.0] [Game code 1.3.0]。RE裏付け: 一致（6f差と整合する受付条件の版差）。セノビーが生成地点から出現する AppearFromGeneratePoint 中、1.0.0 の SenobiStateEnemy::receiveMsg は step 60 未満でも帽子攻撃を判定できる。1.3.0 は出現予約中と、この状態の step 60 未満でロックオン・帽子攻撃・Hack 開始を拒否する。両版とも帽子攻撃で敵の帽子を飛ばすと攻撃側へヒット反応を要求する。
+
+[推定] 初接触の直前 F10637 のセノビーの親 Enemy は両版とも step 54。1.3.0 で反応する直前 F10643 は step 60。内部の出現状態も同期していれば、6更新の差が生じ、同じ F10640 の A trigger が1.0.0 だけ停止に重なる。内部 step と受信結果は未計測。6f はこの走行の接触時期による。
+
+元ソース: [1.0.0 の SenobiStateEnemy::receiveMsg](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L94420-L94480) / [1.3.0 の出現中の帽子攻撃受付](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/732b97d/docs/re/forest_tower_cap.md) / [森の塔の接触と親のstep](research/forest-tower-entry.md#セノビーの出現と6f差)
+
 ### 29.7 メニュー / スナップショット / デモの開始判定順
 
 [Game code 1.0.0] 通常プレイ中（`StageScene::exePlay`）は、**actor更新の後**に次の順で判定し、最初に成立した1つだけが遷移する。押したframeはフル更新され、menuは次frameから。

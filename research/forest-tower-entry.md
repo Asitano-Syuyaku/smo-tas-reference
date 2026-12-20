@@ -138,3 +138,11 @@ Bike EX MODが設定上オフでも2f停止とJump不成立が再現した。今
 - F10637までの共通234件で24個のセンサーの記録項目が全て一致した。F10637でAttackとBodyの中心間距離は両版とも189.669u、半径の和は190u。座標と接触リストの更新時点が違うため、これだけで判定の実行時点は特定できない。F10638のセノビー側のBodyとSwoonBodyは1.0.0で接触数0、1.3.0で2と3。Cappy側とは記録が非対称になる。
 - F10637までCappyとセノビーの位置・速度、Cappyの回転、GlobalRandomの4語も一致。F10638で初めてこれらが分かれる。同一frame内の乱数消費順は未計測。F10414は直接読み取りのMarioのX・ZとCappyのstepに一時差があり、翌行には解消している。
 - 全320件でNpadのhold・trigger、STASのボタン、左stickが一致した。両版で帽子ヒット・帽子反射ヒットの設定はstop 2、hit effect用の停止が有効。入力のずれや停止時間の設定差は見つからなかった。ゲーム本体とLunaKitの版別処理は独立に変更していないので、どちらが反応差を生んだかは未確定。
+
+## セノビーの出現と6f差
+
+[Game code 1.0.0] [Game code 1.3.0] 両版ともセノビーが帽子攻撃を受け付け、敵の帽子を飛ばすと、攻撃側にヒット反応を要求して自身は DamageCap に入る。版差はその手前にある。1.0.0 でも AppearFromGeneratePoint の step < 60 を調べるが、BlowDown 等の処理を飛ばした先で CapAttack を判定できる。1.3.0 は出現予約中、またはこの出現状態で step < 60 の間、ロックオン・帽子攻撃・Hack 開始を拒否する。接触リストにはこの間も相手が載り得る。
+
+[推定] 両版の親 HostTypeNrvEnemy は F10584 で step 1、F10637 で54。1.3.0 では F10643 で60。各行の値を次の接触判定時の内部 step と仮定すれば、F10638 から F10644 までの差は 60 − 54 = 6 更新で説明できる。1.3.0 の Cappy.Attack は F10638〜10641 に Body と SwoonBody を含む接触があり、F10642〜10643 に SwoonBody のみ、F10644 に再び Body と SwoonBody に接触した。どのセンサーが受理したか、内部 SenobiStateEnemy の Nerve・step と受信結果は未計測。初回の攻撃が6f後に自動実行される証拠はない。
+
+元ソース: [1.0.0 の SenobiStateEnemy::receiveMsg](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L94420-L94480) / [1.3.0 の出現中の帽子攻撃受付](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/732b97d/docs/re/forest_tower_cap.md)
