@@ -5663,6 +5663,26 @@ Placidが初期に「35.3°がmax slopeかも」と推測したが、後にposit
 
 可能。Intralは一部setupでSPRCに近いQT speedを得た。ただしTurnPoint lossやpositionのため、常に速いわけではない。
 
+#### 15.6.1 KFR Cascade 5
+
+[実行log 1.3.0] 滝の国のノコノコレース（WaterfallWorldHomeStage、scenario 5）では、3 段の Jumpfire で上段に Dive を使わずに届くと、着地前の旋回から QT Roll に入れる。上段で Rolling に入る F と、fs 前の岩で TJ が上がる F は別に評価する。以下は yuzu / LunaKit でレースのリトライ操作から再生した air133 の watch F。§15.2 の B 保持比較とは踏切位置・入力が異なる。
+
+| F | 入力と挙動 |
+|---|---|
+| 437〜447 | F437 に右 DT 用の両手振り `m-dd`、F438 に Y+B+ZL、F439 に右向きの `ls(44)`。F442 に B を 1F 入れ、F447 に FJ の vY 17 |
+| 473〜481 | F473 に B 1F、F474 に SJ の vY 21。上昇中に段の縁に乗り、F477 に Run、F478 の水平速度は 30.407 u/F。F480 から B 9F、F481 の TJ は vY 25、水平 24.002 u/F |
+| 521〜527 | 左スティック強度 0.11 で F521〜523 は 4°、F524〜525 は 8°。F524 に Y≈1000 の上面に触れ、F525 に Run。F526 は Y+ZL と 133.1° で Squat、F527 は neutral と Y+ZL+X で QT Roll、初速 28.724 u/F |
+| 528〜614 | 134° から F571 に 215° へ切り替える。F542 に X、F543 に Y を離して右手の振りを開始。この 87F の水平速度は最低 28.159、最高 32.336 u/F |
+| 615〜668 | F615 の斜め振りから RC。F624 に FJ、F648 に SJ の B を入力。F625〜647 と F652〜666 の空中入力を 139° から 133° にすると岩上面への到達が F667 から F666 に早まった。F667 に B、F668 に TJ 上昇（Y=1225、vY=25）。133° で F666 に B を早めても上昇は同じ F668 |
+
+右 UT 版の ru10 は F437 だけを `m-uu` に替えた。両手とも加速度 (0,3,0)、角速度 (−2,0,0) で、`SpinCapStartDoubleUp` と帽子が右上に飛ぶことを確認。F437〜668 の共通 229F で Mario の位置・速度・Facing・状態名断片が右 DT と一致した。片手の `m-u` で斜め投げになった試走は除外した。F439 の横入力や回収条件が違う場合にはこの一致を適用できない。
+
+[実測 1.0.0] 10.31 の参考走は 2 段の Jumpfire と Dive で換算 F518 に上段へ着く。参考走の処理前 F287 と 1.3.0 の watch F299 で XZ と速度がほぼ揃うため、参考走に 12F を足して比較した。230° 方向で参考走が F579 に 134.1 u 先行し、air133 は坂後半で F624 に 57.6 u 差まで詰めた。両走とも岩の TJ は F668 だが、踏切 F667 の XZ は参考走 (6174.61, −768.94)、air133 (6236.28, −751.53) で、参考走が 58.4 u 先にいる。
+
+[実行log 1.3.0] 早い QT の例では u1 が F522 に上段、F525 に初速 28.728 u/F を出したが F569 に被ダメージ。進路と振りを変えた u1k12 は被ダメージを回避した一方、F579 に 23.745 u/F まで落ち、岩の TJ は F680 推定（F679 と F681 の間が欠測）。この比較は岩の TJ まで。fs と完走タイムは未確認。[未RE] F475〜477 にほぼ同じ軌道でも接地継続が分かれる条件は、通常接触と支持の区別を含めて調査中。
+
+元ソース: [実測比較と入力条件](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cfc424e49fa472234f40a804088b84d0aa79145e/research/kfr-cascade/results/dec21/README.md)、[10.31・右 DT・右 UT・F525 候補の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cfc424e49fa472234f40a804088b84d0aa79145e/research/kfr-cascade/results/dec21/checkpoints.csv)、[坂の振りと 133° の比較](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cfc424e49fa472234f40a804088b84d0aa79145e/research/kfr-cascade/roll-grid.md)、[F477 の接触判定の切り分け](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cfc424e49fa472234f40a804088b84d0aa79145e/research/kfr-cascade/simulator/src/jumpfire-notes.md)
+
 ### 15.7 RF Jumpfire等
 
 Rocket Flower中はforward speedを保持しやすいが、あるtestではslope上を飛び越してJF成立しなかった。一般可否は未確定。「buffer jump + jumpfire」「perfect jumpfire」の完全条件も未整理。
