@@ -19,7 +19,7 @@
 |---|---|
 | [Moon Clip](moon-clip-forest.md) | 森の別地点を含む 2 例と、1.3.0 再走時の直立・下降中のセンサー |
 | [RCC](rcc-forest.md) | Roll Cancel 前後の姿勢と 1.3.0 のセンサー切り替え |
-| [Triple Moon Clip](tmc-forest.md) | 森での横移動、Moon の接触リスト、水中ステージとの比較 |
+| [Triple Moon Clip](tmc-forest.md) | 森での横移動、Moon の接触リスト、水中ステージとの比較。CTの猶予、FJ・SJ・TJの長さの総当たり、引いてからCTまでの条件 |
 | [Moonwalk TJ](moonwalk/forest.md) | 着地付近をそろえた森と BikeSteelExStage の比較 |
 | [森の塔への入場とセノビー](forest-tower-entry.md) | 初回は版未確認。再走で 1.0.0 と 1.3.0 の停止・接触を比較。[出現中の攻撃受付と 6f 差の解釈](forest-tower-entry.md#セノビーの出現と6f差)は内部 step の推定を含む。 |
 
