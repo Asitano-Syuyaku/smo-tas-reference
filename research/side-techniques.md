@@ -23,6 +23,8 @@ any% の新しい技を探す途中で見つかったもののうち、**1.0.0 �
 - 未確認: 曲がったときの挙動、RTA の連打での効果。
 - 記録: [毎フレームの比較](side-techniques/frog-swim.csv)・再生用 TSV（[押し続け](side-techniques/frog-swim-hold.tsv)、[切り替え](side-techniques/frog-swim-tap.tsv)）。`CapWorldTowerStage` で実施。このステージへの移動はフリーズしやすい。TSV の先頭のステージ指定は計測後に足したもので、付けた形での再生は最後まで確認していない。
 
+元ソース: [泳ぎの切り替え](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/astra-extras.md#L3-L5)、[速度比較](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/8bd4037/research/side-techniques/frog-swim.csv)、[再生条件](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/astra-results.md)
+
 ### Pokio を振りながら歩くと速い理由（既知の技。コード 1.0.0、2026-12-24）
 
 歩きは毎フレーム「スティック方向へ 2.427 加速 → 速度を 0.85 倍」を繰り返す。振りで回転を始めるフレームだけは、**加速した後、0.85 倍の前に次の状態へ移る**ので、減速が1回抜ける（`TsukkunStateHack::updateGround` の `trySpin`）。回転中（20F）も加速と減速は歩きと同じ式。
@@ -44,6 +46,8 @@ updateVelocity();              // 地上 x0.85
 - T-Rex・Goomba: 該当する減速は抜けない。
 - 限界: 補助関数は3段までしかたどっていない。Goomba 型の共通処理（`HackerStateNormalMove` など）のように、1つの関数の中で加速と減速をまとめて行うものは対象外。
 
+元ソース: [地上移動と回転](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_capture.c#L117855-L118239)、[地上加速](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_capture.c#L116680-L116780)、[速度更新](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_capture.c#L117149-L117170)、[Jumpの更新順](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_capture.c#L97273-L97350)、[接触面での速度処理](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_bulk.c#L110162-L110233)
+
 ### 湖の衣装部屋: 低い床からバック宙で帽子を掛ける（1.3.0、実測、2026-12-24）
 
 衣装部屋の台の外の低い床（Y=−2550）から、後ろ向きのバック宙1回で上の床を下から抜け、そのまま投げると帽子掛けに掛かり、ムーン（I Feel Underdressed）が出る。帽子踏みは要らない。同じ場所からの小ジャンプの投げは低くて掛からない。
@@ -55,11 +59,15 @@ updateVelocity();              // 地上 x0.85
 
 帽子掛け（`CapHanger`）は、帽子が掛かってから 120 step 目に中身を出す。Y を押し続けて帽子を留める必要があり、途中で離すと出ない。帽子が届くまでの時間は別に要る。
 
+元ソース: [帽子掛けの出現と保持](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/neon-results.md#L6-L12)
+
 ### クッパ戦のパンチの間隔（1.3.0、コード、2026-12-24）
 
 帽子を取った後の連続パンチは、ボタンだけなら 8 step、左右どちらかの手の振りを入れると 7 step で次につながる。必要数は Cloud 53 発、Moon 75 発で、上限で合計約 2.1 秒の差になる。
 
 - 手の振りを交互に入れると最速という点は既知。数値の確認として残す。
+
+元ソース: [解析の記録先](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/opus-report.md#L60)（数値は本メモに記録。元関数の再照合は未実施）
 
 ### 月の脱出: 門への連撃を X・Y 交互で詰める（1.3.0、推定、実測なし）
 
@@ -80,6 +88,8 @@ updateVelocity();              // 地上 x0.85
 
 - 入力を合わせればコード上は 17F 間隔。18F になったのは連打の周期が 2F のため。
 - 次を撃つ時点で直前の1発は残っていてよいので、弾速 75u/F なら約 2500u 先まで続く計算（実測は未実施）。
+
+元ソース: [近距離と遠距離の発射F](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/neon-results.md#L38-L53)、[発射処理](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/neon-report.md#L210)
 
 ### クッパ戦の本物の帽子の位置（1.3.0、コード、2026-12-24）
 

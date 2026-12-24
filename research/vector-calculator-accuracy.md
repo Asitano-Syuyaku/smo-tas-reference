@@ -215,6 +215,8 @@ VCはCappyの位置を「発射frame（`CT_FRAMES − 1`）のMario位置 + 投�
 
 ## 4. MASTER §23 への反映案
 
+現在の本文は [§23.7 物理定数の照合](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#237-vcの物理定数とゲームコードの照合) と [§23.8 ゲームコードとの差異](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#238-vcとゲームコードの差異注意点)を参照。以下は調査時の案。
+
 （§23.5・§23.6 を置き換え、§23.7 以降を追加する案。既存の §23.1〜23.4 は変えない。）
 
 ```markdown
@@ -304,4 +306,4 @@ VC README の既知の制限: Skewを扱わない、地面・液体の上のjump
 
 「次にやること（RE以外）」の Vector Calculator の行は、この検証で完了として次のように置き換える案:
 
-- Vector Calculator の計算の正確性を検証した（2026-12-07、[research/vector-calculator-accuracy.md](vector-calculator-accuracy.md)）。差異3件（後ろ向きFacingのjump初速、月面GP Bounce、月面Flip Forward）はVC作者へ報告するかをユーザーが判断する。MASTER §23 への反映は未実施。
+- Vector Calculator の計算の正確性を検証した（2026-12-07、[research/vector-calculator-accuracy.md](vector-calculator-accuracy.md)）。差異3件（後ろ向きFacingのjump初速、月面GP Bounce、月面Flip Forward）はVC作者へ報告するかをユーザーが判断する。

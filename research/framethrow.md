@@ -1,6 +1,6 @@
 # Framethrow（FT）調査メモ兼MASTER反映案（2026-12-07）
 
-対象: SMO 1.0.0。MASTERは未編集。ここに書いたものをMASTERへ反映するかは別途判断する。
+対象は SMO 1.0.0。現在の説明は [MASTER §8.12](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft) と [Cappy の索引](../index/cappy/README.md)を参照。以下は反映前の案と調査時の根拠を残したもの。
 
 ## 1. 要約
 
