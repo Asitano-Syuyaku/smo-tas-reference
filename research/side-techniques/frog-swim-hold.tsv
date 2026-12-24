@@ -1,0 +1,11 @@
+$stage = CapWorldTowerStage
+$scenario = 1
+/absStick on
+/tp -400 3402 1750 270
+18
+1	y
+77
+170	y	ls(1; 180)
+60	y	ls(1; 180)
+15	y	ls(1; 180)
+20
