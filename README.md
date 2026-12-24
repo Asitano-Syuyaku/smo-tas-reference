@@ -11,6 +11,7 @@ Super Mario Odyssey TASの技術reference。本文は [MASTER（本文はこの1
 - 原資料: [Discord export（5 channel、変更・整形上書き禁止）](sources/discord/raw)。[監査前の旧版](SMO_TAS_Technical_Reference_MASTER_pre_audit.md)は参照のみ。
 - [RTA向けグリッチ・短縮候補](research/rta-glitch-candidates.md)に、コードで確認した挙動、試す区間、比較する入力を記録している。
 - [本命にはならなかった技・仕様のメモ](research/side-techniques.md)に、特定の版だけの技、限られた場面で役立ちそうな技（カエルの泳ぎの速度固定など）、確認途中のものを残している。
+- [ムーン取得演出の最中の死亡・演出から抜ける方法](research/moon-get-death.md)（調査中）と、[砂・森の最新 TAS のムーン取得順](research/anyp-tas-route/README.md)。
 
 カテゴリーREADMEの辞書の「RE裏付け」列: **済** = 主要な主張がゲームコードで確認済み / **部分** = 一部だけ確認済み、定数の一致のみ、または差異あり / **未RE** = RE資料で未解析 / **—** = tool仕様でRE対象外。MASTERの `RE裏付け:` / `[未RE]` の記載に従って付けた。
 
