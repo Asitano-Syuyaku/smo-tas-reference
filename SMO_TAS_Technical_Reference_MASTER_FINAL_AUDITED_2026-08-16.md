@@ -6421,7 +6421,7 @@ Cap Throw Clipの1.2 patch（§20.4）とRCCの1.2での変化（§19.6）は、
 
 **脱出路の壁（`MoonBasementGate` / `GateParts`）** [Game code 1.0.0]: 当たり判定はinit時に1回だけ作った行列（`createCollisionObjMtx`）に付く。`moveSlideToTarget` でmodelを横へずらしても、**当たり判定は元の位置に残る**。壊れたら `kill` で消える（GatePartsは5 frame後）。
 
-**2DSS（月の国の地下、2D Koopa脱出区間）** [外部記事 + ユーザー記述 / code未確認]: `MoonWorldBasement003Zone` の崩れる壁（可動部品 `MoonWorldBasementKeyMoveParts014〜021`）の切れ目に、見えない床の当たり判定が残る。Marioの位置はおよそ (-10400, 6250, 58831)。どの部品のどの三角形かは未特定。 [未RE]
+**2DSS（月の国の地下、2D Koopa脱出区間）** [外部記事 + ユーザー記述 / code未確認]: `MoonWorldBasement003Zone` の崩れる壁（可動部品 `MoonWorldBasementKeyMoveParts014〜021`）の切れ目に、見えない床の当たり判定が残る。Marioの位置はおよそ (-10400, 6250, 58831)。どの部品のどの三角形かは未特定。 [未RE] → 部品と高さ、クッパの動きは[§20.12](#2012-2dsscapture中のクッパの移動と継ぎ目)で特定した。
 
 元ソース: [smo-practice-3 月の国地下・最後の部屋の見えない壁（1.0.0静的解析）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/moon_basement_invisible_wall_opus.md) / [smo-practice-3 Collision View依頼（2DSSの目的と座標）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/collision_view_request.md)
 
@@ -6801,6 +6801,37 @@ for (n = 0; ; n++) {
 元ソース: [Backflip型の上昇中と下降中の比較](research/moon-clip-forest.md#130での再走と直立の時期) / [Triple Moon Clipの本体移動と直立](research/tmc-forest.md#130の再走と横方向の移動) / [TMCの2地点比較](research/tmc-forest.md#水中ステージでの再走とtmcの比較)
 
 元ソース: [SMO Wiki「Moon clip」](https://smo.wiki/Moon_clip) / [Triple Moon Clipの入力と場所別の違い](https://goryuyaodyssey.hatenablog.com/entry/2023/05/23/193826) / [LunaKit RE（空中CTの位置補正）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9809-L9974) / [取得開始](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/24bdcf3/research/re/re-batch2/player-physics/s/exe/startDemoShineGet.s) / [速度リセット](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/24bdcf3/research/re/re-batch2/player-physics/s/exe/startPlayerPuppet.s) / [森の国の観測条件](research/moon-clip-forest.md)
+
+### 20.12 2DSS（capture中のクッパの移動と継ぎ目）
+
+2DSSは、月の国の地下（`MoonWorldBasementStage`）で、captureしたクッパを2Dの土管に入れず、崩れる壁の継ぎ目を足場にして登る技。1段目は、床でFJ、右の岩でSJ、継ぎ目でTJと続けて越える。床からのFJは約870しか上がらず、1段目（高さ7650）に届かない。
+
+**クッパの空中の動き** [Game code 1.0.0]:
+
+```text
+横: v = (v + 3.5 × stick) × 0.9            // 最高速 31.5
+縦: vy = (vy − g) × 0.975                  // 初速 FJ 60 / SJ 67.5 / TJ 75
+g : jumpボタンを押す間（最大6f）は 0。その後 1 → 4 へ増える
+```
+
+- **段数**: 着地後14f以内に跳べば次の段になる。横の速さが最高速の8割（25.2）以下だと2段までで、次はFJに戻る。落下（`Fall`）に入るか、空中で攻撃すると0に戻る。
+- **先行入力**: jumpボタンは押してから10f有効。着地後は3f経つまで跳べない。早く押しても離陸のframeは変わらないが、早く離すと低くなる。
+- **着地中に足場から離れた場合**: 着地の処理（`exeJumpEnd`）の間は `Fall` にならず、段数が残る。継ぎ目から滑り落ちながらTJが出せる理由。
+- **空中の攻撃**: パンチか炎が出たframeに、上向き速度が10未満なら10へ上がる（減衰後9.75）。
+
+高さは、離陸から6f以上押してFJ 870、SJ 1019、TJ 1173。離陸前に離したFJは458。
+
+RE裏付け: 一致（TAS「Escape」のFJ・SJ・TJ・空中の攻撃を毎frame比べ、縦の速度の差は0.000。横は9区間でRMS 0.01。重力の増え方 `1.5t − 0.5t³` は記録から求めた形で、関数の中身は未RE）。
+
+**足場** [romfs、おそらく1.3.0]: 7か所の足場は、崩れる壁の部品 `MoonWorldBasementKeyMoveParts014`〜`021` の上向きの面と高さが一致する（7650、7650、8050、8850、9450、10050、10950）。1段目は014の上端で、壁から20だけ出た段がZ 57850〜59450に付いている。クッパの足は継ぎ目の30〜60下で止まる。
+
+**1段目** [実行log 1.3.0]: 壁に着いた位置がZ 57756〜57864、足の高さ7541以上で継ぎ目に乗れた。Z 57874より奥で着いた例は落ちた。Z 57827付近で跳ぶと上昇がすぐ止まるので、奥（+Z）へ滑ってから離れる。頭上の部品に当たるためと見ている [推定]。TASはZ 57986から離れる。継ぎ目のjumpボタンは、TASの操作に対して9f前から押しても跳べた。
+
+**版の差** [実行log]: 同じTASを1.0.0と1.3.0で流し、比べられた2548frameで位置の差は0だった。
+
+2〜7段目の猶予、人間向けの入力、継ぎ目に乗る判定の処理は未確定 [未RE]。
+
+元ソース: [2DSSの調査（式・猶予・TASの再生手順）](research/dss2.md) / [LunaKit RE（Koopaのジャンプ・空中・着地、1.0.0）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_boss.c#L81600-L81900) / [空中の計算](tools/dss2/koopa.py)
 
 ## 21. Upwarp
 
