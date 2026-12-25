@@ -63,10 +63,17 @@ inline Vec3 v3(F3 v){return {v.x,v.y,v.z};}
 inline float fdot(F3 a,F3 b){return a.x*b.x+(a.y*b.y+a.z*b.z);}
 inline F3 sub(F3 a,F3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 struct Transform{
-    F3 offset; float c,s;
-    F3 local_dir(F3 d)const{return {c*d.x-s*d.z,d.y,s*d.x+c*d.z};}
+    F3 offset; float r[9]; // row-major 3x3 orthogonal rotation matrix (local -> world)
+    static Transform from_yaw(F3 off, float c, float s){
+        return {off, {c,0.f,s, 0.f,1.f,0.f, -s,0.f,c}};
+    }
+    F3 local_dir(F3 d)const{
+        return {r[0]*d.x+r[3]*d.y+r[6]*d.z, r[1]*d.x+r[4]*d.y+r[7]*d.z, r[2]*d.x+r[5]*d.y+r[8]*d.z};
+    }
     F3 local_pos(F3 p)const{return local_dir(sub(p,offset));}
-    Vec3 world_dir(Vec3 d)const{return {c*d.x+s*d.z,d.y,-s*d.x+c*d.z};}
+    Vec3 world_dir(Vec3 d)const{
+        return {r[0]*d.x+r[1]*d.y+r[2]*d.z, r[3]*d.x+r[4]*d.y+r[5]*d.z, r[6]*d.x+r[7]*d.y+r[8]*d.z};
+    }
     Vec3 world_pos(Vec3 p)const{return world_dir(p)+v3(offset);}
 };
 struct Prism{
@@ -161,18 +168,27 @@ public:
     Mesh()=default;
     static Mesh load(const std::filesystem::path& path, MiniFloor={}){
         std::ifstream in(path,std::ios::binary);char magic[8];
-        if(!in.read(magic,8)||std::memcmp(magic,"KFRKCL1",8))throw std::runtime_error("not a KFRKCL1 mesh; run geometry_export.py");
+        if(!in.read(magic,8))throw std::runtime_error("not a KFRKCL cache");
+        int ver = std::memcmp(magic,"KFRKCL1",8)==0 ? 1 : (std::memcmp(magic,"KFRKCL2",8)==0 ? 2 : 0);
+        if(!ver)throw std::runtime_error("not a KFRKCL1/2 mesh; run geometry_export.py");
         Mesh m;
-        uint32_t objects=detail::u32(in);if(!objects||objects>65536)throw std::runtime_error("bad KFRKCL1 object count");
+        uint32_t objects=detail::u32(in);if(!objects||objects>65536)throw std::runtime_error("bad KFRKCL object count");
         for(uint32_t oi=0;oi<objects;++oi){
             auto id=detail::u32(in),num=detail::u32(in);
-            if(id!=oi||!num||num>2000000||m.prisms_.size()+num>2000000)throw std::runtime_error("bad KFRKCL1 object");
-            detail::Transform t{detail::read3(in),detail::f32(in),detail::f32(in)};
-            if(std::abs(t.c*t.c+t.s*t.s-1)>1e-5)throw std::runtime_error("bad KFRKCL1 transform");
+            if(id!=oi||!num||num>2000000||m.prisms_.size()+num>2000000)throw std::runtime_error("bad KFRKCL object");
+            detail::Transform t;
+            if(ver==1){
+                auto off=detail::read3(in);float c=detail::f32(in),s=detail::f32(in);
+                if(std::abs(c*c+s*s-1)>1e-5)throw std::runtime_error("bad KFRKCL1 transform");
+                t=detail::Transform::from_yaw(off,c,s);
+            }else{
+                t.offset=detail::read3(in);
+                for(int k=0;k<9;++k)t.r[k]=detail::f32(in);
+            }
             m.transforms_.push_back(t);
             for(uint32_t i=0;i<num;++i){detail::Prism p{detail::read3(in),detail::read3(in),detail::read3(in),detail::read3(in),detail::read3(in),detail::f32(in),detail::u32(in),detail::u32(in),id};m.add(p);}
         }
-        if(in.peek()!=std::char_traits<char>::eof())throw std::runtime_error("trailing KFRKCL1 data");
+        if(in.peek()!=std::char_traits<char>::eof())throw std::runtime_error("trailing KFRKCL data");
         m.order_.resize(m.prisms_.size());std::iota(m.order_.begin(),m.order_.end(),0u);
         m.build(0,static_cast<uint32_t>(m.order_.size()));return m;
     }
