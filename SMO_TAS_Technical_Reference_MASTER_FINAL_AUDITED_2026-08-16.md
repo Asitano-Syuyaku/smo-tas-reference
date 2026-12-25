@@ -6849,6 +6849,83 @@ Xiivlerのledge test:
 
 「|vY| > horizontalだと特殊big upwarpかも」という仮説が出たが一般式未確定。（コード側の候補: 縦の速さが大きいと1 frameの移動が刻み幅30を超えて掃引が2刻み以上に分かれ、矢印の押し上げが2回入りうる [推定、未計算]。§21.0）route optimizationではbig upwarpを狙って減速するより、速いまま1f早くlandする方が速い場合が多い。
 
+### 21.3 狙ったupwarpが出せるかの判定（距離と高さの範囲）
+
+[Upwarp Calculator]（Xiivlerの計算ツール）+ [Game code 1.0.0]（形の寸法、§20.9）+ [Game code推定]（式の導き方）
+
+§21.0は角度ごとの最大値だけを出す式。routeを組むときは「この高さ・この距離から乗れるか」が必要なので、条件を分けて書く。対象は Normal の組（Dive・Jump・SpinCap・Fall など）で、1 frameの移動が30以下のとき。30を超える場合は§21.4。
+
+| 記号 | 意味 |
+|---|---|
+| `h0` | upwarpの1 frame前の、Marioの足元から床の上面までの高さ |
+| `vY` | upwarpするframeの縦の速さ（上が正） |
+| `u` | upwarpの量 = `h0 − vY`。画面上のY変化は `u + vY = h0` |
+| `d0` | 1 frame前の、Marioの中心から縁（壁の面）までの水平距離 |
+| `vn` | 縁へ向かう水平の速さ。Diveは進行方向とFacingが同じなので `速さ × cos φ`。空中で横へ流れているときは、Facingと無関係に速度の縁へ向かう成分 |
+| `φ` | Facingと、縁の正面とのずれ（0°が正面、90°が縁と平行） |
+
+```text
+A       = 30 × cos( ((φ + 60) mod 120) − 60 )      // 縁に一番近い足の矢印が、中心より前に出ている距離
+touch   = √(55² − (65 − h0)²)   (10 < h0 < 65)      // 体の球が縁に触れる距離
+          55 (h0 ≥ 65) / なし (h0 ≤ 10)
+
+乗れる条件:  u < 40   かつ   max(A, touch) ≤ d0 ≤ A + vn
+2 frame前の距離（水平の速さが一定のとき）:  max(A, touch) + vn  〜  A + 2·vn
+```
+
+- 下限は「前のframeで体の球が縁に触れない」こと。触れると水平に押し戻される。上限は「このframeで足の矢印が縁を越える」こと。`u < 40` は矢印の始点が足元の40上にあるため。
+- 下限と上限が等しくなるところが最大で、`h0 = 65 − √(55² − (A + vn)²)`、`u = h0 − vY`（40で頭打ち）。φ ≤ 60° のDiveでは `A = 30·cos φ` なので§21.0の式と同じになる。
+- 足の矢印は120°おきに3本あるので、`A` は φ = 0°・120°・240° で最大の30、60°・180°・300° で最小の15。後ろ向きに縁へ流れるときの `A` は15で、正面を向いているときより15 u近づく必要がある。
+- upwarpの量は `h0` で決まり、上昇中でも下降中でもよい。Diveの頂点まで待たなくても、`h0` が上の範囲に入ったframeで乗れる。
+
+例（水平20、`vY = 0`、正面）: `u = 40` なら `d0` は49.0〜50.0で、余裕は1 u。`u = 30` なら42.4〜50.0、`u = 20` なら31.6〜50.0。**upwarpを小さくするほど距離の余裕が広がる。**
+
+計算ツールとの違い: ツールは `h0 > 55` で `touch = 55` とし、本来の54.1〜55より最大0.92 u厳しい。最大値の計算では、水平5〜24・`vY` −15〜12・全角度を比べて、上の式とツールの結果の差は0.001未満だった [計算]。ツールの説明にも「縦の速さが負のときは、これより大きいupwarpが出ることがある」とあり、その分は§21.4。
+
+元ソース: [Upwarp Calculator `main.js`](https://github.com/xiivler/upwarp-calculator/blob/1f1db187c6749e90c90750b76945740fe63b9c85/main.js) / [bulk `PlayerColliderHakoniwa::init`・矢印の補助関数（L43680–43898）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L43680-L43898)
+
+RE裏付け: 一致（ツールの定数30・55・65・40・10・120°周期は、足の矢印の距離、球の半径、球の中心の高さ、矢印の始点、球の下端の高さ、矢印3本の配置と同じ）。
+
+### 21.4 下向きの速さが大きいときの40を超えるupwarp
+
+[Game code 1.0.0]（形の寸法・刻み幅・接地支持、§20.9）+ [Game code推定]（式の導き方）+ [Discord観測 2025-12-22]（§21.2の値）
+
+§21.2の「40を超えるupwarp」には2つの仕組みがある。どちらも既存の寸法だけで§21.2の値を再現する。`|vY| > 水平の速さ` かどうかは条件ではない。
+
+**1. 移動の途中の刻みで矢印が当たる（1 frameの移動 `V = √(vh² + vY²)` が30を超えるとき）**
+
+当たり判定は移動を刻み幅30ごとに調べる。最初の刻みは移動の `r = 30 / V` の割合の位置にあり、そこではまだ `vY` の全部は落ちていない。この刻みで矢印が床の上面を見つけると、残りの落下は押し出しで消えて床の上に残る。
+
+```text
+最大  u = 40 + |vY|·(1 − r)          条件: 縁までの距離  d0 ≤ A + r·vn
+```
+
+**2. 体の球の接地支持で乗る（`V ≤ 30` でも起きる）**
+
+体の球は、中心から水平に14.5以内で床に当たると、足の矢印と同じように上へ押される。この場合は矢印の「40まで」の制限を受けない。
+
+```text
+最大  u = 65 − √(55² − (14.5 + r·vn)²) − vY      条件: d0 ≤ 14.5 + r·vn   （V ≤ 30 なら r = 1）
+```
+
+水平20・正面での計算値と、§21.2の観測値。「縁まで」は、前方の矢印の位置から縁までの距離（`d0 − 30`）。
+
+| `vY` | 仕組み1の最大 | 縁まで | 仕組み2の最大 | 縁まで | 観測（§21.2） |
+|---:|---:|---:|---:|---:|---|
+| −28 | **43.59** | 17.44以内 | **48.22** | 1.94以内 | 17.45から43.58、近ければ48.22 |
+| −26 | **42.22** | 18.29以内 | 46.84 | 2.79以内 | 18.3から42.2 |
+| −24 | **40.95** | 19.21以内 | 45.54 | 3.71以内 | 19.2から40.95 |
+| −22 | 40（`V` = 29.7で刻みは1つ） | 20以内 | **44.17** | 4.50以内 | 通常の距離では普通、4.4から44 |
+
+- 水平20なら、仕組み1が出るのは `vY` が約 −22.4 より下のとき。仕組み2が40を超えるのは `vY` が約 −17.8 より下のとき。
+- 仕組み2はほとんど縁の真上まで近づく必要があり、距離の余裕は最大値の付近でほぼ0。前のframeに体の球が縁に触れない条件（§21.3の `touch`）は同じ。
+- 上昇中や頂点では、仕組み2の最大は正面・水平20・`vY = 0` で22.17なので、矢印によるupwarp（40）の方が大きい。
+- 観測値との一致は確認したが、ゲーム内で他の速さ・角度は試していない。自作の衝突モデルでは仕組み2の値（45.5 / 46.8 / 48.15）は再現し、仕組み1は再現できていない [要再検証]。
+
+元ソース: [bulk `PlayerColliderHakoniwa::init`・矢印の補助関数（L43680–43898）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L43680-L43898) / [re100_all.c `calcResultVecArrow`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L4293-L4557) / [re100_all.c `moveCollide`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L3304-L3561)
+
+RE裏付け: 一致（§21.2の5つの値）。§21.0・§21.2の「矢印の押し上げが1 frameに2回入りうる」という推定は、この計算では不要だった（途中の刻みで1回当たるだけで値が合う）。
+
 ---
 
 ## 22. 2P Cappy / CRC
@@ -9599,7 +9676,7 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Roll tilt interpolation | RE裏付け: 一致 [Game code 1.0.0] `rs::slerpUpFront` は姿勢を球面補間し、Facingを目標に戻す。upの補間率は0.15、目標は真上から最大45°（PlayerConst既定値、§11.5）。 |
 | Slope Skew | RCC等を統一する有力model。Classic Skewとの用語分離が必要。 |
 | Spinthrow / Surface / RF clips | skew changeとの関連有力。version/collision条件未完成。 |
-| Upwarp | baseline tableあり。high-vY特殊caseのgeneral formulaなし。 |
+| Upwarp | baseline table・一般式あり（§21.3）。high-vY特殊caseも観測値と合う式あり（§21.4）。他の速さ・角度でのゲーム内確認は未実施。 |
 | Motion Throw handedness | 未解決: joystickのleft/right依存観測の原因（current STAS motion macroで再検証）。アニメの左右が振り方向のx符号で決まること（x=0はLeft）はAppendix Eで解決（[Game code 1.0.0]）。 |
 | Absolute Joystick legality | 未解決: 全inputの物理到達性（integer STASはhardware-like）。STASはclampしないが、Marioの移動入力は長さ1に収まり、閾値判定だけが生の長さを使うことは§25.1.1で解決（[Game code 1.0.0]）。 |
 | Spinpound + Absolute Joystick | raw-stick Spin validationとAbsolute view-matrix patchを同時使用した際のhardware-equivalent input解釈が未確認。 |
@@ -10172,7 +10249,7 @@ High-trust referenceとしてXiivler、Intral、PlacidMinkを優先しつつ、d
 5. **Absolute Joystick**: current global hookのcaller impactとSpin validation legalityを再test。
 6. **Gyro**: orientation matrix updateとreal Joy-Con feasibility。
 7. **RNG/desync**: post-init stage-name seed系 / 複数system-tick instance / async call order / outfit / speedup差を切り分け。
-8. **Upwarp**: Movement Data baselineとhigh-vY testを統一するformula。
+8. **Upwarp**: Movement Data baselineとhigh-vY testを統一するformula。→ §21.3・§21.4に追加（2026-12-26）。他の速さ・角度でのゲーム内確認が残り。
 9. **TJ Moon condition**: 月面の速度係数0.5と角度条件cos 90°を確認済み（§4.7）。速度閾値は既定値14で6.93。§4.5.1で比較したWikiには月面条件の記載がない。
 10. **Walking acceleration**: 通常Run・RunAfterTurnの加速式を確認済み（§3.2・§3.11）。
 11. **Waiting-state Coyote / First Grounded**: 着地時の遷移順とCB refreshは§3.8・§10.3.1で確認済み。ほかのactionも接地初frameの受付条件を照合する。
@@ -10456,7 +10533,7 @@ LunaKit current `WindowTASTools.cpp`ではAbsolute Joystickが`getPlayerViewMtx`
 - First Grounded Frameのaction別統一model。
 - RNG async/outfit/system-tick instanceを含む完全再現model。
 - Motion Throw handedness / real Joy-Con legal input / gyro orientation。
-- Upwarp high-vYのgeneral formula。
+- Upwarp high-vYの式（§21.4）の、他の速さ・角度でのゲーム内確認。
 - Goldfire Detach / Double Goldfireの統一定義。
 
 **監査結論:** 今回確認したsource set内では、上記未解明事項を確定仕様へ誤昇格させる新しい矛盾は見つからなかった。ただし「全SMO code・全Discord会話に対して絶対に抜けがない」とは保証せず、未解明項目は明示的に残す。
