@@ -4065,7 +4065,7 @@ landVelocity = BaseMtx * (PrevBaseInvMtx * pos) - pos;   // 当たり判定の�
 velocity += landVelocity;
 ```
 
-Magmatoは溶け始めに、アニメの再生、Y軸まわりの乱数の向き `θ`（0〜360°）への回転、当たり判定の有効化を続けて行う（`Pecho::exeLiquidStart`）。前の行列には回転前の姿勢が残り、今の行列には回転後の姿勢と溶けるアニメの大きさが入る。そのため、**向きが一瞬で変わった分と大きさが変わった分が、まとめて1 frameの移動量として扱われる**。溶岩だまりの中心から見た着地位置を `p`、大きさの比を `s` とすると次のようになる。
+Magmatoは溶け始めに、アニメの再生、Y軸まわりの乱数の向き `θ`（0〜360°）への回転、当たり判定の有効化を続けて行う（`Pecho::exeLiquidStart`）。前の行列には回転前の姿勢が残り、今の行列には回転後の姿勢と溶けるアニメの大きさが入る。そのため、**向きが一瞬で変わった分と大きさが変わった分が、まとめて1 frameの移動量として扱われる**。溶岩だまりの中心から見た着地位置を `p`、大きさの比を `s` とすると次のようになる（1.0.0）。
 
 ```cpp
 landVelocity = s * rotateY(p, θ) - p;       // |p| = r のとき、θ = 180° で最大の (1 + s) * r
@@ -4082,7 +4082,15 @@ landVelocity = s * rotateY(p, θ) - p;       // |p| = r のとき、θ = 180° �
 
 400 u/F台は着地の1 frameだけで、次のframeは成功時に221.9、失敗時に82.1で、向きも変わった。その後、成功時は 205.6 → 189.8 → 176.2 と約0.92〜0.93倍ずつ減った。コードでは次のframeに `landVelocity` を引いて計算し直し（`Bubble::updateHackOnGround`）、水平速度に0.92を掛ける（`Bubble::accelStick`）。
 
-[未RE] 次のframeに約222が残る計算の内訳と、溶け始めて数frame後の着地でも古い行列との差が出る理由は確認していない。1.3.0では、溶岩だまりに乗れた再生でもこの発射は出なかったが、`θ` と着地の条件をそろえた比較はしていない。
+**1.3.0では使えない。** [Game code 1.3.0] 同じ関数（`Bubble::updateCollisionPartsMove`）に、当たり判定の用途名が `"Bubble"` なら `landVelocity` を0にする処理が追加されている。溶岩だまりの用途名は `"Bubble"` なので（[romfs 1.3.0推定] `Pecho` の `InitCollision`）、回転や大きさが変わっても速度は足されない。ほかの動く床の計算は1.0.0と同じ。
+
+```cpp
+if (specialPurpose && isEqualString(specialPurpose, "Bubble")) landVelocity = {0, 0, 0};   // 1.3.0で追加
+```
+
+[実測 1.3.0]（エミュ + LunaKit）同じ入力の6回の再生でも発射は出なかった。1.0.0と1.3.0の間のどの版で直されたか（1.2.0で使えるか）は未確認。
+
+[未RE] 次のframeに約222が残る計算の内訳と、溶け始めて数frame後の着地でも古い行列との差が出る理由は確認していない。
 
 元ソース: [`Bubble::tryShiftLand`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Bubble.cpp#L1102-L1134)、[`Bubble::updateHackOnGround`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Bubble.cpp#L1182-L1240)、[`Bubble::updateCollisionPartsMove`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Bubble.cpp#L1639-L1650)、[`Bubble::accelStick`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Bubble.cpp#L1653-L1723)、[`Pecho::exeLiquidStart`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Pecho.cpp#L391-L411)、[当たり判定の有効化](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/lib/al/Library/LiveActor/ActorCollisionFunction.cpp#L39-L49)、[行列の更新](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_alphys.c#L4689) / [作者の動画](https://www.youtube.com/watch?v=Ot5dV-8pTmA)
 

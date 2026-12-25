@@ -31,7 +31,7 @@ Super Mario Odyssey TASの技術reference。本文は [MASTER（本文はこの1
 
 作者の動画があれば、versionの記載、服、コイン数、キャッピーの会話を見比べる。それでも合わなければ、[LunaKitでの再生の注意](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2412-lunakitの使い方tas再生の手順と注意)（マップを開いたままのStart、`Always Manually Skip Cutscenes`、同名のscriptなど）を確かめる。
 
-例: LuncheonのHothead Room（Morse・Intral、1.0.0）は、入力が正しくても1つ目のムーンに届かなかった。ムーンを全部取ったセーブで、Luncheonの国からStartすると2回中2回届いた。トマトの敵が溶けるときの回転に使う乱数が、失敗時と9回ずれていた（ずれの出どころは未確定）。この回転で、飛ぶ速度と向きが変わる（[Lava Bubbleの発射](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#81110-lava-bubbleの発射溶岩だまりへの着地で約400-uf)）。
+例: LuncheonのHothead Room（Morse・Intral、1.0.0）は、入力が正しくても1つ目のムーンに届かなかった。ムーンを全部取ったセーブで、Luncheonの国からStartすると2回中2回届いた。トマトの敵が溶けるときの回転に使う乱数が、失敗時と9回ずれていた（ずれの出どころは未確定）。この回転で、飛ぶ速度と向きが変わる。1.3.0では速度を足す処理が塞がれていて、この方法は使えない（[Lava Bubbleの発射](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#81110-lava-bubbleの発射溶岩だまりへの着地で約400-uf)）。
 
 ## カテゴリー
 
