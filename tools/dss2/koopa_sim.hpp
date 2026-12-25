@@ -49,7 +49,7 @@ struct Mesh {
 
 struct Hit { V3 n, center, at; float pen; bool face; int part, prism; };   // loc 1 = 面の内側
 
-inline float gEps = .001f;   // 三角形の辺・角に触れたとみなす最小の深さ。面は 0 でも触れる。ゲームとは float の丸めが少し違うので、0 でも流して結果が変わらないかを見る
+inline float gEps = 0;   // 三角形の辺・角に触れたとみなす最小の深さ。ゲームは 0(記録の座標から1Fずつ比べて確認)。入力の端数への強さを見る時だけ大きくする
 struct Prism { float len; uint16_t pos, face, e1, e2, e3, attr; uint32_t id; };
 
 // KCHitSphere。loc: 0 なし、1 面、2-4 辺、5-7 角
@@ -228,8 +228,8 @@ struct Koopa {
     WallAlong snap;
     Collider col; V3 p, v, front{-1, 0, 0}; Nerve nrv = MOVE; int step = 0;
     int stage = 0, gndF = 0, buf = -1; bool rise = false; int count = 0, g = 0;   // 段数・着地からのF・先行入力・溜め
-    int jumpEndLen = 30;                      // 倒していない時の JumpEnd の長さ(アニメの長さ。未確認の仮の値)
-    int jumpStartLen = 20;                    // JumpStart の長さ。この間は床に触れても着地にならない(ゲームで、離陸の19F後は着地せず、20F後は着地した)
+    int jumpEndLen = 31;                      // 倒していない時の JumpEnd の長さ(アニメの長さ、KoopaHack.bfres)
+    int jumpStartLen = 20;                    // JumpStart・2・3 の長さ(KoopaHack.bfres)。この間は床に触れても着地にならない
     static constexpr float V0[4] = {0, 60, 67.5f, 75};
     void set(Nerve n) { nrv = n; step = -1; }
     void turn(float dx, float dz, float rate, float maxDeg) {

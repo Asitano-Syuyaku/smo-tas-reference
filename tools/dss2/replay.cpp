@@ -13,6 +13,8 @@ int main(int c, char** a) {
     while (fgets(l, 256, f)) { int k, h, p, t; Input i; if (sscanf(l, "%d,%f,%f,%d,%d,%d", &k, &i.sx, &i.sz, &h, &p, &t) == 6) { i.hold = h; i.press = p; i.attack = t; I[k] = i; } }
     int s = atoi(a[4]), e = atoi(a[5]); Koopa k; k.col.mesh = &m; k.p = R[s].p; V3 d = R[s].p - R[s - 1].p; k.v = {d.x, R[s].vy, d.z};
     float y = R[s].yaw * (float)M_PI / 180; k.front = {std::sin(y), 0, std::cos(y)}; k.stage = atoi(a[6]); k.set(JUMP_START);
+    if (k.stage < 0) { k.stage = 0; k.nrv = MOVE; k.step = 30; k.col.since = 0; k.col.gn = {0, 1, 0}; k.col.ground = true; k.v = {k.v.x * 1.027f, -8, k.v.z * 1.027f};   // 坂に押し戻される分だけ、実際の速さは移動量より大きい
+        for (int t = s; t < 7262; t++) { I[t].sx = std::sin(y); I[t].sz = std::cos(y); } }   // -1: 地面を走っている所から
     double worst = 0;
     for (int t = s + 1; t <= e; t++) {
         Nerve was = k.nrv; k.update(I[t]); if (!R.count(t)) continue;
