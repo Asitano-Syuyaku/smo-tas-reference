@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 struct V3 {
@@ -26,9 +27,11 @@ struct Part {
     float rot[9];                    // 行: 世界の x,y,z
     std::vector<uint8_t> kcl;
     V3 center; float radius;
+    int leaf = 0;                    // 八分木のいちばん小さいマスの大きさ(2の何乗か)
     V3 toLocal(V3 w) const { V3 d = w - pos; return {rot[0]*d.x+rot[3]*d.y+rot[6]*d.z, rot[1]*d.x+rot[4]*d.y+rot[7]*d.z, rot[2]*d.x+rot[5]*d.y+rot[8]*d.z}; }
     V3 dirWorld(V3 l) const { return {rot[0]*l.x+rot[1]*l.y+rot[2]*l.z, rot[3]*l.x+rot[4]*l.y+rot[5]*l.z, rot[6]*l.x+rot[7]*l.y+rot[8]*l.z}; }
 };
+struct Part; int minLeaf(const Part& p);
 struct Mesh {
     std::vector<Part> parts;
     bool load(const char* path) {
@@ -38,7 +41,7 @@ struct Mesh {
             Part p; char nm[64]; uint32_t sz;
             ok = fread(nm, 64, 1, f) && fread(&p.pos, 12, 1, f) && fread(p.rot, 36, 1, f) && fread(&p.center, 12, 1, f) && fread(&p.radius, 4, 1, f) && fread(&sz, 4, 1, f);
             if (!ok) break;
-            p.name = nm; p.kcl.resize(sz + 8); ok = fread(p.kcl.data(), 1, sz, f) == sz; parts.push_back(std::move(p));
+            p.name = nm; p.kcl.resize(sz + 8); ok = fread(p.kcl.data(), 1, sz, f) == sz; if (ok) p.leaf = minLeaf(p); parts.push_back(std::move(p));
         }
         fclose(f); return ok;
     }
@@ -112,6 +115,26 @@ template <class F> inline void eachPrism(const Part& p, V3 c, float r, F&& fn) {
     }
 }
 
+// 同じ範囲のマスは同じ一覧になるので、覚えておく(スレッドごと)。戻り値は三角形の番号
+inline int minLeaf(const Part& p) {
+    const uint8_t* d = p.kcl.data(); uint32_t tab, off; memcpy(&tab, d + 8, 4); memcpy(&off, d + tab, 4); const uint8_t* m = d + off;
+    uint32_t oc, mask[3], sh; memcpy(&oc, m + 12, 4); memcpy(mask, m + 0x20, 12); memcpy(&sh, m + 0x2c, 4); int best = (int)sh;
+    struct R { static void go(const uint8_t* q, uint32_t s, int& b) { b = std::min(b, (int)s); for (int i = 0; i < 8; i++) { uint32_t v; memcpy(&v, q + 4 * i, 4); if (!(v >> 31)) go(q + v, s - 1, b); } } };
+    uint32_t n = ((~mask[0] >> sh) + 1) * ((~mask[1] >> sh) + 1) * ((~mask[2] >> sh) + 1);
+    for (uint32_t i = 0; i < n; i++) { uint32_t v; memcpy(&v, m + oc + 4 * i, 4); if (!(v >> 31)) R::go(m + oc + v, sh - 1, best); }
+    return best;
+}
+struct Cell { const uint8_t* model; std::vector<Prism> t; std::vector<int> id; };
+inline const Cell& cells(const Part& p, int pi, V3 c, float r) {
+    thread_local std::unordered_map<uint64_t, Cell> memo;
+    const uint8_t* d = p.kcl.data(); uint32_t tab, off; memcpy(&tab, d + 8, 4); memcpy(&off, d + tab, 4); const uint8_t* m = d + off;
+    V3 mn; memcpy(&mn, m + 0x14, 12); uint32_t mask[3]; memcpy(mask, m + 0x20, 12); uint64_t key = pi;
+    for (int k = 0; k < 3; k++) { int lo = std::max(0, (int)(c.at(k) - r - mn.at(k))), hi = std::min((int)~mask[k], (int)(c.at(k) + r - mn.at(k))); if (lo > hi) { lo = hi = -1; } key = key << 10 | (uint64_t)((lo >> p.leaf) & 1023); key = key << 10 | (uint64_t)((hi >> p.leaf) & 1023); }
+    auto it = memo.find(key); if (it != memo.end()) return it->second;
+    Cell x; x.model = m; eachPrism(p, c, r, [&](const uint8_t*, const Prism& t, int id) { x.t.push_back(t); x.id.push_back(id); });
+    return memo.emplace(key, std::move(x)).first->second;
+}
+
 struct Interp {   // al::SphereInterpolator(半径は一定)
     V3 a, m; float step, t, prev;
     void start(V3 s, V3 e, float l) { a = s; m = e - s; float d = m.len(); step = d > 0 ? l / d : 1; t = prev = 0; }
@@ -121,26 +144,22 @@ struct Interp {   // al::SphereInterpolator(半径は一定)
 };
 
 struct Collider {
-    const Mesh* mesh; float r = 225, offY = 225;
+    const Mesh* mesh; float r = 225, offY = 225, eps = gEps;
     bool ground = false, wall = false, ceil = false; int since = -1; float gp, wp, cp; V3 gn, wn;
     std::vector<Hit> hits;
     std::vector<int> near;                    // 近くの部品(gather で更新)
     void gather(V3 c, float range) { near.clear(); for (size_t i = 0; i < mesh->parts.size(); i++) if ((mesh->parts[i].center - c).len() < mesh->parts[i].radius + range) near.push_back((int)i); }
 
-    int strike(V3 c, V3 remain) {             // 残りの移動から離れる向きの面は、最初の判定では無視される
+    int strike(V3 c) {                        // 止まっている部品だけを扱う(動いた直後の部品は、離れる向きの面を除く別の処理になる)
         int got = 0;
         for (int pi : near) {
             const Part& p = mesh->parts[pi]; if ((p.center - c).len() > p.radius + r) continue;
-            V3 l = p.toLocal(c), rm{}; { V3 z = p.pos + remain; rm = p.toLocal(z); }
-            for (int pass = 0; pass < 2; pass++) {
-                int n0 = (int)hits.size();
-                eachPrism(p, l, r, [&](const uint8_t* m, const Prism& t, int id) {
-                    float pen; V3 at; int k = hitPrism(m, t, l, r, pen, at); if (!k) return;
-                    uint32_t no; memcpy(&no, m + 4, 4); V3 n; memcpy(&n, m + no + 12u * t.face, 12);
-                    if ((k != 1 && pen < gEps) || (pass == 0 && rm.dot(n) > 0)) return;
-                    hits.push_back({p.dirWorld(n), c, p.dirWorld(at) + p.pos, pen, k == 1, pi, id});
-                });
-                if ((int)hits.size() > n0) { got += (int)hits.size() - n0; break; }
+            V3 l = p.toLocal(c);
+            const Cell& x = cells(p, pi, l, r); const uint8_t* m = x.model;
+            for (size_t j = 0; j < x.t.size(); j++) {
+                const Prism& t = x.t[j]; int id = x.id[j]; float pen; V3 at; int k = hitPrism(m, t, l, r, pen, at); if (!k || (k != 1 && pen < eps)) continue;
+                uint32_t no; memcpy(&no, m + 4, 4); V3 n; memcpy(&n, m + no + 12u * t.face, 12);
+                hits.push_back({p.dirWorld(n), c, p.dirWorld(at) + p.pos, pen, k == 1, pi, id}); got++;
             }
         }
         return got;
@@ -157,7 +176,7 @@ struct Collider {
         }
         f = hi + lo; dir = dh + dl;
     }
-    bool find(Interp& s) { while (!s.end()) { if (strike(s.pos(), s.m * (1 - s.t))) return true; s.next(); } return false; }
+    bool find(Interp& s) { while (!s.end()) { if (strike(s.pos())) return true; s.next(); } return false; }
     V3 collide(V3 foot, V3 v) {               // 移動して、足の位置を返す
         V3 off{0, offY, 0}, c = foot + off; hits.clear(); gather(c, r + v.len() + 300); gp = wp = cp = -1;
         Interp s; s.start(c, c + v, std::min(35.f, r * .9f));
