@@ -6839,7 +6839,7 @@ RE裏付け: 一致（この判定と補正を組み込んだモデルで、TAS�
 
 **1段目の後**: 空中でパンチ（Y）を出して高さを保たないと2段目に届かない [ユーザー記述]。上向き速度が9.75になるのは離陸の52〜54f後 [実行log 1.3.0]。
 
-**2段目以降** [計算 + 実行log 1.3.0]: パンチは1段目からの跳びの1回だけで、最上段（高さ11350）まで登れる。継ぎ目の足場は正面の壁だけでなく横の壁にもあり、4・6段目を横（Z 60575）で踏んでも着地と離陸ができた。6→7段目は上昇中に高さ10850と10950の見えない床へ続けて触れると、2fで約220上がる（TAS）。操作の表は[2DSSの調査](research/dss2.md)。 4・6段目を正面で踏む人間のルートも、同じくパンチ1回でゲームで確認した。計算では人間のルートのほうが6→7段目が緩い。
+**2段目以降** [計算 + 実行log 1.3.0]: パンチは1段目からの跳びの1回だけで、最上段（高さ11350）まで登れる。継ぎ目の足場は正面の壁だけでなく横の壁にもあり、4・6段目を横（Z 60575）で踏んでも着地と離陸ができた。6→7段目は上昇中に高さ10850と10950の見えない床へ続けて触れると、2fで約220上がる（TAS）。操作の表は[2DSSの調査](research/dss2.md)。4・6段目を正面で踏む人間のルートも、同じくパンチ1回でゲームで確認した。計算では人間のルートのほうが6→7段目が緩い。
 
 **jumpボタンの長さ** [計算]: 離陸後6fの長押しで最高の高さになり、それ以上は変わらない。7段目までの跳びはこの長押しが要る。
 
@@ -7450,7 +7450,21 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 | `TempSaveData` | `setPlayingFileId` で両方の一時データが消える。国間移動で入れ替わる2組のworld・scenarioと、world / minigame / scenario別のobjectのstage名・IDを退避する。 |
 | その他の実行時状態 | コイン数・HP・最大HP増加状態を別に記録する。入力もhold・trigger・release・repeatとrepeatの待ち時間を戻す。乱数は§30.8参照。 |
 
-元ソース: [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) / [セーブ関数の版別対応](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/syms/rewind.sym)
+**ショップの後の再入場**
+
+ショップでムーンや最大HPのハートを買うと、同じstageに入り直す。その時に出る開始イベントは、購入の種類で決まる [Game code 1.0.0]。
+
+| 購入の種類（`rs::setShopStatus...` が書く値） | 入り直した時のイベント（`ShoppingWatcher::init`） |
+|---|---|
+| 0（なし。着替えで入り直した時もこの値） | 着替えの後（`ShoppingWatcherStateWear`） |
+| 1 ムーン / 2 ムーン10個 | ムーン購入の後 |
+| 3 最大HPのハート | ハート購入の後 |
+
+イベントが出るのは、開始位置のIDがショップのobjectと一致し、ミスからの再開でない時だけ。購入の種類は `StageScene::init` の終わりで0に戻り、セーブ本体（`GameDataFile`）には入っていない。
+
+このため、開始位置だけを戻して入り直すと、ムーン購入の後が着替えの後のイベントに変わり、動けるようになるframeがずれる。LunaKit `b952a81` のReload Sceneがこれに当たる。森の国のTASでは、本来3565fで動き出すところが3435fになり、演出中で効かないはずの入力が効いて位置がずれた [実行log 1.3.0、1回]。どのイベントが出たかは、コードと利用者の観察（開始のイベントが変わった）による。
+
+元ソース: [ShoppingWatcherの開始イベント（1.0.0）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L155326-L155366) / [購入の種類の書き込みと消去（1.0.0）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_scene.c#L29038-L29046) / [LunaKit の入場状態と巻き戻し](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/src/smo-tas/Checkpoint.cpp) / [セーブ関数の版別対応](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/32a73ec2ff16c0dfe0e0a4053315aa03f6918878/syms/rewind.sym)
 
 ### 24.11 シナリオ開始カメラの復元
 
@@ -7486,10 +7500,11 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 
 - **マップやポーズを開いたままStartしない。** マップが開いたままだとsceneが止まった状態でTAS frameだけが進み、最初からずれる。前の再生の最後にマップが開いて終わることもあるので、Startの前に画面を確認する。
 - **同じ名前のscriptが既にあるときは、上書きしたか確かめてから流す。** 置き換えに失敗したまま流すと、古いscriptが再生される（ファイル名を変えるのが安全）。
+- **`Always Manually Skip Cutscenes` は、scriptを作った時と同じ設定にする。** `Settings` の項目で、既定はOFF。ONにすると、演出を初めて見るかどうかの判定5つ（演出全般、シナリオ開始カメラ、国の紹介カメラ、ムーンロックを開けた後、初めてのcapture）が常に「初めて」になる。演出の出方とスキップの操作が変わるので、設定が違うとずれることがある。ONの時に2DSSの実験で使ったスキップは ＋ → ＋ → A。
 - **国をまたぐ `$stage`**: SMO 1.3.0では、別の国のsubstageへのSTAS GOで固まっていた。`274f72e` で、移る前に行き先の国（`mCurrentWorldId`）を設定するよう直した。この修正の前のbuildでは、行き先の国にいる状態からStartする。
 - smo-practice（Practice Mod）用のnx-TAS scriptはそのままでは同じ動きにならない（motionの扱いが違う、§25.2.2）。
 
-元ソース: [LunaKit TASウィンドウ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/devgui/windows/WindowTAS.cpp) / [国をまたぐSTAS GOの修正](https://github.com/Asitano-Syuyaku/Lunakit-private/commit/274f72e)
+元ソース: [LunaKit TASウィンドウ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/274f72e/src/devgui/windows/WindowTAS.cpp) / [演出スキップの設定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/b952a81/src/devgui/settings/DemoSettingsHooks.cpp) / [国をまたぐSTAS GOの修正](https://github.com/Asitano-Syuyaku/Lunakit-private/commit/274f72e)
 
 ### 24.13 yuzu MCPでLunaKitとゲームを操作する
 

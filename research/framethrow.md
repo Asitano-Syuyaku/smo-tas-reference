@@ -124,16 +124,16 @@ if (al::updateNerveState(this)) {                   // Jump / LongJump stateが�
 ### 3.1 `index/cappy/README.md` の用語表（「Grounded CT / Cap Throw Redirect」の行の直後）
 
 ```markdown
-| FT | Framethrow。着地したframe（接地した移動の次の1f）にCTし、空中の水平速度をGrounded CTへ持ち込む。Fallからの着地だけで成立し、Jump・LJの着地では不可。斜面では速度が `cos θ` 倍になる | `PlayerActorHakoniwa::exeFall`（CT判定が着地より先）、`PlayerStateSpinCap` | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§9 Grounded Cap Throw / Cap Throw Redirect](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#9-grounded-cap-throw--cap-throw-redirect) | 部分（判定順は済、速度処理は未RE） | [Wiki略語一覧](https://smo.wiki/List_of_common_abbreviations)（ページなし）、Discord、[Marioの各stateの遷移条件と数値][pp-states]、[exeFallの分岐順][pp-exefall] |
-| Double framethrow | FTの直後にできるだけ早く次のCTを投げ、地上CTの速度保持を延ばす | `PlayerStateSpinCap::isEnableReThrowCap` | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft) | 未RE | Discord |
+| FT | Framethrow。着地したframe（接地した移動の次の1f）にCTし、空中の水平速度をGrounded CTへ持ち込む。Fallからの着地だけで成立し、Jump・LJの着地では不可。斜面では速度が `cos θ` 倍になる | `PlayerActorHakoniwa::exeFall`（CT判定が着地より先）、`PlayerStateSpinCap` | [§8.12 Framethrow（FT）](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§9 Grounded Cap Throw / Cap Throw Redirect](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#9-grounded-cap-throw--cap-throw-redirect) | 部分（判定順は済、速度処理は未RE） | [Wiki略語一覧](https://smo.wiki/List_of_common_abbreviations)（ページなし）、Discord、[Marioの各stateの遷移条件と数値][pp-states]、[exeFallの分岐順][pp-exefall] |
+| Double framethrow | FTの直後にできるだけ早く次のCTを投げ、地上CTの速度保持を延ばす | `PlayerStateSpinCap::isEnableReThrowCap` | [§8.12 Framethrow（FT）](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft) | 未RE | Discord |
 ```
 
 ### 3.2 同READMEの「質問→参照先」表に追加
 
 ```markdown
-| Framethrow（FT）とは何か・どのframeに投げるか | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§3.8 First Grounded Frameの特殊性](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性) | [exeFallの分岐順][pp-exefall]、[Marioの各stateの遷移条件と数値][pp-states] |
-| Jumpの着地でFTできないのはなぜか | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§3.9 先行入力・入力無効・state遷移の優先順](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#39-先行入力入力無効state遷移の優先順) | [exeJumpの分岐順][pp-exejump]、[Marioの各stateの遷移条件と数値][pp-states] |
-| 斜面でFTすると速度が落ちるのはなぜか | [§8.12 Framethrow（FT）](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§9.2 最初15fの5% decay](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#92-最初15fの5-decay) | Discord |
+| Framethrow（FT）とは何か・どのframeに投げるか | [§8.12 Framethrow（FT）](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§3.8 First Grounded Frameの特殊性](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#38-first-grounded-frameの特殊性) | [exeFallの分岐順][pp-exefall]、[Marioの各stateの遷移条件と数値][pp-states] |
+| Jumpの着地でFTできないのはなぜか | [§8.12 Framethrow（FT）](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§3.9 先行入力・入力無効・state遷移の優先順](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#39-先行入力入力無効state遷移の優先順) | [exeJumpの分岐順][pp-exejump]、[Marioの各stateの遷移条件と数値][pp-states] |
+| 斜面でFTすると速度が落ちるのはなぜか | [§8.12 Framethrow（FT）](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#812-framethrowft)、[§9.2 最初15fの5% decay](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#92-最初15fの5-decay) | Discord |
 ```
 
 末尾の参照リンク定義に追加:
