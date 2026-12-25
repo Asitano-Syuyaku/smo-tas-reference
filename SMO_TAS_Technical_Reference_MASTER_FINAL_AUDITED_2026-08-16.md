@@ -599,6 +599,10 @@ Marioの更新（`PlayerActorHakoniwa::movement`）の中の順序:
 
 - **Cap Throwの補正**: `r` はstickを回している速さ（`PlayerInput` が持つ「前frameからのstickの回転角（±45°で制限）の直近最大10個の平均」の絶対値を 2〜9 で0〜1に写したもの）、`k` は投げの倍率（Mario本人の投げでは1）。この値を `findNearestSensorDirH`（近くの対象へ投げ方向を水平に寄せる関数と読める）に渡す。[Game code 1.0.0] おたすけモードでは投げ方向の補正候補を探す角度の幅が広がる。PlacidMinkの「assistの物理が問題になるのはcap throwだけ」と整合する [Game code推定]。
   - **Cap Throwの補正の意味** [Game code 1.0.0]（`PlayerEyeSensorHitHolder::findNearestSensorDirH`）: 渡す値は**角度（度）**。目に入っている対象（eye sensorに当たった相手）ごとに、Marioから見た水平の向きと投げ方向のなす角が `幅 ± 左右補正`（相手が投げ方向の左右どちらかで符号が変わる）以内なら候補にし、「投げ方向に沿った距離 + 横の距離 × 5」が最小の相手の方向へ投げ方向を置き換える。おたすけモードではこの角度の幅が最大45°→80°、最小20°→30°になる。— 元ソース: [bulk `findNearestSensorDirH` L46807–L46901](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L46807-L46901)
+- **乱数（RNG）への影響** [Game code 1.0.0]: おたすけモードは乱数の初期値（stage名だけで決まる、§30.2.1）を変えない。`rs::isKidsMode` を直接呼ぶ関数の中に、おたすけモードのときだけ共有の乱数を引く分岐は見つからなかった（呼び出しをたどって調べた範囲。virtual呼び出しは追えていない）。
+  - [Game code推定] ただし、**途中の消費回数は間接的に変わりうる**。効果音は1回の要求で少なくとも2回乱数を引くので（§30.6）、音の鳴り方が変わる場面でずれる。候補は、HPの自然回復、HP 1のときのキャッピーの会話、おたすけモードでは出ない設定のキャッピーの会話（`CapMessageGameDataChecker::check`）、案内の矢印、溶岩に触れたときの違い（DamageFireにならず泡で復帰）。Cap Throwの補正で当たる相手や時刻が変わった場合も、その後の消費が変わる。
+  - 作者と同じ乱数でTASを再生するには、おたすけモードの設定もそろえる。オンとオフで消費回数を数えた比較は未実施。
+  - 元ソース: [`CapMessageGameDataChecker::check`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_mapobj.c#L36264-L36345)
 - 溶岩（`DamageFire`）・毒の扱いと、Luncheonでlavaboostのために通常モードへ戻す理由を以下に示す。即死床・落下の復帰条件は §29.15 を参照。
   - **溶岩・毒** [Game code 1.0.0]（damageを適用する無名関数 `0x42967c`）: `checkDamageFromCollision`・`executePreMovementNerveChange` と `0x42967c` には `isKidsMode` の分岐が無い（判定順は§2.10。溶岩は `DamageFire` のnerveへそのまま移る）。ただし**溶岩の枝が `PlayerRecoverySafetyPoint::isValid` を見る**ので、おたすけモードで結果が変わる。— 元ソース: [bulk `executePreMovementNerveChange` L31635–L31993](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L31635-L31993) / [bulk `PlayerActorHakoniwa::movement` L30331–L31580（酸素は `isKidsMode` の分岐の中）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L30331-L31580)
 
@@ -4055,6 +4059,8 @@ RE裏付け: 一致（球1つ、設定ファイルが2つ）。差異: MonsterDr
 元ソース: [帽子掛けの出現と保持](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/neon-results.md#L6-L12)、[低い床からのBackflip](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/f2c96fe/research/side-techniques.md#L47-L56)
 
 #### 8.11.10 Lava Bubbleの発射（溶岩だまりへの着地で約400 u/F）
+
+**「発射」（launch）は仮称で、正式な名称は未確定。** SMO Wikiの略語一覧とLava Bubbleのページ、手元のDiscord資料には、この技の名前が見つからなかった（2026-12-25確認）。コードの `Bubble::launch` は発射台から飛ぶときの処理で、これとは別物。
 
 Lava Bubble（Hothead）で、溶けている最中のMagmatoの溶岩だまり（コード名 `Pecho`）に着地すると、着地のframeに水平速度が最大で約400 u/Fまで跳ね上がることがある。LuncheonのHothead RoomのTAS（1.0.0、Morse・Intral）が1つ目のムーンへ行くのに使っている。
 

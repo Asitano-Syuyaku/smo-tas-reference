@@ -25,7 +25,7 @@ Super Mario Odyssey TASの技術reference。本文は [MASTER（本文はこの1
    - LunaKitの振りは入力の1f後に成立する。TSVなら、motionが1f前に置かれているか（`$motion_offset = -1` など）を見る。
 2. **乱数がずれていないか。** Marioの経路が途中まで合っていて、敵や動く物に触れる所から外れるなら、これを疑う（[乱数の仕組み](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#3021-100-codeで見たglobalrandomとstage-name-seed)）。乱数の初期値はstage名だけで決まるが、そこから何回引かれたかは条件で変わる。次を作者とそろえる。
    - ゲームのversion
-   - セーブ（ムーンの取得状況、服と帽子、キャッピーの会話が出るか）
+   - セーブ（ムーンの取得状況、服と帽子、キャッピーの会話が出るか、おたすけモード）
    - Startする前にいた場所（同じ部屋、国、ミスの直後）。読み込み中のBGMでも回数がずれうる
    - カメラ感度・反転と、カメラの向き。画面外の敵は止まるので、動き出すframeが変わる
 
