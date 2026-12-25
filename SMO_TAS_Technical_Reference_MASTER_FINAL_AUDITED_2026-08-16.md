@@ -9251,6 +9251,9 @@ KFRの序盤で、毒沼の手前の木に着地し、葉の先の方からTripl
 
 - **読み取れること** [推定]: 着地後1〜3Fで跳ぶなら、沈みは先端でも数 uで、高さの違いは主に風で決まる。4F以上乗ると沈みの方が大きくなる。葉が上がる余地は小さい（+4 u程度まで）が、下がる余地は大きい（−13 u以上）。葉をjumpで蹴ると、その46F後に先端が約59 u上がるので、もし事前に蹴れれば風より大きな効果がある。KFRの経路でそれができるかは未検証。
 - 木はcameraが3500 u以内に入るまで動かない。stageの読み込み直後の角度は0なので、KFRでは、cameraが範囲に入ったFからの風だけが影響する [Game code推定]。
+- **同じ入力でも風は毎回変わる** [実行 1.3.0、yuzu]: 2回流すと、乱数の総消費回数はほぼそろうが、1F単位で前後し、葉の角度が違った。共通の乱数を複数のthreadが取り合うためと考えられる [推定]。LunaKitの `Leaves` タブ（`Fix Leaf Wind`、[`987b8b4`](https://github.com/Asitano-Syuyaku/Lunakit-private/commit/987b8b4)）で木の抽選だけを切り離すと、2回の再生で角度が一致し、式からの計算とも一致した。
+- 木は画面の外（半径1500 uの球で判定）にあるときも動かない [Game code 1.0.0（clip） / romfs]。
+- 転がりからこの木に届くまでの最適化、計算モデル、続きの手順は [research/tree-triple](research/tree-triple/README.md)。
 - どの高さで最もよい結果になるか（Discordでは「最も高いとき」と「jumpfireが出る範囲で最も低いとき」の2説）は未検証。
 
 RE裏付け: 一致（Discordの「木は風で動く」「上下の揺れは乱数」）。— 元ソース: [LunaKit Ghidra 1.0.0（`BendLeafTree`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L17379-L17920)
