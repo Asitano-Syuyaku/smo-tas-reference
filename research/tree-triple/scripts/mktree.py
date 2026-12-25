@@ -20,4 +20,5 @@ def trial(**k):
     return ' '.join('%s=%s'%x for x in k.items()) or 'base',o
 S={'t1':[{}]+[{'fj':x} for x in(247,248,250,251)]+[{'sj':x} for x in(254,255,256,258,259,260)]+[{'tj':x} for x in(271,272,273,274,276,277,278)]+[{'turn':x} for x in(262,264,266,268,270)],
    't2':[{'fa':x} for x in(77,92,122,137,167)]+[{'sa':x} for x in(180,197,212,242,257)]+[{'ta':x} for x in(90,105,135,155,180)]+[{'ja':x} for x in(125,140,170)]+[{'fj':250,'sj':258},{'fj':248,'sj':256},{'fj':248,'sj':255},{'sj':256,'tj':274},{'sj':258,'tj':276},{'sj':259,'tj':277}]}
-for n in sys.argv[1:]:M.batch(n,[trial(**k) for k in S[n]])
+if __name__=="__main__":
+  for n in sys.argv[1:]:M.batch(n,[trial(**k) for k in S[n]])

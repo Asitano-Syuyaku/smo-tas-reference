@@ -1,12 +1,13 @@
 # つないだ台本の記録を試験ごとに分けて CSV にし、状態の変わり目を出す。rdbatch.py 名前 [最初のF]
 import sys,os,csv,math,json,struct
-D=os.path.expanduser('./data/lab/treetriple/data/');n=sys.argv[1];f0=int(sys.argv[2]) if len(sys.argv)>2 else 320
+D='data/';n=sys.argv[1];f0=int(sys.argv[2]) if len(sys.argv)>2 else 320
 Q=[{}];last=0
-for l in open(os.path.expanduser('./logs/tt_%s.jsonl'%n)):
+for l in open('tt_%s.jsonl'%n):
     v=json.loads(l)['values'];t=v.get('tf') or 0
     if t and t<last-5:Q.append({})
     if t and v.get('vx') is not None:Q[-1][t]=v;last=t
-R=max(Q,key=len)                # いちばん長い再生を使う
+T=sum(int(l.split()[0]) for l in open(D+n+'.tsv') if l.split() and l.split()[0].isdigit())
+R=[q for q in Q if len(q)>50 and abs(max(q)-T)<=40][-1]      # 台本の長さと合う、最後の再生を使う(古い記録が混ざるため)
 ix=[l.rstrip('\n').split('\t') for l in open(D+n+'.idx')];off=[int(a) for a,_ in ix]+[10**9]
 nm=lambda v:struct.pack('<Q',int(v)).split(b'\0')[0].decode('latin1');K='x y z vx vy vz ang l0 l1 l2 l3 l4 l5'.split()
 b={int(r['f']):r for r in csv.DictReader(open(os.path.dirname(os.path.abspath(__file__))+'/../tt_h24_cliff.csv'))}
