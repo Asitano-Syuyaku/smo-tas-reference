@@ -46,7 +46,8 @@ def flick(frame, deg=352):
     return [(f, d) for f, d in TAS if f < 80 and f < frame] + [(frame, deg)]
 
 
-def attempt(turn=148, turn2=215, jump=240, sticks=None, sj=50, hold=25, aj=84, ahold=20):
+def attempt(turn=148, turn2=215, jump=240, sticks=None, sj=50, hold=25, aj=84, ahold=20, more=(), punch=(), length=None):
+    """more: (押すF, 長さ) の並び(ジャンプ)。punch: Y を押すFの並び。どちらも FJ を押したFが 0"""
     # 演出のスキップは + (表示) → + (確認画面) → A。間隔は TAS「Escape」の324〜328行目と同じ
     ev = {YF: ([Y],), YF + 2: ([],), PF: ([PLUS],), PF + 1: ([],), PF + 9: ([PLUS],), PF + 10: ([],), PF + 32: ([A],), PF + 33: ([],)}
     for i in range(6):                               # 岩を壊して橋を出す
@@ -58,20 +59,21 @@ def attempt(turn=148, turn2=215, jump=240, sticks=None, sj=50, hold=25, aj=84, a
     ev.update({RUN: ([], *go), RUN + 50: ([R], *go), RUN + 54: ([], *go),
                RUN + turn: ([], *stick(240)), RUN + turn2: ([], *stick(257))})
     plan = sorted([(0, 257)] + list(sticks or flick(84)))
-    for g in range(N - RUN - jump - 2):
-        on = any(a <= g < b for a, b in ((0, 7), (sj, sj + hold), (aj, aj + ahold)))
-        ev[RUN + jump + g] = ([B] if on else [], *stick([d for f, d in plan if f <= g][-1]))
+    push = [(0, 7), (sj, hold), *(more or [(aj, ahold)])]
+    for g in range((length or N) - RUN - jump - 2):
+        on = any(a <= g < a + n for a, n in push)
+        ev[RUN + jump + g] = ([B] * on + [Y] * any(a <= g < a + 3 for a in punch), *stick([d for f, d in plan if f <= g][-1]))
     return ev
 
 
-def build(cases, path, speed=4, watch=(40, 135)):
+def build(cases, path, speed=4, watch=(40, 135), length=N):
     """watch: FJ を押したFから数えて、この区間だけ等速にする(毎F記録するため)"""
     out = []
     still = [_cmd(2, struct.pack('<2B2x6f', 0, hand, *[0.0] * 6)) for hand in (0, 1)]
     for i, case in enumerate(cases):
-        ev = attempt(**case)
-        for f in range(N):
-            out.append(_cmd(0, struct.pack('<I', i * N + f)))
+        ev = attempt(**case, length=length)
+        for f in range(length):
+            out.append(_cmd(0, struct.pack('<I', i * length + f)))
             if f == 0:
                 out += [_go('MoonWorldBasementStage', 1), _cmd(0xC004, b'\1'), _pad(), *still, _cmd(0xC005, bytes([speed]))]
             if f == TPF:
@@ -86,6 +88,6 @@ def build(cases, path, speed=4, watch=(40, 135)):
             if f in ev:
                 out.append(_pad(*ev[f]))
     head = b'STAS' + struct.pack('<3H2xQ', 1, 0, 0, 0x0100000000010000)
-    head += struct.pack('<3I8B', 0, len(cases) * N, 0, 2, 0, 0, 0, 0, 0, 0, 0)
+    head += struct.pack('<3I8B', 0, len(cases) * length, 0, 2, 0, 0, 0, 0, 0, 0, 0)
     head += struct.pack('<H2x', 1) + struct.pack('<I4x', 1) + struct.pack('<I4x', 1)   # 作者・題名・説明は空
     open(path, 'wb').write(head + b''.join(out))

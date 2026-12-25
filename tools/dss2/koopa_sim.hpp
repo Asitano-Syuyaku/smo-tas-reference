@@ -145,7 +145,7 @@ struct Interp {   // al::SphereInterpolator(半径は一定)
 
 struct Collider {
     const Mesh* mesh; float r = 225, offY = 225, eps = gEps;
-    bool ground = false, wall = false, ceil = false; int since = -1; float gp, wp, cp; V3 gn, wn;
+    bool ground = false, wall = false, wallFace = false, ceil = false; int since = -1; float gp, wp, cp; V3 gn, wn;
     std::vector<Hit> hits;
     std::vector<int> near;                    // 近くの部品(gather で更新)
     void gather(V3 c, float range) { near.clear(); for (size_t i = 0; i < mesh->parts.size(); i++) if ((mesh->parts[i].center - c).len() < mesh->parts[i].radius + range) near.push_back((int)i); }
@@ -193,7 +193,7 @@ struct Collider {
                 c = s.pos(); if (got) { fix(from, f, d); c = c + f; }
                 break;
             }
-            for (Hit& h : hits) { int k = kind(h.n); float& p = k == 0 ? gp : k == 1 ? wp : cp; if (h.pen > p) { p = h.pen; if (k == 0) gn = h.n; if (k == 1) wn = h.n; } }
+            for (Hit& h : hits) { int k = kind(h.n); float& p = k == 0 ? gp : k == 1 ? wp : cp; if (h.pen > p) { p = h.pen; if (k == 0) gn = h.n; if (k == 1) { wn = h.n; wallFace = h.face; } } }
         }
         ground = gp >= 0; wall = wp >= 0; ceil = cp >= 0;
         if (ground) since = 0; else if (since != -1) since++;
@@ -201,10 +201,31 @@ struct Collider {
     }
 };
 
-struct Input { float sx = 0, sz = 0; bool hold = false, press = false, attack = false; };   // sx,sz: 世界の向きのスティック(長さ1まで)
+// sx,sz はカメラの向きだけを直した、補正前のスティック
+struct Input { float sx = 0, sz = 0; bool hold = false, press = false, attack = false; };   // 世界の向き(長さ1まで)
 enum Nerve { MOVE, JUMP_START, JUMP, FALL, JUMP_END };
 
+// PlayerInput::updateWallAlong / snapWallAlongInput: 壁に触れていると、入力を壁沿いに寄せる
+struct WallAlong {
+    float w = 0; int timer = 0; V3 n; float px = 0, pz = 0;
+    void update(bool face, V3 wn, float sx, float sz) {
+        if (timer > 0) timer--;
+        if (!face) { if (timer < 1) { w += (0 - w) * .05f; if (w < .005f) w = 0; return; } }
+        else { if (timer == 0 || wn.dot(n) > .087155744f || sx * px + sz * pz < .9848077f) { n = wn; px = sx; pz = sz; } timer = 5; }
+        w += (1 - w) * .1f;
+    }
+    void apply(float& sx, float& sz) const {
+        float l = std::hypot(sx, sz); if (w <= 0 || l < .001f) return;
+        V3 a = unit({n.x, 0, n.z}), t{-a.z, 0, a.x}; float pi = (float)M_PI, c = std::max(-1.f, std::min(1.f, sx * t.x + sz * t.z)), g = std::acos(c), o = sx * a.x + sz * a.z;
+        float d = (o <= 0 ? 50.f : 25.f), lo = d * pi / 180, hi = (180 - d) * pi / 180, r = 0;
+        if (g > lo) r = g < 1.3962635f ? std::min(pi / 2, (g - lo) * pi * .5f / (1.3962635f - lo)) : g <= 1.7453293f ? pi / 2 : g < hi ? pi / 2 + (g - 1.7453293f) * pi * .5f / (hi - 1.7453293f) : pi;
+        float q = l * std::sin(r) * (o >= 0 ? 1 : -1), x = l * std::cos(r) * t.x + q * a.x, z = l * std::cos(r) * t.z + q * a.z;
+        sx = x * w + sx * (1 - w); sz = z * w + sz * (1 - w);
+    }
+};
+
 struct Koopa {
+    WallAlong snap;
     Collider col; V3 p, v, front{-1, 0, 0}; Nerve nrv = MOVE; int step = 0;
     int stage = 0, gndF = 0, buf = -1; bool rise = false; int count = 0, g = 0;   // 段数・着地からのF・先行入力・溜め
     int jumpEndLen = 30;                      // 倒していない時の JumpEnd の長さ(アニメの長さ。未確認の仮の値)
@@ -235,7 +256,8 @@ struct Koopa {
         V3 d = col.ground ? col.gn * -1 : V3{0, -1, 0}; v = v + d; scale(); if (col.ground && v.y < -8) v.y = -8;
     }
     bool onGround(int n) const { return (col.ground || (col.since != -1 && col.since <= n)) && v.dot(col.since >= 0 ? col.gn : V3{0, 1, 0}) <= 0; }
-    void update(const Input& in) {
+    void update(const Input& raw) {
+        Input in = raw; snap.update(col.wallFace && col.wall, col.wn, raw.sx, raw.sz); snap.apply(in.sx, in.sz);
         buf = in.press ? 0 : buf < 0 ? -1 : buf + 1; if (buf > 9) buf = -1;
         step++;
         if (nrv == JUMP_START || nrv == JUMP || nrv == FALL) {

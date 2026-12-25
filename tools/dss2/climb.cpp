@@ -9,9 +9,10 @@
 #include <thread>
 using Rng = std::mt19937;
 constexpr int NP = 64;                 // 1つの候補を確かめる粒の数(ばらつき違い。半分ずつ許容値 0 と 0.001)
-constexpr float SIG_T = 1.2f, SIG_A = 4, SIG_Z = 15;   // ばらつき: ボタン・スティックの時刻(F)、角度(度)、岩を離れるZ
+static float SIG_T = 1.2f, SIG_A = 4, SIG_Z = 15;   // ばらつき: ボタン・スティックの時刻(F)、角度(度)、岩を離れるZ
 // 1回の跳び方。press: 着地から押すまでのF(負なら先行入力) hold: 押すF数 h0: 着地〜離陸 h1→h2: 離陸から t1 F で切り替え atk: パンチが効くF(離陸から、0=なし)
 struct Act { int press = 0, hold = 10, t1 = 20, atk = 0; float h0 = 0, h1 = 0, h2 = 0; };
+static std::vector<Act> gWarm[9];     // 種にする操作(段ごと)。環境変数 WARM のファイル: 段 press hold h0 h1 t1 h2 atk
 struct Node { Act a[10]; int n = 0; std::vector<Koopa> s; float score = 1, step[10] = {}, at[10][3] = {}; int level = 0; };
 static float deg(float a) { return a * (float)M_PI / 180; }
 static void stick(Input& i, float a) { i.sx = std::sin(deg(a)); i.sz = std::cos(deg(a)); }
@@ -40,15 +41,15 @@ static int hop(Koopa& k, const Act& a, int from, float dt, float dt1, float dta,
 }
 static Act rnd(Rng& g, int from) {
     auto u = [&](int a, int b) { return std::uniform_int_distribution<int>(a, b)(g); };
-    Act a; a.press = u(-6, 5); a.hold = u(2, 20); a.t1 = u(5, 70); a.atk = u(0, 1) ? u(15, 75) : 0; a.h0 = 5.f * u(0, 71); a.h1 = 5.f * u(0, 71); a.h2 = 5.f * u(0, 71);
+    Act a; a.press = u(-6, 5); a.hold = u(2, 20); a.t1 = u(5, 70); a.atk = 0; a.h0 = 5.f * u(0, 71); a.h1 = 5.f * u(0, 71); a.h2 = 5.f * u(0, 71);
     if (from == 1) { a.press = u(-6, 5); a.hold = u(6, 20); a.h0 = 5.f * u(-7, 6); a.h1 = 5.f * u(-6, 4); a.t1 = u(45, 95); a.h2 = 5.f * u(44, 76); a.atk = u(32, 62); }   // 2100 以上飛ぶので、奥へ全力+途中のパンチに絞る
     return a;
 }
-static Act mut(Act a, Rng& g) {
+static Act mut(Act a, Rng& g, int from) {
     auto u = [&](int x, int y) { return std::uniform_int_distribution<int>(x, y)(g); };
     for (int n = u(1, 3); n--;) switch (u(0, 6)) {
         case 0: a.press = std::clamp(a.press + u(-2, 2), -8, 6); break; case 1: a.hold = std::clamp(a.hold + u(-3, 3), 1, 20); break;
-        case 2: a.t1 = std::clamp(a.t1 + u(-6, 6), 1, 90); break; case 3: a.atk = a.atk ? (u(0, 9) ? std::clamp(a.atk + u(-5, 5), 14, 90) : 0) : u(15, 75); break;
+        case 2: a.t1 = std::clamp(a.t1 + u(-6, 6), 1, 90); break; case 3: if (from == 1) a.atk = std::clamp(a.atk + u(-5, 5), 14, 90); break;   // パンチは1段目からの跳びだけ
         case 4: a.h0 += 5.f * u(-3, 3); break; case 5: a.h1 += 5.f * u(-3, 3); break; default: a.h2 += 5.f * u(-3, 3); }
     return a;
 }
@@ -70,11 +71,14 @@ int main(int c, char** v) {
     Mesh m; if (c < 6 || !m.load(v[1])) return 1; float sec = atof(v[3]); int beam = atoi(v[4]), nt = atoi(v[5]), seed = c > 6 ? atoi(v[6]) : 1;
     float q[2][6]; char l[256]; FILE* f = fopen(v[2], "r"); if (!f) return 1;
     while (fgets(l, 256, f)) { int k; float x[5]; if (sscanf(l, "%d,%f,%f,%f,%f,%f", &k, x, x + 1, x + 2, x + 3, x + 4) == 6 && (k == 7313 || k == 7314)) memcpy(q[k - 7313], x, 20); }
+    if (const char* e = getenv("NOISE")) { float z = (float)atof(e); SIG_T *= z; SIG_A *= z; SIG_Z *= z; }
+    if (const char* e = getenv("WARM")) { FILE* w = fopen(e, "r"); int lv; Act a; while (w && fscanf(w, "%d %d %d %f %f %d %f %d", &lv, &a.press, &a.hold, &a.h0, &a.h1, &a.t1, &a.h2, &a.atk) == 8) { if (lv != 1) a.atk = 0; gWarm[lv].push_back(a); } if (w) fclose(w); }
+    float vx = q[1][0] - q[0][0], vz = q[1][2] - q[0][2]; if (const char* e = getenv("START")) sscanf(e, "%f %f %f %f %f %f %f", q[1], q[1] + 1, q[1] + 2, &vx, q[1] + 3, &vz, q[1] + 4);   // 離れる直前の状態を変える
     // 0段目: 岩から離れる瞬間(TASの記録)。Zをばらつかせる。SJ は押しっぱなし
     Node root; Rng g0(seed); std::normal_distribution<float> N;
     std::vector<Koopa> start;
     for (int i = 0; i < NP; i++) {
-        Koopa k; k.col.mesh = &m; k.p = {q[1][0], q[1][1], q[1][2] + SIG_Z * N(g0)}; k.v = {q[1][0] - q[0][0], q[1][3], q[1][2] - q[0][2]};
+        Koopa k; k.col.mesh = &m; k.p = {q[1][0], q[1][1], q[1][2] + SIG_Z * N(g0)}; k.v = {vx, q[1][3], vz};
         k.front = {std::sin(deg(q[1][4])), 0, std::cos(deg(q[1][4]))}; k.stage = 1; k.set(JUMP_START); start.push_back(k);
     }
     std::vector<Node> B; auto now = [] { return std::chrono::steady_clock::now(); };
@@ -104,7 +108,7 @@ int main(int c, char** v) {
                 float budget = std::max(sec * nt / std::max<float>(nt, B.size()) * .95f, .5f); auto t1 = now(); std::vector<std::pair<float, Act>> top;
                 auto add = [&](float s, const Act& a) { if (s <= 0) return; top.push_back({s, a}); if (top.size() > 60) { std::sort(top.begin(), top.end(), [](auto& x, auto& y) { return x.first > y.first; }); top.resize(24); } };
                 for (float el = 0; el < std::min(budget, left); el = std::chrono::duration<float>(now() - t1).count()) for (int r = 0; r < 64; r++) {
-                    bool explore = top.size() < 6 || el < budget * .4f; Act a = explore && (r & 3) ? rnd(g, nd.level) : top.empty() ? rnd(g, nd.level) : mut(top[g() % std::min<size_t>(top.size(), 24)].second, g);
+                    bool explore = top.size() < 6 || el < budget * .4f; Act a = !gWarm[nd.level].empty() && (r & 1) ? mut(gWarm[nd.level][g() % gWarm[nd.level].size()], g, nd.level) : explore && (r & 3) ? rnd(g, nd.level) : top.empty() ? rnd(g, nd.level) : mut(top[g() % std::min<size_t>(top.size(), 24)].second, g, nd.level);
                     Koopa one = nd.s[g() % nd.s.size()]; one.col.eps = g() & 1 ? .001f : 0; cnt++; if (!hop(one, a, nd.level, 0, 0, 0, 0)) continue;   // まず1粒だけ
                     Eval e = eval(nd, a, 8, g, false); cnt += 8; if (e.ok < .25f) continue;
                     e = eval(nd, a, 32, g, false); cnt += 32; add(e.ok * (e.lv >= 8 ? 1.05f : 1), a);
