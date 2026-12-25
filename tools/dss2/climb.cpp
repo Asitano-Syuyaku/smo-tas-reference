@@ -9,7 +9,7 @@
 #include <thread>
 using Rng = std::mt19937;
 constexpr int NP = 64;                 // 1つの候補を確かめる粒の数(ばらつき違い。半分ずつ許容値 0 と 0.001)
-static float SIG_T = 1.2f, SIG_A = 4, SIG_Z = 15;   // ばらつき: ボタン・スティックの時刻(F)、角度(度)、岩を離れるZ
+static float SIG_T = 1.2f, SIG_A = 4, SIG_Z = 15, SIG_V = .6f;   // ばらつき: ボタン・スティックの時刻(F)、角度(度)、岩を離れるZ
 // 1回の跳び方。press: 着地から押すまでのF(負なら先行入力) hold: 押すF数 h0: 着地〜離陸 h1→h2: 離陸から t1 F で切り替え atk: パンチが効くF(離陸から、0=なし)
 struct Act { int press = 0, hold = 10, t1 = 20, atk = 0; float h0 = 0, h1 = 0, h2 = 0; };
 static std::vector<Act> gWarm[9];     // 種にする操作(段ごと)。環境変数 WARM のファイル: 段 press hold h0 h1 t1 h2 atk
@@ -58,7 +58,7 @@ static Eval eval(const Node& nd, const Act& a, int np, Rng& g, bool keep) {
     Eval e; int cnt[9] = {}; std::normal_distribution<float> N; std::vector<std::pair<int, Koopa>> r;
     for (int i = 0; i < np; i++) {
         Koopa k = nd.s[np < NP ? (i * 7) % nd.s.size() : i % nd.s.size()]; k.col.eps = i & 1 ? .001f : 0;
-        bool noisy = np == NP || i >= 2; float q = noisy ? 1.f : 0.f;
+        bool noisy = np == NP || i >= 2; float q = noisy ? 1.f : 0.f; k.v.x += q * SIG_V * N(g); k.v.z += q * SIG_V * N(g);
         int l = hop(k, a, nd.level, q * SIG_T * N(g), q * SIG_T * N(g), q * SIG_T * N(g), q * SIG_A * N(g)); cnt[l]++; if (l) r.push_back({l, k});
     }
     for (int l = 1; l < 9; l++) if (cnt[l] > cnt[e.lv] || !e.lv) e.lv = l;
@@ -99,8 +99,19 @@ int main(int c, char** v) {
         for (auto& n : A) { int same = 0; for (auto& k : K) { float d = 0; for (int i = 0; i < 3; i++) d += std::fabs(k.at[k.n - 1][i] - n.at[n.n - 1][i]); same += k.level == n.level && d < 12 && std::fabs(k.s[0].v.z - n.s[0].v.z) < 3; } if (same < 2) K.push_back(std::move(n)); if ((int)K.size() >= beam) break; }
         A = std::move(K); };
     cut(B); fprintf(stderr, "1段目: %zu 通り 最高 %.2f\n", B.size(), B.empty() ? 0 : B[0].score);
-    std::vector<Node> best; std::atomic<long> total{0};
-    for (int stage = 2; stage <= 9 && !B.empty(); stage++) {
+    std::vector<Node> best; std::atomic<long> total{0}; int first = 2;
+    if (const char* e = getenv("PREFIX")) {      // 途中までの操作を決めて、その先だけを探す。1行目は1段目へのSJ。粒は小さいばらつきで流す
+        FILE* w = fopen(e, "r"); Act a; std::vector<Act> A; while (w && fscanf(w, "%d %d %f %f %d %f %d", &a.press, &a.hold, &a.h0, &a.h1, &a.t1, &a.h2, &a.atk) == 7) A.push_back(a); if (w) fclose(w);
+        Node n; n.n = (int)A.size(); std::copy(A.begin(), A.end(), n.a); for (auto& x : n.step) x = 1; Rng g(seed + 5);
+        for (int t = 0; t < 4000 && (int)n.s.size() < NP; t++) {
+            Koopa k = start[0]; k.p.z = q[1][2]; k.col.eps = t & 1 ? .001f : 0; float z = .15f; bool ok = false;
+            for (int u = 0; u < 70 && !ok; u++) { Input in; stick(in, u < A[0].t1 ? A[0].h1 : A[0].h2); in.hold = u < A[0].hold; k.update(in); ok = k.nrv == JUMP_END; }
+            int lv = 1; for (size_t j = 1; ok && j < A.size(); j++) { lv = hop(k, A[j], lv, 0, 0, 0, z * SIG_A * N(g)); ok = lv > 0; }
+            if (ok && (!n.level || lv == n.level)) { n.level = lv; for (int d = 0; d < 3; d++) n.at[n.n - 1][d] = (&k.p.x)[d]; n.s.push_back(k); }
+        }
+        fprintf(stderr, "途中まで: %d段目 粒 %zu\n", n.level, n.s.size()); if (n.s.empty()) return 1; B.clear(); B.push_back(n); first = n.n + 1;
+    }
+    for (int stage = first; stage <= 9 && !B.empty(); stage++) {
         std::vector<std::vector<Node>> out(nt); std::atomic<int> next{0}; auto t0 = now();
         par([&](int id) { Rng g(seed * 7919 + stage * 131 + id); long cnt = 0;
             for (int j = id;; j += nt) {                             // 候補が少ない時は同じ候補を別の乱数で何度も調べる

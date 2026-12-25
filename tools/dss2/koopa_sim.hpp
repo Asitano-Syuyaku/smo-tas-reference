@@ -229,6 +229,7 @@ struct Koopa {
     Collider col; V3 p, v, front{-1, 0, 0}; Nerve nrv = MOVE; int step = 0;
     int stage = 0, gndF = 0, buf = -1; bool rise = false; int count = 0, g = 0;   // 段数・着地からのF・先行入力・溜め
     int jumpEndLen = 30;                      // 倒していない時の JumpEnd の長さ(アニメの長さ。未確認の仮の値)
+    int jumpStartLen = 20;                    // JumpStart の長さ。この間は床に触れても着地にならない(ゲームで、離陸の19F後は着地せず、20F後は着地した)
     static constexpr float V0[4] = {0, 60, 67.5f, 75};
     void set(Nerve n) { nrv = n; step = -1; }
     void turn(float dx, float dz, float rate, float maxDeg) {
@@ -266,7 +267,7 @@ struct Koopa {
             }
             if (nrv == FALL && step == 0) stage = 0;
             air(in);
-            if (nrv == JUMP_START && step >= 3) set(JUMP);
+            if (nrv == JUMP_START && step >= jumpStartLen) set(JUMP);
         } else if (nrv == JUMP_END) {
             ground(in);
             if (step >= 3 && buf >= 0) set(JUMP_START);
