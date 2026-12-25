@@ -6,7 +6,7 @@
 
 - **Wikiには定義が無い。** 略語一覧に `FT = Framethrow` の行はあるが、リンク先 `Framethrow` は未作成（redlink）。全文検索で "framethrow" "frame throw" が出るのは略語一覧の1件だけで、Grounded cap throw・Roll cancel のページにも記述が無い。
 - **Discordにも明示の定義は無い。** 使われ方（「平らな地面でframethrowすれば速度を保つ」「斜面では速度の `cos(角度)` 倍しか残らない」「Jumpからは普通FTできない」「急斜面に当たったちょうどのframeに投げた」）から、**着地したframeに帽子を投げ、空中の水平速度を地上の帽子投げ（Grounded CT）へ持ち込む技**と読める。名前の "frame" は1frameしか受け付けないことから来ている可能性があるが、由来を書いた発言は見つからない [推定]。
-- **ゲームコード（1.0.0、LunaKit REの逆アセンブル）で裏付けられる部分:** `exeFall`（落下中）は、着地・崖つかまり・坂すべりの判定より**先に**帽子投げを判定する。一方 `exeJump`・`exeLongJump` は「Jump stateが終わった（着地）」を先に処理し、帽子投げの判定まで進まない。これは「Fallの着地frameにはCTが着地処理に勝つ」「Jump・LJの着地frameにはCTが入らない（Discordの "u usually cant ft out of a jump"）」とそのまま対応する。exeが見る接地は前frameの衝突結果なので、FTの入力frameは**接地した移動の次のframeの1f**になる [Game code推定]。
+- **ゲームコード（1.0.0、LunaKit REの逆アセンブル）で裏付けられる部分:** `exeFall`（落下中）は、着地・崖つかまり・坂すべりの判定より**先に**帽子投げを判定する。一方 `exeJump`・`exeLongJump` は「Jump stateが終わった（着地）」を先に処理し、帽子投げの判定まで進まない。これは「Fallの着地frameにはCTが着地処理より優先される」「Jump・LJの着地frameにはCTが入らない（Discordの "u usually cant ft out of a jump"）」とそのまま対応する。exeが見る接地は前frameの衝突結果なので、FTの入力frameは**接地した移動の次のframeの1f**になる [Game code推定]。
 - **コードで未確認の部分:** 地上のSpinCap（`PlayerStateSpinCap`、decompも未着手）が着地frameの速度をどう扱うか（斜面での `cos` 倍、上限、最初15fの5% decay）、急斜面でのFTでCB refreshが起きる理由は[未RE]。
 - Discordで「FT」は人名（TASer）の略としても使われている（"ft's tas" など）。技のFTとして扱えるのは本文で挙げた発言だけ。
 
@@ -41,9 +41,9 @@
 | Cappy | CTできる状態（Cappyを持っている）であること。Double FT（下）では2投目までにCappyが戻っている必要がある | [Game code 1.0.0]（`tryActionCapSpinAttackImpl` の条件、§8.2.1） |
 | 着地面 | 走れる角度の床でも、**急斜面（立てない坂）でも**成立する。Fallでは坂すべり判定よりCTが先なので、急斜面でも着地frameのCTはすべり出しより先に通る | [Game code 1.0.0]（判定順）＋[Discord観測 wyatt_theg0at / Parxio / Bela 2026-06-17] |
 
-着地frameにJumpの先行入力とCTが両方生きている場合: Fallの着地frameではCT判定が `setNerveOnGround`（先行入力Jumpを含む）より先なので、**CTが勝つ** [Game code 1.0.0（判定順）]。
+着地frameにJumpの先行入力とCTが両方有効な場合: Fallの着地frameではCT判定が `setNerveOnGround`（先行入力Jumpを含む）より先なので、**CTが優先される** [Game code 1.0.0（判定順）]。
 
-#### ゲームコード（なぜ着地frameだけCTが勝つのか）
+#### ゲームコード（なぜ着地frameだけCTが優先されるのか）
 
 [Game code 1.0.0]（LunaKit REに保存された `PlayerActorHakoniwa::exeFall` / `exeJump` / `exeLongJump` / `exeSpinCap` の逆アセンブルの分岐順を読んだもの。新しいREではない）
 
@@ -64,7 +64,7 @@ if (al::updateNerveState(this)) {                   // Jump / LongJump stateが�
 … tryActionCapSpinAttackImpl → SpinCap              // 空中にいる間だけ
 ```
 
-- `exeFall` は着地しているかどうかに関係なく**毎frame最初にCTを判定**する。着地frameに特別な処理をしているのではなく、「CTを判定する → 成立しなければ着地処理」という順序のため、着地を処理するframeに入れたCTだけが着地処理に勝つ。新しいSpinCap stateはそのframeの最後に始まり、衝突情報はまだ「接地」のままなので、地上の帽子投げとして始まると考えられる [Game code推定]。SpinCapが地上 / 空中のどちらで始まるかを決める処理（`PlayerStateSpinCap::appear`、decomp未着手）は [未RE]。
+- `exeFall` は着地しているかどうかに関係なく**毎frame最初にCTを判定**する。着地frameに特別な処理をしているのではなく、「CTを判定する → 成立しなければ着地処理」という順序のため、着地を処理するframeに入れたCTだけが着地処理より優先される。新しいSpinCap stateはそのframeの最後に始まり、衝突情報はまだ「接地」のままなので、地上の帽子投げとして始まると考えられる [Game code推定]。SpinCapが地上 / 空中のどちらで始まるかを決める処理（`PlayerStateSpinCap::appear`、decomp未着手）は [未RE]。
 - `exeFall` は `rs::isJustLand` も呼ぶが、逆アセンブル上その戻り値は分岐に使われていない。PlayerTriggerに渡す値は `isLandGroundRunAngle`（速度21以下なら60°、26以上なら70°までの坂を床とみなす判定。LunaKit RE `collision.md` §3）が真なら1、偽なら2。1・2の意味（`EActionTrigger` の名前）はdecompでも未命名 [未RE]。
 - 1frameの順序は「入力 → exe（判定と遷移）→ updateCollider（移動と衝突）」で、exeが読む `isJustLand` は前frameの衝突結果（§3.8）。したがってFTの入力frameは「接地した移動の次のframe」になる。
 - 空中CTの最中（SpinCap state中）に着地した場合: `exeSpinCap` は「再投げ可能（`isEnableReThrowCap`）でCT入力があれば再投げ」を着地処理より先に調べ、そうでなければ走れる角度の床で `setNerveOnGround` へ進む。SpinCap stateが空中で終わるとFallへ移るので、RC → 空中CT → 落下 → 着地、という流れでは通常Fallの着地frameがFTのframeになる。`isEnableReThrowCap` の条件は [未RE]。
@@ -93,7 +93,7 @@ if (al::updateNerveState(this)) {                   // Jump / LongJump stateが�
 - **急斜面（立てない坂）でのFT**: 急斜面に当たったframeにFTすると、すべり落ちずに地上CTになる。BTT（Best Theoretical Time）でBoundbowlのエリアへ入るのに使われている既知のtech [Discord観測 wyatt_theg0at / Parxio 2026-06-17]。急斜面の縁にちょうど当たったframeに投げたら、**すべらずにCB refreshが起きた**というRTAでの記憶もある（2024年頃、動画なし）[Discord観測 Bela 2026-06-17][要再検証]。
 - **FTの後のJump**: 急斜面FTの後にJumpできれば（RCB・DT・TTRCBにつなげれば）速いかもしれない、という案がある。未検証 [Discord仮説 Parxio / Intral / PlacidMink 2026-06-17]。
 - **Metro**: 「FTまでCappyを使わない」ルート案 [Discord観測 Parxio 2025-05-28]、「FTすればToadにほぼ即座に話しかけられる」 [Discord観測 PlacidMink 2026-07-17]。
-- **FT後のRoll**: 坂やFTで余分な速度を持っているときは、Rollのタイミングの良し悪しが時間に効く（そうでなければほとんど差が無い） [Discord観測 Xiivler 2025-04-05]。
+- **FT後のRoll**: 坂やFTで余分な速度を持っているときは、Rollのタイミングの良し悪しが時間に影響する（そうでなければほとんど差が無い） [Discord観測 Xiivler 2025-04-05]。
 
 #### 関連技との関係
 

@@ -1054,7 +1054,7 @@ RE裏付け: 一致。TurnPointの減速を2回受ける件は §13.4。
 衝突の結果は前frameの移動のもの（§2.6）。足場の上で最後に接地として処理されたframeを N とすると、`SpeedCheckFall` のcounterは N+1 から1ずつ増え、5になったframeでFallが成立する。
 
 - **Run**: N+1〜N+5 の5frameはRunの物理（−7・7/60減速）で動き、Fallへ移るのは N+5 の判定。**Jumpの判定はFallより前**なので、**N+5 でもJump（Sideflip含む）できる**。Squatの判定はFallより後なので、Squatへ移れるのは N+4 まで。
-- **Squat**: 最初のframeにcounterを0に戻す。Run の N+k（k ≤ 4）でSquatを決めると、Squatは N+k+1 から始まり、N+k+1〜N+k+4 の4frameはSquatのまま。N+k+5 では**Fallの判定がLJより前**なので、そのframeのLJ入力はFallに負ける。LJ（Jump）を決められるのは N+k+1〜N+k+4。
+- **Squat**: 最初のframeにcounterを0に戻す。Run の N+k（k ≤ 4）でSquatを決めると、Squatは N+k+1 から始まり、N+k+1〜N+k+4 の4frameはSquatのまま。N+k+5 では**Fallの判定がLJより前**なので、そのframeはLJ入力よりFallが優先される。LJ（Jump）を決められるのは N+k+1〜N+k+4。
 - したがって**LJを決められる最後のframeは N+8**（Run 4frame → Squat 4frame）。LJの初速がどのframeの移動から入るかは §2.6 の数え方に従う。地面を離れてから「地上stateのまま」でいられるのは最大8frameで、Discord/VCの「実質最大約9f」は最後の接地frame N を含めた数え方と合う。
 - Run から直接Jumpするなら N+5 まで（Runの物理5frame）。Squatを挟むとRunのcoyoteは4frameまでしか使えない。
 - **CTは Wait では着地硬直（`isEnableCancelAction`）が解けてから**、Run ではJumpより前に判定される（同じframeにCTとJumpを入れるとCT）。
@@ -1081,7 +1081,7 @@ VCのCoyote Timeには `Running` と別に `Moonwalk` がある。
 - 最大5fとして実装。
 - generated inputは最初1f neutral、その後full radiusでinitial angle方向。
 
-専用Wiki説明は十分ではない。実行条件と再生入力は§3.6.2、接地限界の式は§3.6.3、踏み切りの詰め方は§29.18を見る。
+専用Wiki説明は十分ではない。実行条件と再生入力は§3.6.2、接地限界の式は§3.6.3、踏み切り位置の調整方法は§29.18を見る。
 
 #### 3.6.1 Moonwalk時のledge geometryとMario rotation
 
@@ -1193,7 +1193,7 @@ platformのedgeぎりぎりへlandingし、**Marioがlandしたそのframeには
 - backwards Facingならledgeからより外側まで立てるgeometryを利用でき、そこからTJも可能。
 - Xiivlerのbackwards-TJ比較例では通常coyote TJより **18.5u前、10u低い、0.5 u/fr速い**状態になった。これはそのsetup固有の差で、Waiting coyote一般の固定bonusではない。
 
-[実測 1.3.0] trick jumpの踏み切りとして使ったときの、縁の限界の探し方・Facingと速さの取り合いは §29.18。
+[実測 1.3.0] trick jumpの踏み切りとして使ったときの、縁の限界の探し方・Facingの調整と速さの両立は §29.18。
 
 通常の「Running Coyote」と別stateとして扱う。 「Facingがedgeへ向きすぎるとledge grabになる」は `PlayerJudgeWallCatchInputDir` で説明できる（stickなしだと背中側75を探す。§7.7）。RE裏付け: 一致（閾値の角度は [Game code 1.0.0] 60°、`WallKeepDegree`、下と§7.7）。VCの`Moonwalk` optionとも同一とは断定しない。VC READMEはMoonwalkを「idle animation中のcoyote」と説明し（[readme.md L63](https://github.com/xiivler/vector-calculator/blob/0fa6d00/readme.md#L63)）、式（減速なし・重力3）も一致するので、同じものを指している可能性が高い [推定]。
 
@@ -1254,7 +1254,7 @@ RE裏付け: 一致（−3 u/fr² は `Gravity`、減速の引数なし）。
 したがってTASで「groundedになったからrefresh / Run / ground actionが全部成立する」と推論しない。action固有のfirst-grounded処理を確認する。
 
 [Game code 1.0.0]（`PlayerActorHakoniwa::setNerveOnGround`）空中stateが着地で終わったときの行き先は次の優先順で決まる: water surface run / 入水 → 非接地ならFall → 強制slope slide → 強制Roll → 砂 → pole → 天井grab → **先行入力Jump** → Squat → Run開始 → ForceLand → Wait。
-したがって**着地frameに5f先行入力のJumpが生きていると、Run/Waitを一度も経由せずJump → Jumpへ直接遷移**する。「grounded frameは発生するがRunに入っていない」という観測はこの順序で説明できる。
+したがって**着地frameに5f先行入力のJumpが有効だと、Run/Waitを一度も経由せずJump → Jumpへ直接遷移**する。「grounded frameは発生するがRunに入っていない」という観測はこの順序で説明できる。
 
 [Game code 1.0.0] 着地判定（`isJustLand`）は前frameの衝突結果を今frameのexeが読むので、「位置が地面に触れたframe」と「着地処理が走るframe」は1f ずれる（§2.6参照）。
 
@@ -1282,7 +1282,7 @@ RE裏付け: 一致（cap の式・軸ごとの制限・引数の対応）。元
 
 既定値・静止した足場（`inertia` = 0）では `cap = max(min(h, 24), 14)`。これは Movement Data の Single/Double/Triple Jump「Initial v0 = `min(v1,24)`、Velocity cap = `max(v0,14)`、Forward max 24、Total max 33.9411（= 24√2）」とそのまま一致し、Spin Jump「cap 8、Total 11.3137（= 8√2）」、Rocket Flower Jumps「38 / 53.7401（= 38√2）」（RF中は `h` が RF速度 38 に固定され `moveSpeedMax` も38）も同じ式で出る。
 
-**TASで効く点:** 斜めにvectorして水平速度の合計が `cap` を超えた分（最大 `cap·(√2 − 1)`）は、**着地frameで失われる**。例: 14以上で踏み切った Single Jump で Forward 24・Sideways 24（合計33.94）のまま着地すると、着地直後の水平速度は24になる。踏み切り速度が14未満なら `cap` は14なので、空中でForward 14まで加速でき、着地も14まで保たれる。
+**TASへの影響:** 斜めにvectorして水平速度の合計が `cap` を超えた分（最大 `cap·(√2 − 1)`）は、**着地frameで失われる**。例: 14以上で踏み切った Single Jump で Forward 24・Sideways 24（合計33.94）のまま着地すると、着地直後の水平速度は24になる。踏み切り速度が14未満なら `cap` は14なので、空中でForward 14まで加速でき、着地も14まで保たれる。
 
 - 縦の初速に効く `v`（§4.2〜§4.3、Facing軸への射影 `|mVelocityFront|`）と、ここでの水平初速 `h`（水平速度の大きさ）は別の量。
 - `inertia` は `cap` の第2項に足されるので、動く足場からのjumpでは `cap` が `14 + |inertia|` まで上がり得る。Movement Data の Bouncy Object Bounce「moving objectのvelocityを加算しcapも+14、taxi 7なら21」と同じ形 [Game code推定: `calcJumpInertia` の中身は§5.5.2（Ghidra decompile）。Bouncy Object Bounce が同じ `setup` を通るかは [未RE]]。
@@ -1359,7 +1359,7 @@ return angleDeg(nH, -f) <= CollisionHitDownAngleH;   // 既定 55
 
 55°より斜めに当たるとbonkせず、そのframeは続けてledge grab、wall slideの判定に進む。wall slide側（`PlayerJudgeWallKeep`、案11）は「Marioの向きと壁へ正対する向きのずれ ≤ `WallKeepDegree` 60°」を要求するので、**LJからwall slideに入れるのは、壁へのずれ角 θ が 55° < θ ≤ 60° のとき**（既定値）。さらにwall slideには**下降中であること**が要る（案11）ので、LJの上昇中（LJ開始から約24fまで）にこの角度で当たっても、その瞬間はslideせず壁に沿って動くだけ。θ ≤ 55° ならLJのどの時点でもbonk。
 
-Wikiの「Long JumpでもMarioが壁に約55°で当たるとwall slideを始められる」は、この55°（`CollisionHitDownAngleH`）と一致する。[Game code 1.0.0]（`rs::calcAlongSkyFront`）`f` は「Facing を、Marioの姿勢のupから真上への回転で水平面へ移して正規化したもの」。Marioが傾いていなければFacingの水平成分と同じ向き。— 元ソース: [all `rs::calcAlongSkyFront` L10605–L10634](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L10605-L10634)。壁法線が水平でない（斜めの壁）場合、bonk側は法線を水平化してから比べるが、wall slide側は法線をそのまま使うので、窓の幅は55〜60°からずれる。
+Wikiの「Long JumpでもMarioが壁に約55°で当たるとwall slideを始められる」は、この55°（`CollisionHitDownAngleH`）と一致する。[Game code 1.0.0]（`rs::calcAlongSkyFront`）`f` は「Facing を、Marioの姿勢のupから真上への回転で水平面へ移して正規化したもの」。Marioが傾いていなければFacingの水平成分と同じ向き。— 元ソース: [all `rs::calcAlongSkyFront` L10605–L10634](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L10605-L10634)。壁法線が水平でない（斜めの壁）場合、bonk側は法線を水平化してから比べるが、wall slide側は法線をそのまま使うので、成立する角度の範囲は55〜60°からずれる。
 
 RE裏付け: 一致（Wikiの「約55°」= `CollisionHitDownAngleH` 55°）。
 
@@ -2704,7 +2704,7 @@ GPJとGP Rollを同じframeに入れるとGPJ。これより前に、強制slope
 
 **このjudgeは1frameの判定で、frame数を数えない**。`WallKeepFrame` 3 と `GravityWallSlide` 0.5 はjudgeでは使われておらず、wall slide本体（`PlayerStateNormalWallSlide`、`Keep` → `Slide` の2 nerve、decompでは全関数ND）で使われる（下の wall slide本体、[Game code 1.0.0]）。
 
-TASで効く点:
+TASへの影響:
 - **上昇中はwall slideに入らない**（条件6）。壁に当たっても上昇中は壁沿いに動くだけで、下降に転じたframeから判定される。
 - 低い壁・壁の上端付近（条件9）や、地面から120未満の高さ（条件3）ではslideしない。
 - LJは条件7の60°とbonkの55°の間だけslideできる（案1）。Diveにはこの判定自体が無い（案7）。
@@ -3029,7 +3029,7 @@ isThrowTypeLeftRight(dir) = !isNearZero(dir, 0.001);           // (0,0) なら�
 | カーブ角 | 付かない（`isThrowTypeLeftRight` が偽） | `PlayerSpinCapAttack::setupAttackInfo` |
 | 横ずれ（`addCurveOffset`） | 無い（符号 = 0） | `HackCap::startThrow` は向きがあるときだけ ±1 を入れる [Decomp PR #1415 / Wip] |
 | センサー1個（Pro Controller）の両手格上げ | 起きない（`|x| > |y|` も `y > 0` も偽） | §8.0「種類の決まり方」 |
-| 2本持ちの両手同方向 | 成立しない（両手の合成方向が0なので `isNearZero` で弾かれる） | §25.2.1 |
+| 2本持ちの両手同方向 | 成立しない（両手の合成方向が0なので `isNearZero` で除外される） | §25.2.1 |
 
 つまり**軌道はボタン投げと同じく直進し、投げの速さ（7 frame）は片手の振りのまま**になる。
 
@@ -3639,7 +3639,7 @@ RE裏付け: 一致（§8.2 Jump/GP列 = 投げフレーム+1）。元ソース:
 
 [Discord practical / PlacidMink 2024-08-28]
 
-一般的なCap Diveを短距離で詰める時、horizontal speedが弱いphaseはまず**Cap Throw中**なので、height/CB timingを壊さない範囲で**Diveへできるだけ早く移る**のが基本。その次に低速になりやすいのがCap Bounce phase。Appendix CのCT→Dive→CB timing tableと合わせてframe削減候補を決める。
+一般的なCap Diveで短距離の時間を短縮する時、horizontal speedが弱いphaseはまず**Cap Throw中**なので、height/CB timingを壊さない範囲で**Diveへできるだけ早く移る**のが基本。その次に低速になりやすいのがCap Bounce phase。Appendix CのCT→Dive→CB timing tableと合わせてframe削減候補を決める。
 
 ### 8.7 Homing Cap Throw (HCT)
 
@@ -4080,9 +4080,9 @@ RE裏付け: 一致（球1つ、設定ファイルが2つ）。差異: MonsterDr
 | Cappy | CTできる状態（Cappyを持っている）であること。Double FT（下）では2投目までにCappyが戻っている必要がある | [Game code 1.0.0]（`tryActionCapSpinAttackImpl` の条件、§8.2.1） |
 | 着地面 | 走れる角度の床でも、**急斜面（立てない坂）でも**成立する。Fallでは坂すべり判定よりCTが先なので、急斜面でも着地frameのCTはすべり出しより先に通る。ただし急斜面ではSpinCapが空中CTとして始まる（下の「着地frameのCTの速度処理」） | [Game code 1.0.0]（判定順）＋[Discord観測 wyatt_theg0at / Parxio / Bela 2026-06-17] |
 
-着地frameにJumpの先行入力とCTが両方生きている場合: Fallの着地frameではCT判定が `setNerveOnGround`（先行入力Jumpを含む）より先なので、**CTが勝つ** [Game code 1.0.0（判定順）]。
+着地frameにJumpの先行入力とCTが両方有効な場合: Fallの着地frameではCT判定が `setNerveOnGround`（先行入力Jumpを含む）より先なので、**CTが優先される** [Game code 1.0.0（判定順）]。
 
-#### ゲームコード（なぜ着地frameだけCTが勝つのか）
+#### ゲームコード（なぜ着地frameだけCTが優先されるのか）
 
 [Game code 1.0.0]（LunaKit REに保存された `PlayerActorHakoniwa::exeFall` / `exeJump` / `exeLongJump` / `exeSpinCap` の逆アセンブルの分岐順を読んだもの。新しいREではない）
 
@@ -4103,7 +4103,7 @@ if (al::updateNerveState(this)) {                   // Jump / LongJump stateが�
 … tryActionCapSpinAttackImpl → SpinCap              // 空中にいる間だけ
 ```
 
-- `exeFall` は着地しているかどうかに関係なく**毎frame最初にCTを判定**する。着地frameに特別な処理をしているのではなく、「CTを判定する → 成立しなければ着地処理」という順序のため、着地を処理するframeに入れたCTだけが着地処理に勝つ。新しいSpinCap stateはそのframeの最後に始まり、衝突情報はまだ「接地」のままなので、地上の帽子投げとして始まると考えられる [Game code推定]。SpinCapが地上 / 空中のどちらで始まるかは `PlayerStateSpinCap::appear` が決める（下の「着地frameのCTの速度処理」、[Game code 1.0.0]）。
+- `exeFall` は着地しているかどうかに関係なく**毎frame最初にCTを判定**する。着地frameに特別な処理をしているのではなく、「CTを判定する → 成立しなければ着地処理」という順序のため、着地を処理するframeに入れたCTだけが着地処理より優先される。新しいSpinCap stateはそのframeの最後に始まり、衝突情報はまだ「接地」のままなので、地上の帽子投げとして始まると考えられる [Game code推定]。SpinCapが地上 / 空中のどちらで始まるかは `PlayerStateSpinCap::appear` が決める（下の「着地frameのCTの速度処理」、[Game code 1.0.0]）。
 - `exeFall` は `rs::isJustLand` も呼ぶが、逆アセンブル上その戻り値は分岐に使われていない。PlayerTriggerに渡す値は `isLandGroundRunAngle`（速度21以下なら60°、26以上なら70°までの坂を床とみなす判定。LunaKit RE `collision.md` §3）が真なら1、偽なら2。1・2の名前（`EActionTrigger` の名前）はdecompでも未命名。意味は下の `appear` で解消（1 = 走れる床への着地でFT、2 = それ以外）。
 - 1frameの順序は「入力 → exe（判定と遷移）→ updateCollider（移動と衝突）」で、exeが読む `isJustLand` は前frameの衝突結果（§3.8）。したがってFTの入力frameは「接地した移動の次のframe」になる。
 - 空中CTの後 [Game code 1.0.0]（Ghidra decompile）: SpinCap state は空中で終わらない。SpinAir は24 frame後に **SpinCap の中の `Fall` nerve** へ移り（§5.4）、Marioの nerve は `SpinCap` のまま着地まで続く。この間の `exeSpinCap` は `isEnableCancelAir` の分岐（Cap Return → `tryChangeNerveFromAir` → 走れる角度の床への着地なら `setNerveOnGround` → それ以外でCT入力があれば `tryStartCapSpinAirMiss`）だけを通る。`tryChangeNerveFromAir` は SpinCap 中はCTを試さない。したがって:
@@ -4181,7 +4181,7 @@ if (ground) {
 - **急斜面（立てない坂）でのFT**: 急斜面に当たったframeにFTすると、すべり落ちずに地上CTになる（コードでは空中CTとして始まり、水平速度は7に切られる。上の [Game code 1.0.0]）。BTT（Best Theoretical Time）でBoundbowlのエリアへ入るのに使われている既知のtech [Discord観測 wyatt_theg0at / Parxio 2026-06-17]。急斜面の縁にちょうど当たったframeに投げたら、**すべらずにCB refreshが起きた**というRTAでの記憶もある（2024年頃、動画なし）[Discord観測 Bela 2026-06-17][要再検証]。
 - **FTの後のJump**: 急斜面FTの後にJumpできれば（RCB・DT・TTRCBにつなげれば）速いかもしれない、という案がある。未検証 [Discord仮説 Parxio / Intral / PlacidMink 2026-06-17]。
 - **Metro**: 「FTまでCappyを使わない」ルート案 [Discord観測 Parxio 2025-05-28]、「FTすればToadにほぼ即座に話しかけられる」 [Discord観測 PlacidMink 2026-07-17]。
-- **FT後のRoll**: 坂やFTで余分な速度を持っているときは、Rollのタイミングの良し悪しが時間に効く（そうでなければほとんど差が無い） [Discord観測 Xiivler 2025-04-05]。
+- **FT後のRoll**: 坂やFTで余分な速度を持っているときは、Rollのタイミングの良し悪しが時間に影響する（そうでなければほとんど差が無い） [Discord観測 Xiivler 2025-04-05]。
 
 #### 関連技との関係
 
@@ -4768,7 +4768,7 @@ if (nerve != Jump) {
 ### 11.2 GP / SP Roll
 
 - initial horizontal **30 u/fr**。
-- boost windowはCrouch Rollより遅く、代表的に32f後。
+- Boostできる時期はCrouch Rollより遅く、代表的に32f後。
 - flat groundのRolling cap **35 u/fr**。
 - flat decay **0.2%/fr**。
 - ice decay **0.1%/fr**。
@@ -5550,7 +5550,7 @@ alongVectorNormalH(v, n_old, n_new):
       |v_t| = sqrt(|v|² − (v·n)²) ≈ |v|（v·n は0に近い）
   ```
 
-  ふつうの着地（最初に当たったframeに `v·n ≤ 0`）は `n_old` = 真上なので vY は捨てられる（§15.2の上の表）。正のvYで当たってから接地を保ったまま `v·n ≤ 0` になると、**縦の速さも含めて坂の面へ直交射影される**。これは Discord の「slopeへのorthogonal projection」「positive vYのまま当たる」「後のframeに当たるとvYが減っていてboostも小さい」と形が合う。ただし、正のvYで面から離れていく間も衝突で「接地」が続くか（足の矢印は足元の下まで伸びる。めり込みが余裕より浅い矢印の当たりは「支え」の結果として登録される、§20.9「判定本体の中身」）、Jumpの水平の上限の切り詰めがどれだけ効くかは確かめていない。
+  ふつうの着地（最初に当たったframeに `v·n ≤ 0`）は `n_old` = 真上なので vY は捨てられる（§15.2の上の表）。正のvYで当たってから接地を保ったまま `v·n ≤ 0` になると、**縦の速さも含めて坂の面へ直交射影される**。これは Discord の「slopeへのorthogonal projection」「positive vYのまま当たる」「後のframeに当たるとvYが減っていてboostも小さい」と形が合う。ただし、正のvYで面から離れていく間も衝突で「接地」が続くか（足の矢印は足元の下まで伸びる。めり込みが余裕より浅い矢印の当たりは「支え」の結果として登録される、§20.9「判定本体の中身」）、Jumpの水平の上限の切り詰めがどれだけ影響するかは確かめていない。
 
   元ソース: [LunaKit Ghidra 1.0.0（`updateCollider`、velocityを書かない）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L32270-L32544) / [LunaKit Ghidra 1.0.0（`movement`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L30331-L31580) / [LunaKit Ghidra 1.0.0（`control`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L31994-L32181) / [LunaKit Ghidra 1.0.0（`PlayerStateJump::exeJump` の着地）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L71735-L71985) / [decomp `NerveKeeper::update`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Nerve/NerveKeeper.cpp#L37-L42) / [LunaKit Ghidra 1.0.0（`PlayerActionGroundMoveControl::appear`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L584-L638)
 
@@ -5612,7 +5612,7 @@ Placidが初期に「35.3°がmax slopeかも」と推測したが、後にposit
 
 右 UT 版の ru10 は F437 だけを `m-uu` に替えた。両手とも加速度 (0,3,0)、角速度 (−2,0,0) で、`SpinCapStartDoubleUp` と帽子が右上に飛ぶことを確認。F437〜668 の共通 229F で Mario の位置・速度・Facing・状態名断片が右 DT と一致した。片手の `m-u` で斜め投げになった試走は除外した。F439 の横入力や回収条件が違う場合にはこの一致を適用できない。
 
-[実測 1.0.0] 10.31 の参考走は 2 段の Jumpfire と Dive で換算 F518 に上段へ着く。参考走の処理前 F287 と 1.3.0 の watch F299 で XZ と速度がほぼ揃うため、参考走に 12F を足して比較した。230° 方向で参考走が F579 に 134.1 u 先行し、air133 は坂後半で F624 に 57.6 u 差まで詰めた。両走とも岩の TJ は F668 だが、踏切 F667 の XZ は参考走 (6174.61, −768.94)、air133 (6236.28, −751.53) で、参考走が 58.4 u 先にいる。
+[実測 1.0.0] 10.31 の参考走は 2 段の Jumpfire と Dive で換算 F518 に上段へ着く。参考走の処理前 F287 と 1.3.0 の watch F299 で XZ と速度がほぼ揃うため、参考走に 12F を足して比較した。230° 方向で参考走が F579 に 134.1 u 先行し、air133 は坂後半で F624 に 57.6 u 差まで縮めた。両走とも岩の TJ は F668 だが、踏切 F667 の XZ は参考走 (6174.61, −768.94)、air133 (6236.28, −751.53) で、参考走が 58.4 u 先にいる。
 
 [実行log 1.3.0] 早い QT の例では u1 が F522 に上段、F525 に初速 28.728 u/F を出したが F569 に被ダメージ。進路と振りを変えた u1k12 は被ダメージを回避した一方、F579 に 23.745 u/F まで落ち、岩の TJ は F680 推定（F679 と F681 の間が欠測）。この比較は岩の TJ まで。fs と完走タイムは未確認。[未RE] F475〜477 にほぼ同じ軌道でも接地継続が分かれる条件は、通常接触と支持の区別を含めて調査中。
 
@@ -5730,7 +5730,7 @@ GPJ:
 | `HeadSliding` → **`Swim` 2f** → `Jump` | 1回 | **19.40** | **24.0** | `Swim` 2f目で `SwimHeadIn`（`vy = -13.80`、`hs = 20 × 0.97 = 19.40`、§16.10.1）が1回掛かり、`19.40` を保持して通常CB（Vectoringで最大 `22.55 u/fr`） |
 
 - `Swim` 滞在がさらに長いケース（`Swim` 8f `hs = 16.28`、13f `hs = 14.01`）でも同様に `Swim` 時の水平速度を保持したまま `vy = 24.0` の通常CBへ遷移する例を観測。
-- したがって `20.00 u/fr` 完全保持の窓は **入水から 1 frame（`Swim` 1f）** で、2f目以降は `SwimDiveInBrakeH`（0.97）が毎frame掛かる。`PlayerStateSwim` 側のCB判定のコード確認は [未RE]。
+- したがって `20.00 u/fr` 完全に保持できるのは **入水から 1 frame（`Swim` 1f）** で、2f目以降は `SwimDiveInBrakeH`（0.97）が毎frame掛かる。`PlayerStateSwim` 側のCB判定のコード確認は [未RE]。
 
 ### 16.8 Quick Swim
 
@@ -5749,7 +5749,7 @@ GPJ:
 - initial horizontal **20**。
 - vertical initial7.5。
 - 通常horizontal decay2.5%だが、Marioがwater surfaceより上にいるframeはdecayが適用されず、数f20を保持できる。
-- 実質「surface直上でDive入力がwaterに食われる」movement。
+- 実質「surface直上でDive入力が入水の処理で無効になる」movement。
 
 [Discord Mar18] Placid/Xiivler系の研究でもPower Swimがsurface-water移動、cap-return setupに強いとされた。
 
@@ -6087,7 +6087,7 @@ RE裏付け: 一致（位置補正の1/10 linear・first frameから・10 frame�
 [smo-related-help + strategy-routing / 2024-06〜08 / 後続一般式未発見]
 
 - `LJ skew`と呼ばれるsetupでも、Relaxmasの整理では**skew sourceはRoll animation中のupside-down姿勢**で、LJの役割はその状態からCap Throwを可能にすること。ここでは`Roll Skew`と呼ぶ方がmechanic的に明確。
-- Placidの実用指示では、CT方向を効かせるため**Cap Throw frameの次frameまで同方向stickをhold**する必要があるsetupがある。
+- Placidの実用指示では、CT方向を反映させるため**Cap Throw frameの次frameまで同方向stickをhold**する必要があるsetupがある。
 - それでもRoll Skew中のCT方向決定は2024時点で不明で、random-looking stick sequenceを試して成立させた例がある。
 - 更新版6-channel logsの後続を検索した範囲でも、一般的な決定式・decomp解説は見つからなかった。
 
@@ -6123,7 +6123,7 @@ RE裏付け: 一致（位置補正の1/10 linear・first frameから・10 frame�
   → 未解決（岩がどの配置objectかの特定が要る）。補足 [Game code 1.0.0]（`PlayerCarryKeeper::updateCollideLockUp`、`updateCollider` の最後で毎frame）: 物を持って空中にいる間、衝突の押し（`calcOnlyCollidePushVec`）が上向きの成分を持ち、velocityが下向きで、基準位置から30以内しか動いていない状態が**10 frame続くと、持ち物を離す**（引っかかって動けないときの解除）。岩と種で押し戻しが違う理由はここには無い。
   元ソース: [LunaKit Ghidra 1.0.0（`updateCollideLockUp`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L41148-L41203)
 
-**傾きが当たり判定に効く仕組み** [Game code 1.0.0]（§20.9）:
+**傾きが当たり判定に影響する仕組み** [Game code 1.0.0]（§20.9）:
 - 当たり判定の形は姿勢で回るので、pitch/rollを持つと足の矢印も体の球も傾く。
 - 床からの押し上げ（足の矢印）は、向きが地面の平均法線、量が「当たりの深さ × 矢印と平均法線のなす角のcos」。傾くほど同じ深さでも押し上げが小さく、矢印が地面に当たる位置もずれる。
 - 傾きの変化（snap・補間）は、そのframeの掃引の中で前の姿勢から今の姿勢へslerpしながら判定される。刻みの数は移動距離だけで決まるので、**移動が小さいframeの大きなsnapは、ほぼ1刻みで一気に回る**。
@@ -6234,7 +6234,7 @@ RCCは1.0/1.1より**1.2+でprecise**になったとWikiに整理されている
 
 ### 20.1 まとめて一mechanismにしない
 
-2026-07のPlacid/Intral議論では、RCC・Rocket Flower clip・Surface ClipなどをSlope Skewの広い観点で関連付けつつも、**speedが効く理由は同じではない**と整理された。
+2026-07のPlacid/Intral議論では、RCC・Rocket Flower clip・Surface ClipなどをSlope Skewの広い観点で関連付けつつも、**speedが影響する理由は同じではない**と整理された。
 
 - RCC / Rocket Flower clip: speedが高いほど**必要skewが少なくて済む**。
 - Surface Clip: speedは、別のsteeper surfaceで得たskewを目的surfaceまで持ち込むことを可能にするなど別の役割。Surface Clip自体がstrict high-speed requirementというわけではない。
@@ -6827,15 +6827,15 @@ CappyがMario頭へteleport returnする処理をcancelし、2P Cappyを別位�
 
 - obstructionにstuck: return開始後roughly **0.75 s**でteleport attempt。
 - unstuckだがtoo far: **3 s**。
-- too-far standard CRCではcancel windowはreturn開始から **180〜184f**の5f。
+- too-far standard CRCでcancelできるのは、return開始から **180〜184f**の5 frame（Wikiの cancel window）。
 - standard timed CRC後はCappyが**flight mode**へ戻る。
 
 [Game code 1.0.0]（Ghidra decompile、`HackCap::exeReturn` / `hide`）Cappy が頭へteleportする（`hide`）のは `Return` 中の次のとき。
 
-- `Return` の **step > 180**（181 frame目、= 3 s）。RE裏付け: 一致（Wiki「too far: 3 s」「cancel window 180〜184f」の始まり）。窓の幅5fはコードと照合していない。旧位置のまま投げられるのは1frameという推定（下の [Game code推定]）との関係も未確認。
+- `Return` の **step > 180**（181 frame目、= 3 s）。RE裏付け: 一致（Wiki「too far: 3 s」「cancel window 180〜184f」の始まり）。受付が5 frameであることはコードと照合していない。旧位置のまま投げられるのは1frameという推定（下の [Game code推定]）との関係も未確認。
 - 目標（頭）と逆向きの面へ押し付けられた frame が連続 **46** frame（≈ 0.77 s）。RE裏付け: 一致（Wiki「stuck: roughly 0.75 s」）。
 
-2P の分離中は、`Return` 中に 2P の入力があると `ThrowStay`（2Pが操作する状態）へ戻る処理がある（飛行モードへの復帰）。CRCで旧位置を使う条件はMario側の更新、投影（§22.5）は2Pで投げ始める処理にある。Mario側の条件、投影の式、A/BでCappyが元位置に残る理由、Blocked CRCの判定の所在は以下のとおり [Game code 1.0.0]。CappyとMarioの更新順による窓の長さは [Game code推定]。
+2P の分離中は、`Return` 中に 2P の入力があると `ThrowStay`（2Pが操作する状態）へ戻る処理がある（飛行モードへの復帰）。CRCで旧位置を使う条件はMario側の更新、投影（§22.5）は2Pで投げ始める処理にある。Mario側の条件、投影の式、A/BでCappyが元位置に残る理由、Blocked CRCの判定の所在は以下のとおり [Game code 1.0.0]。CappyとMarioの更新順で決まる、cancelできるframe数は [Game code推定]。
 
 **頭へ戻った直後の扱い（Mario側の条件）**: Cappy が `Return` から頭へteleport（`hide`）すると Hide の状態になる。Mario の `movement` は毎frame最初に「Hideで、まだ頭に載っていない」か（`HackCap::isNoPutOnHide`）を見て、Mario の action がキャッチの反応を許すか（無名 `0x41f8f4`）で分ける。
 
@@ -6867,11 +6867,11 @@ RE裏付け: 一致（§22.5 の `C_new = M + ((C_old − M)·F)F`、stickを立
 **Blocked CRC の所在** [Game code 1.0.0]。通常の2P X/Y投げでは、投影点 `P` を基準に `HackCap::checkEnableThrowStartSpace` が投げる空間を調べる。何にも当たらなければ `resetPosition` に渡す座標は `P + 150F`。衝突時は旧位置を採用して成功を返す場合もある（§22.6）。
 元ソース: [LunaKit Ghidra 1.0.0（`checkEnableThrowStartSpace`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L19612-L19905)
 
-- 取り消しの窓 [Game code 1.0.0 / romfs 1.3.0]: `hide` の後、2Pの分離中は Hide の state が次の更新で「分離待ち」（`SeparateWait`）に入り、Cappy を Mario の近くへ置き直す（`tryForceFollowSeparate`）。その前に 2P の投げが入れば `C_old` が使われる [Game code推定]。1 frame の中では **Mario（実行表の更新30番 `プレイヤー[Movement]`）が Cappy（35番 `帽子(武器)`）より先に更新される**。実行表はコードに埋め込まれた定数の表で（romfs の `SystemData/` に実行表のファイルは無い）、romfs にあるのは各 actor がどのリストに入るかだけ。Mario のリストは romfs の `ObjectData/PlayerActorHakoniwa.szs` の `InitExecutor.byml`（`Updater: プレイヤー[Movement]`）、Cappy のリストはコード（`PlayerFunction::initCapModelActor` が `initExecutorUpdate(…, "帽子(武器)")` を渡す）で決まる。したがって、Cappy が `Return` から頭へ teleport（`hide`）した frame を F とすると:
+- cancelできるframe [Game code 1.0.0 / romfs 1.3.0]: `hide` の後、2Pの分離中は Hide の state が次の更新で「分離待ち」（`SeparateWait`）に入り、Cappy を Mario の近くへ置き直す（`tryForceFollowSeparate`）。その前に 2P の投げが入れば `C_old` が使われる [Game code推定]。1 frame の中では **Mario（実行表の更新30番 `プレイヤー[Movement]`）が Cappy（35番 `帽子(武器)`）より先に更新される**。実行表はコードに埋め込まれた定数の表で（romfs の `SystemData/` に実行表のファイルは無い）、romfs にあるのは各 actor がどのリストに入るかだけ。Mario のリストは romfs の `ObjectData/PlayerActorHakoniwa.szs` の `InitExecutor.byml`（`Updater: プレイヤー[Movement]`）、Cappy のリストはコード（`PlayerFunction::initCapModelActor` が `initExecutorUpdate(…, "帽子(武器)")` を渡す）で決まる。したがって、Cappy が `Return` から頭へ teleport（`hide`）した frame を F とすると:
   - F の Mario の更新は `hide` の前なので、Cappy はまだ `Return` で、2P の投げ（`isEnableThrowSeparate` は Hide / Catch が条件）は出せない。
   - **F+1 の Mario の更新**で初めて Cappy が Hide に見え、キャッチの反応を許さない action ならこの更新の中の2P投げが `C_old`（Cappy の今の位置）を基準にする。Cappy 自身の F+1 の更新はこの後。
   - [Game code 1.0.0] F+1 の Cappy 更新まで2P分離が続く場合、`HackCapStateHide` は内部nerveが `Hide` のままでも `SeparateWait` でも `tryForceFollowSeparate` と `updateSeparateWaitMove(30, 0, 170)` を呼ぶ。`SeparateWait` の初回は強制追従を有効にしてMario基準の待機位置に置き直す。強制追従が無効でも、後者は入力による変位の上限が0で、**待機位置とCappyの現在位置の差を速度に設定する**。待機位置はMarioの姿勢と天井までの空間（170u、Cappyの半径60u）によって変わる。
-  - [Game code推定] したがって、旧位置と待機位置が異なり、衝突などに妨げられず通常どおり追従するなら、**旧位置のまま投げられるのはF+1のMario更新1回**。`SeparateWait` への移行を待つ必要はない。内部nerveの選択に使う分離以外のフラグの意味と、追従が妨げられる場合の窓は [未RE]。実測は未確認。
+  - [Game code推定] したがって、旧位置と待機位置が異なり、衝突などに妨げられず通常どおり追従するなら、**旧位置のまま投げられるのはF+1のMario更新1回**。`SeparateWait` への移行を待つ必要はない。内部nerveの選択に使う分離以外のフラグの意味と、追従が妨げられる場合のframe数は [未RE]。実測は未確認。
 
   元ソース: [分離時のnerve選択](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L25903-L25986) / [強制追従と待機移動](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L26019-L26165) / [待機点との差を速度に設定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/re-batch2/hackcap/s/HackCapFunction.s#L247-L306) / [待機点の計算](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/re-batch2/hackcap/s/HackCapFunction.s#L564-L684)
 
@@ -6892,7 +6892,7 @@ RE裏付け: 一致（§22.5 の `C_new = M + ((C_old − M)·F)F`、stickを立
 **Automatic return / ICRC**
 
 - Story Moon、boss start、same-stage loading transition等のforced head returnをcancel。
-- windowは**1f**。
+- 入力の受付は**1 frame**。
 - ICRC後は通常**return mode**。ただしshake inputでcancelした場合はflight modeになる。
 - OCRCはCheckpoint warp後、Cappyが一瞬Odyssey近くへinitialiseされた後のforced returnを使う特殊ICRC。 （checkpoint warpの到着デモの流れは §29.11 の追記 [Game code 1.0.0]。Cappyを置く処理は [未RE]）
 
@@ -6957,7 +6957,7 @@ Cappyはhorizontal rangeには制限がある一方、Marioより下方向へは
 ### 22.8 Timed vs S2W
 
 - **Timed CRC**: cancel時にX/Yを一度だけ押す。Cappyはflight modeへ戻るため、Cappy GPや次CRC preparationに自由度が高い。
-- **S2W (Shake-to-win)**: shake/X/Yを繰り返してwindowを自動的に拾う。teleport後すぐreturn/homing側へ入りやすくcapture/flag狙いに便利だが、Cappy GP等ができずmulti-CRC setupでは制約になる。
+- **S2W (Shake-to-win)**: shake/X/Yを繰り返し、受付のframeに入力が当たるようにする。teleport後すぐreturn/homing側へ入りやすくcapture/flag狙いに便利だが、Cappy GP等ができずmulti-CRC setupでは制約になる。
 
 # V. TAS制作 / Tool
 
@@ -7442,7 +7442,7 @@ STAS実行中はhookした`NpadController::calcImpl_()`のoriginalをskipする�
 
 - STASでY/Xをholdし続けると、Chain Chomp待機中は「Y/X release」が毎フレーム成立する。実機と逆に近い挙動なので、Chain Chomp/Bowser captureのrelease依存の入力はSTASと実機で結果が変わりうる。Marioのmovementには影響しない。
 - 斜め最大入力（√2）は実機で到達できない。§25.3のlegality議論では「STAS integer pairは長さ1以下に収める」ことを前提にする。
-- [Game code 1.0.0]（`PlayerInputFunction::getMoveInputStick`）この関数は**再clampしない**。`al::getLeftStick(port)` をそのまま返す（例外: 2人プレイで1本持ちJoy-Conのとき、特定の引数でXをholdしている間は0）。したがってSTASの√2はここを素通りする。
+- [Game code 1.0.0]（`PlayerInputFunction::getMoveInputStick`）この関数は**再clampしない**。`al::getLeftStick(port)` をそのまま返す（例外: 2人プレイで1本持ちJoy-Conのとき、特定の引数でXをholdしている間は0）。したがってSTASの√2はここではそのまま渡される。
 - [Game code 1.0.0]（`PlayerInput::calcMoveInput` → `calcMoveInputImpl`）後段の処理で**長さは1に収められる**。`calcMoveInputImpl` は生のスティック値（`getMoveInputStick`、再clampなし）をカメラ基準の3Dベクトルへ変換した後、**スティックの長さ `L` を `min(L, 1)` にし、`L < 0.1` なら0ベクトル**にして、変換後のベクトルをその長さに正規化する。2D区間（`calcHoldMoveInput2D` 等）でも同じ処理を通る。
 
     ```cpp
@@ -7948,7 +7948,7 @@ TASを「1fも残さないまで完成させないと先へ進めない」状態
 
   - 表の actor 名は archive 名（Wiki の英語名は MASTER で対応が分かっているものだけ付けた）。reaction の名前から場面を読んでいるので、どのコードがいつ呼ぶかは個別には確かめていない [Game code推定]。capture 中の actor が自分の archive の reaction を使うかも未照合。
   - 要求は `max` で延長されるだけなので、同じframeに Mario の `踏みつけヒット`（2）と相手の reaction が重なれば長い方になる。
-  - TAS で効くもの: Pokio の突き（3）、Sherm を GP したとき（10）、Chain Chomp が吹き飛んで壁などに当たったとき（10）、boss のダメージ（多くは10〜20。Koopaは5・とどめ2、GolemClimbは2・弱点8）。Bullet Bill・Uproot・Glydon・Chargin' Chuck・Hammer Bro などは hitstop を起こさない。
+  - TAS で考慮する必要があるもの: Pokio の突き（3）、Sherm を GP したとき（10）、Chain Chomp が吹き飛んで壁などに当たったとき（10）、boss のダメージ（多くは10〜20。Koopaは5・とどめ2、GolemClimbは2・弱点8）。Bullet Bill・Uproot・Glydon・Chargin' Chuck・Hammer Bro などは hitstop を起こさない。
   元ソース: romfs（1.3.0）`ObjectData/<表のarchive>.szs` の `ActorHitReactionCtrl.byml` / [LunaKit Ghidra 1.0.0（`HitReactionKeeper::start` の `stopScene`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84468-L84471) / [LunaKit Ghidra 1.0.0（ctor が `StopSceneFrame`・`IsStopSceneForHitEffect` を読む）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_alphys.c#L84635-L84636)
 
 **ObjectData全件の照合** [romfs 1.3.0 / Game code 1.0.0]。調査した `ObjectData/*.szs` 全3,637件のうち、588件が `ActorHitReactionCtrl.byml` を含み、84件で計178 reactionに正の `StopSceneFrame` がある。同名reactionもarchiveごとに数えた。
@@ -8959,7 +8959,7 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 
 ### 29.18 Trick jumpの作り方と実測の注意点
 
-[実測 1.3.0] SandWorldUnderground000Stage（scenario 4）の edge triple（ledgeからTriple Jumpで対岸へ渡るtrick）を、Moonwalk triple（§3.6・§3.7）で奥へ着地させた作業から分かった手順と注意点。数値はこの足場での値で、一般値ではない。考え方（どこから詰めるか、何が限界を決めるか）は他のtrick jumpにも使える。
+[実測 1.3.0] SandWorldUnderground000Stage（scenario 4）の edge triple（ledgeからTriple Jumpで対岸へ渡るtrick）を、Moonwalk triple（§3.6・§3.7）で奥へ着地させた作業から分かった手順と注意点。数値はこの足場での値で、一般値ではない。考え方（どこから調整するか、何が限界を決めるか）は他のtrick jumpにも使える。
 
 #### 手順
 
@@ -8968,7 +8968,7 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 | 1. 開始状態 | `/tp`（位置と姿勢の quaternion）でsegment開始を固定し、`/absStick on` を入れる（§26）。TSVに書いた区間だけ自動で有効になる | TP直後の位置・Facing |
 | 2. 地上〜踏み切り | TSV-TAS-2（§27）で入力を書き、LunaKitで再生する。毎frameの位置・state名・Facing（yaw）を記録し、前回と比べる | 最後の接地frameの位置、踏み切りframeの位置・速さ・速度の向き |
 | 3. 空中 | 実測した踏み切り（位置・速さ・速度の向き）をVCに入れてSolveし（§23.2）、出力をTSVへ展開して踏み切りの後ろへつなぐ | 1回目のCB、Dive CB、着地位置 |
-| 4. 限界探し | 1要素ずつ動かす（TP位置を1u単位、Facing、stickの強さ）。成功と失敗の境目を詰める | 成功する最大値と、失敗したときの失敗の種類 |
+| 4. 限界探し | 1要素ずつ動かす（TP位置を1u単位、Facing、stickの強さ）。成功と失敗の境目を細かく調べる | 成功する最大値と、失敗したときの失敗の種類 |
 | 5. 解き直し | 踏み切りが変わったらVCを解き直し、ゲームで流し直す | 着地位置の差 |
 
 失敗は早い段階から順に切り分ける。今回の失敗は次の順に出た。coyoteに入らない → 踏み切りが浅い → 1回目のCBが外れる → Dive CBが外れる → 着地が届かない。前の段階が合っていないまま後ろを直しても直らない。
@@ -8983,8 +8983,8 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 #### 速さ
 
 - Jump系の水平初速は `min(h, 24)` で、着地frameに合計速度を `cap` へ切る（§3.8）。ベクトリングで超えた分は着地で失われ、Moonwalkの速さは二段目の着地の速さそのものになる。なので、踏み切りの速さの上限は **24** で、前半を作り直しても24を超えられない。
-- 速さを削る原因は、速度と逆向きのstick成分。前後成分が逆向きだと加速は Back 1.0（§5.1）なので、小さなstickでもよく効く。今回は二段目の踏み切りframeに入れた、Facingを回すための `ls(.11; 180)` で、1frameに約0.03〜0.08減速していた。stickを `.02` に弱めると、速さは 23.999 になった（Facingは回りきらずyaw 273°）。着地は約3.7u奥になった。
-- Facingを合わせる入力と速さは取り合いになる。Facingの限界への効きが小さい足場では、速さを優先する。
+- 速さを削る原因は、速度と逆向きのstick成分。前後成分が逆向きだと加速は Back 1.0（§5.1）なので、小さなstickでも影響が大きい。今回は二段目の踏み切りframeに入れた、Facingを回すための `ls(.11; 180)` で、1frameに約0.03〜0.08減速していた。stickを `.02` に弱めると、速さは 23.999 になった（Facingは回りきらずyaw 273°）。着地は約3.7u奥になった。
+- Facingを合わせる入力を増やすと速さが落ちる。Facingを変えても限界の位置があまり変わらない足場では、速さを優先する。
 
 #### VCに合わせるときの注意
 
@@ -9002,7 +9002,7 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 [Current code: VC 0fa6d00 + ローカルのheadless実行]
 
 - VCの1回のSolveは **single-thread** で、CPU時間は約28.5秒。coreを増やしても速くならない（1 core 28.8秒、8 core 22.8秒）。総当たりは、1 core のJVM（`-XX:ActiveProcessorCount=1`）を並列に多数起動する。
-- 結果（この足場）: 最良は MCCT First・5f・`tripleThrow` YES・`diveTurn` YES・`optimizeCT1Falling` YES・turnarounds あり。CB Firstは約5u短く、Simple Tech / Rainbow / Spinless は target高さに届かなかった。midair「None」はすべてエラーになった（`Index 0 out of bounds`）。`hctType`・`vectorAngle` は結果に効かなかった。
+- 結果（この足場）: 最良は MCCT First・5f・`tripleThrow` YES・`diveTurn` YES・`optimizeCT1Falling` YES・turnarounds あり。CB Firstは約5u短く、Simple Tech / Rainbow / Spinless は target高さに届かなかった。midair「None」はすべてエラーになった（`Index 0 out of bounds`）。`hctType`・`vectorAngle` は結果に影響しなかった。
 - 総当たりは、踏み切りを決めてから1回やれば足りる。踏み切りの小さな変化では、最良の設定は入れ替わらなかった。
 
 #### どこが限界かの判断
@@ -9215,7 +9215,7 @@ u32 h = 0; for (u8 c : stageName) h = h * 31 + c;          // StageScene::init �
   元ソース: [LunaKit Ghidra 1.0.0（`GrowFlowerPot::init`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L74668-L74841) / [LunaKit Ghidra 1.0.0（`calcGrowLevelFromImplantTime`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L7169-L7203)
 
 - 雲・雷の描画、描画effectの一部は**固定seed**の自前Randomで、毎回同じ。[Game code 1.0.0]
-- TAS再現性に効きうるのは主に段ボール箱、雪玉レース相手、BossMagmaBulletDropper、積みコイン。Moon取得poseはposeが違うだけで、デモ長が同じなら無害と推定。[Game code推定]
+- TAS再現性に影響しうるのは主に段ボール箱、雪玉レース相手、BossMagmaBulletDropper、積みコイン。Moon取得poseはposeが違うだけで、デモ長が同じなら無害と推定。[Game code推定]
 
 元ソース: [LunaKit RE `re-batch2/rng/01_rng_core.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/01_rng_core.md) §4
 
@@ -9478,7 +9478,7 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | BGM拍依存object | 2Dコイン等が拍を読む。拍が実再生位置由来ならspeedup/処理落ちで再現性が変わる。取得元未確認。 |
 | Stage Pause中のhitstop消費 | code経路上はpause中もhitstop残りが減る。desyncへの実影響は未確認。 |
 | Moon取得デモの「Play扱い」区間 | §29.12で解決: DemoEnd区間は一般actorも通常どおり動く（[Game code 1.0.0]）。長さは約210 frame（[romfs 1.3.0]）。 |
-| 月の国地下の見えない壁 | `BreakPillar4` 再生中に門が1発目を受けると壁が残る（§20.6、1.0.0 code）。`BreakPillar4` の長さ（発生の時間窓）、門のsensorの大きさ、炎の玉の壁判定の角度条件は未解析。エミュ未再現。 |
+| 月の国地下の見えない壁 | `BreakPillar4` 再生中に門が1発目を受けると壁が残る（§20.6、1.0.0 code）。`BreakPillar4` の長さ（この現象が起こり得るframe数）、門のsensorの大きさ、炎の玉の壁判定の角度条件は未解析。エミュ未再現。 |
 | DamageSwimの着水硬直 | §2.8で解決: step 41から泳ぐボタンで抜けられ、押さなければ146 frame（[Game code 1.0.0] / [romfs 1.3.0] と [実測 1.3.0] が一致。実機計測は未）。 |
 | 210 step待ち | 1.0.0はオープニング後・Odyssey墜落・家への襲撃で確認。1.3.0はオープニング後を確認し、他の遷移は未照合（§29.9）。 |
 | scenario start camera / skip | 流す条件はcodeで確定（§29.14）。skipのボタン（A / +）は資料間で差異（§29.8）。 |
@@ -10025,7 +10025,7 @@ High-trust referenceとしてXiivler、Intral、PlacidMinkを優先しつつ、d
 
 1. **Slope Skew / RCC**: 傾きの補間率0.15と目標の上限45°は確認済み（§11.5）。RCCでのsnap処理との関係を調べる。
 2. **Jumpfire / Divefire**: Jumpfireの射影候補（§15.2）を接地frameごとに検証し、Divefireでも成立するか確認する。
-3. **Mario rotation**: Angular Velocity Storageの現象は強く確認済み。state別constantとVC/current decompの一致を詰める。
+3. **Mario rotation**: Angular Velocity Storageの現象は強く確認済み。state別constantとVC/current decompの一致をさらに確認する。
 4. **Goldfire family**: Goldfire Detach / Double Goldfireを現行mechanicへ整理。
 5. **Absolute Joystick**: current global hookのcaller impactとSpin validation legalityを再test。
 6. **Gyro**: orientation matrix updateとreal Joy-Con feasibility。

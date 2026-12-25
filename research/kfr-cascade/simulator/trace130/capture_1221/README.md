@@ -2,7 +2,7 @@
 
 SMO 1.3.0、yuzu 上の LunaKit `port/smo130` の診断フック（[KfrTrace130.cpp](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/92ab40b/src/smo-tas/KfrTrace130.cpp)）で採った `[実行log 1.3.0]`。実機計測ではない。形式とデコードは [trace130/README.md](../README.md)、読み込みは [landing/decode.py](../landing/decode.py)。
 
-| ファイル | 入力 | 窓 | 件数 | 計測なしの記録との照合 |
+| ファイル | 入力 | 区間 | 件数 | 計測なしの記録との照合 |
 |---|---|---|---:|---|
 | `g15_426-432.trace.bin.gz` | `kfrtr_g15.stas` | F426〜432 | 7,464 | race0 と位置・速度がビット一致 |
 | `sj1_469-474.trace.bin.gz` | `kfrtr_sj1.stas` | F469〜474 | 5,846 | sj1.json とビット一致 |

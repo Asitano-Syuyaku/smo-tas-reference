@@ -3,7 +3,7 @@
 [MASTER](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md) の未解明点を、コードの確認・版別のデータ照合・実測に分ける。本文には旧説の直後に解決結果を追記した箇所があるため、`[未RE]` の検索結果は後続の訂正まで読む。
 
 - 既存のRE結果: [LunaKit RE（commit `0d3eb30`）](https://github.com/Asitano-Syuyaku/Lunakit-private/tree/0d3eb30/research/re)。関数名・アドレスの索引は [RE README](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/README.md)。
-- 優先度は、TASへの効き具合とMASTER内で参照される頻度からの目安。
+- 優先度は、TASへの影響の大きさとMASTER内で参照される頻度からの目安。
 - 調査履歴の「Wiki」列は2026-12-07時点の記録。本文の [Wiki] とゲームコードの結果は区別する。
 - 関数名の後のアドレスは、既存RE資料に記載があるものだけ。
 
@@ -153,7 +153,7 @@
 | Bindの終わり方ごとの再開stateと、Bind後ForceRunを使う物体・値 | §29.8 | `PlayerStateBind`、`rs::setForceRunAfterEndBind` の呼び出し元 | 仕組みは Decomp PR #1316 → **解決**（2026-12-08 `re100_bulk.c`、§29.8。ForceRunは呼び出し元なし（未使用の推定）） |
 | captureの入力・落下猶予の個別値（`fallFrame`、踏みつけの引数、壁入力・Flutter・IceClimber・PoleJumpを使うcapture、capture先行入力の保持frame） | §8.11.1, §8.11.2, §28 | 各captureの `HackerJudgeNormalFall`、`calcHackerTrampleJumpParam` 等の呼び出し元 | 仕組みは Decomp PR #1241 / #1359。確認できた3体は5f。`PlayerHackInputFunction` の該当関数は1.0.0でPR #1241と一致（§28）。呼び出し元のcapture特定はGhidraの参照元検索で → **部分解決**（2026-12-08 `re100_capture.c` / `re100_player.c`、fallFrame・踏みつけ（Yoshi）・壁入力（Pokio）・先行入力5fは解決、§8.11・§8.11.1・§8.11.2。Flutter等は呼び出し元なし、§28） |
 | stick入力の再clamp（STASの√2入力の影響範囲） | §25.1.1, §8.11.1, §3.1.1 | `PlayerInput::calcMoveInput` / `calcMoveInputImpl` | `getMoveInputStick` は再clampしない（2026-12-07 Ghidra）。`calcMoveInput` が長さを1に収めるかは未（収めなければ Run目標 ≈18.6）→ **解決**（`calcMoveInputImpl` は長さを min(\|stick\|,1) にする。Run目標は最大14。§25.1.1、§3.1.1、§8.11.1） |
-| 2P Cappy | §22 | — | Return の teleport 時間は解決（step > 180、押し付け46 frame、§22.2）。CRCの取り消し・投影は未 → **部分解決**（2026-12-08 `re100_bulk.c`、Mario側の条件・投影の式・Blocked CRCの初回検査・旧位置採用・押し出し、§22.2・§22.6。通常の窓は1 frameと推定、例外は未） |
+| 2P Cappy | §22 | — | Return の teleport 時間は解決（step > 180、押し付け46 frame、§22.2）。CRCの取り消し・投影は未 → **部分解決**（2026-12-08 `re100_bulk.c`、Mario側の条件・投影の式・Blocked CRCの初回検査・旧位置採用・押し出し、§22.2・§22.6。通常cancelできるのは1 frameと推定、例外は未） |
 | RNGのexample（Goomba・Mechawiggler・tree bob。tideは上の「潮（OceanWave）」行へ移した）と抽選処理の対応、outfit依存の経路 | §30.1, §30.3 | — | 未解析 → **部分解決**（2026-12-08 `re100_capture.c`、Goombaの徘徊は1周でGlobalRandom 3回、§30.1。Mechawiggler・tree bob・outfitは未） |
 | Moon上のTJ条件（6.93 / 90°）の実値 | §4.7 | `PlayerConstMoon` | §4.7の角度条件と倍率、Appendix B-2の1.3.0の設定を確認済み。1.0.0のromfsは版別照合へ |
 | STAS中にゲームが認識する加速度センサーの個数 | §8.0, §25.2.1 | `getPadAccelerationDeviceNum` | LunaKit `8a54aa6` 以降は2個として渡す。実ゲームでの認識は未実測 |
