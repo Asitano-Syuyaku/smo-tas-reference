@@ -2201,6 +2201,7 @@ inertia = g * rate;
 | Wait → Fall | 偽 |
 | Squat → Fall・LJ・Backflip | 呼ばない |
 
+- [実行log 1.3.0] coyote中のJumpの0.7倍は、Lost Kingdomの木の葉（`BendLeafTree`、§30.1.4）で確認した。沈む葉から足が離れて2 frame目にJumpを決めた走りで、水平速度が約0.38〜0.43多くなる。「最後に接地したframeの、足が当たった点での葉の動きの水平成分 × 0.7 × Facingとの内積」を入れた計算は、実測との差が0.05以下になる。
 - **二重には効かない**: 接地しているframeにJumpを決めた場合、`mLastGroundInertia` は0なので `cancelAndFeedback` は速度に何も足さず、離陸後1 frameの外力の予約を取り消すだけ。足場の慣性は次のframeの Jump の `setup` が `calcJumpInertia`（0.7 × cos、上の表）で1回だけ入れる。coyote中（地面に当たっていないframe）にJumpを決めた場合は逆に、`cancelAndFeedback` が 0.7 ×（Facing側だけ）を速度へ入れ、Jumpの `setup` は接地していないので `calcJumpInertia` = 0。
 - Squat から落ちる・LJすると `cancelAndFeedback` を呼ばないので、空中の最初の1 frameだけ外力として運ばれ、その後は足場の慣性を持たない。LJの初速の `setupLongJumpVelocity(JumpInertiaRate, …)` が別に慣性を入れるかは master `PlayerStateLongJump` 側（§3.10）。
 
