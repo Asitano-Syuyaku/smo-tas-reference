@@ -107,6 +107,7 @@ int main(int c, char** v) {
             Koopa k = start[0]; k.p.z = q[1][2]; k.col.eps = t & 1 ? .001f : 0; float z = .15f; bool ok = false;
             for (int u = 0; u < 70 && !ok; u++) { Input in; stick(in, u < A[0].t1 ? A[0].h1 : A[0].h2); in.hold = u < A[0].hold; k.update(in); ok = k.nrv == JUMP_END; }
             int lv = 1; for (size_t j = 1; ok && j < A.size(); j++) { lv = hop(k, A[j], lv, 0, 0, 0, z * SIG_A * N(g)); ok = lv > 0; }
+            if (const char* e = getenv("FIX")) { int l; V3 f; if (sscanf(e, "%d %f %f %f", &l, &f.x, &f.y, &f.z) == 4 && l == lv) k.p = k.p + f; }
             if (ok && (!n.level || lv == n.level)) { n.level = lv; for (int d = 0; d < 3; d++) n.at[n.n - 1][d] = (&k.p.x)[d]; n.s.push_back(k); }
         }
         fprintf(stderr, "途中まで: %d段目 粒 %zu\n", n.level, n.s.size()); if (n.s.empty()) return 1; B.clear(); B.push_back(n); first = n.n + 1;
