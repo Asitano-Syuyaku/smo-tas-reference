@@ -1,12 +1,14 @@
 """2DSS の実験用STASを作る。1試行ごとにステージを読み直し、橋を出してから岩→1段目へ登る(LunaKit a9bd672 以降)。
 
+LunaKit の Settings → Always Manually Skip Cutscenes を ON にして流す(OFF だと、見たことのある演出で + の回数が変わる)。
+
 使い方: from script import build; build([dict(...), ...], 'out.stas')
 """
 import math
 import struct
 
 A, B, X, Y, R, PLUS = 0, 1, 2, 3, 7, 10
-TPF, YF, PF, T, JB, RUN = 5, 25, 85, 165, 545, 620   # 理論値ではなく、通ると確かめた値
+TPF, YF, PF, T, JB, RUN = 5, 25, 61, 165, 545, 620   # 理論値ではなく、通ると確かめた値
 N = 1030                                             # 1試行の長さ
 
 
@@ -45,7 +47,8 @@ def flick(frame, deg=352):
 
 
 def attempt(turn=148, turn2=215, jump=240, sticks=None, sj=50, hold=25, aj=84, ahold=20):
-    ev = {YF: ([Y],), YF + 2: ([],), PF: ([PLUS],), PF + 4: ([],), PF + 24: ([A],), PF + 28: ([],)}
+    # 演出のスキップは + (表示) → + (確認画面) → A。間隔は TAS「Escape」の324〜328行目と同じ
+    ev = {YF: ([Y],), YF + 2: ([],), PF: ([PLUS],), PF + 1: ([],), PF + 9: ([PLUS],), PF + 10: ([],), PF + 32: ([A],), PF + 33: ([],)}
     for i in range(6):                               # 岩を壊して橋を出す
         ev[T + 30 + i * 30], ev[T + 34 + i * 30] = ([Y],), ([],)
     ev[JB], ev[JB + 15] = ([B],), ([],)              # 橋に乗る
@@ -61,7 +64,8 @@ def attempt(turn=148, turn2=215, jump=240, sticks=None, sj=50, hold=25, aj=84, a
     return ev
 
 
-def build(cases, path, speed=4):
+def build(cases, path, speed=4, watch=(40, 135)):
+    """watch: FJ を押したFから数えて、この区間だけ等速にする(毎F記録するため)"""
     out = []
     still = [_cmd(2, struct.pack('<2B2x6f', 0, hand, *[0.0] * 6)) for hand in (0, 1)]
     for i, case in enumerate(cases):
@@ -74,8 +78,11 @@ def build(cases, path, speed=4):
                 out.append(_tp(-3450, -530, 100450, 180))
             if f == T:
                 out.append(_tp(-2014, 5400, 59046, 270))
-            if f in (YF - 10, T):                    # 演出の間は遅くする
-                out.append(_cmd(0xC005, bytes([2 if f < T else speed])))
+            if f in (YF - 10, T):                    # 演出の間は等速にする
+                out.append(_cmd(0xC005, bytes([1 if f < T else speed])))
+            go = RUN + case.get('jump', 240)
+            if watch and f in (go + watch[0], go + watch[1]):
+                out.append(_cmd(0xC005, bytes([1 if f == go + watch[0] else speed])))
             if f in ev:
                 out.append(_pad(*ev[f]))
     head = b'STAS' + struct.pack('<3H2xQ', 1, 0, 0, 0x0100000000010000)
