@@ -16,6 +16,23 @@ Super Mario Odyssey TASの技術reference。本文は [MASTER（本文はこの1
 
 カテゴリーREADMEの辞書の「RE裏付け」列: **済** = 主要な主張がゲームコードで確認済み / **部分** = 一部だけ確認済み、定数の一致のみ、または差異あり / **未RE** = RE資料で未解析 / **—** = tool仕様でRE対象外。MASTERの `RE裏付け:` / `[未RE]` の記載に従って付けた。
 
+### TAS再生がうまくいかないとき
+
+原因を絞るときは、入力の細部を疑う前に、**まず次の2つをこの順で確かめる**。
+
+1. **smo-practice（smop1）用のscriptではないか。** motionの扱いが違うので、LunaKitではそのまま同じ動きにならない（[smo-practiceとのmotionの違い](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2522-smo-practicepractice-modのtas-motionとの違い)）。
+   - 作者のtool、配布形式（nx-TASかSTAS / TSV-TAS-2か）、ゲームのversionを確かめる。
+   - LunaKitの振りは入力の1f後に成立する。TSVなら、motionが1f前に置かれているか（`$motion_offset = -1` など）を見る。
+2. **乱数がずれていないか。** Marioの経路が途中まで合っていて、敵や動く物に触れる所から外れるなら、これを疑う（[乱数の仕組み](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#3021-100-codeで見たglobalrandomとstage-name-seed)）。乱数の初期値はstage名だけで決まるが、そこから何回引かれたかは条件で変わる。次を作者とそろえる。
+   - ゲームのversion
+   - セーブ（ムーンの取得状況、服と帽子、キャッピーの会話が出るか）
+   - Startする前にいた場所（同じ部屋、国、ミスの直後）。読み込み中のBGMでも回数がずれうる
+   - カメラ感度・反転と、カメラの向き。画面外の敵は止まるので、動き出すframeが変わる
+
+作者の動画があれば、versionの記載、服、コイン数、キャッピーの会話を見比べる。それでも合わなければ、[LunaKitでの再生の注意](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2412-lunakitの使い方tas再生の手順と注意)（マップを開いたままのStart、`Always Manually Skip Cutscenes`、同名のscriptなど）を確かめる。
+
+例: LuncheonのHothead Room（Morse・Intral、1.0.0）は、入力が正しくても1つ目のムーンに届かなかった。ムーンを全部取ったセーブで、Luncheonの国からStartすると2回中2回届いた。トマトの敵が溶けるときの回転に使う乱数が、失敗時と9回ずれていた（ずれの出どころは未確定）。
+
 ## カテゴリー
 
 | カテゴリー | 内容 | 含まれる用語（キーワード） |
