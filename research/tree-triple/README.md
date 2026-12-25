@@ -4,6 +4,10 @@
 
 ## いまの到達点
 
+- **崖上（2つの岩の間）に395Fで着地**（2026-12-26、[tt_395.tsv](tt_395.tsv) / [tt_395.csv](tt_395.csv)、yuzu SD `tt_s395b.stas`、SMO 1.3.0、Fix Leaf Wind オン、**seed 3444758928**）。モデルの探索で見つけた入力をそのまま再生したもので、395Fまで予測との差は最大0.03 u。RC 150F（斜め投げ）、木の上のFJ 243F・SJ 250F・TJ 261F（踏切F）、ST 309F、GP 327F、CB 352F、2回目のGP 377F。17.68の動画の着地（約405F相当）より約10F早い。
+- **RCは斜め投げを使う**（ユーザー、同日）。この助走ではRCからFJの入力まで9Fで、上投げにするとFJ直後の161FにCap Throwが出て失敗した。斜め投げでは出ない。
+- 未解決: 助走によっては、転がりからRCに移るF（急な坂）で1〜2 uずれる（`s400`）。その助走は風の開始Fも154Fではない（161F以降）。探索は、確認済みの助走（241Fで木に着く `tt_x` と同じもの）に絞っている。
+
 - **上投げRCからの加速三段で、崖方向へ向いたまま TJ 初速 `h = 24.000072`、`vy = 25` を実測達成**（[tt_h24_cliff.tsv](tt_h24_cliff.tsv) / [tt_h24_cliff.csv](tt_h24_cliff.csv)、SMO 1.3.0、yuzu SD `tt_h24_cliff.stas`）。Fix Leaf Wind オン、seed 1。2回再生して276Fの位置・速度と葉6枚の角度が完全一致した。詳細は [加速三段の踏切・葉の位相・比較](mechanism.md)。
 - **TJ空中45F（276〜320F）を Vector Calculator で最適化し、ゲーム実測と照合済み**（[tt_tj_vc.tsv](tt_tj_vc.tsv) / [tt_tj_vc.csv](tt_tj_vc.csv)、yuzu SD `tt_tj_vc.stas`、[TreeTJ.java](scripts/TreeTJ.java)）。
   - 320F（最初の Cap Throw 直前）で `(1336.545, 1959.392, 7636.427)`、水平速度 `24.334`、進行方位 `246.83°`、Facing `247.00°`。
