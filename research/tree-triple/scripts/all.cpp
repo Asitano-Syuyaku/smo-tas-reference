@@ -81,10 +81,12 @@ static GoalR gsim(const kfrgeo::Mesh&m,const GoalP&p,bool show=false){GoalR r;St
 
 // ==== スイッチ → ゴールの通し ====
 struct J{A a;GoalP g;};struct JR{double c=1e6;B b;GoalR g;};
+// 踏む位置で変わる押すFの差: スイッチへ1Fに約25 uで近づく(実測 s15: 631F z3877, 前Fとの差24)。奥(zが小さい)ほど遅い
+static double PD(const A&p){static const bool on=!getenv("NOPD");return on?std::ceil((3838.3-p.z)/25.-.06):0.;}
 static void joinG(const kfrgeo::Mesh&m,const J&j,JR&r,bool strict=true){ // r.b は計算済み
  r.c=r.b.c+2000;if(!r.b.wall)return;if(r.b.w){r.c=2900;return;}
  const double y=r.b.H+2136;if(y>6880){r.c=1900+(y-6880);return;}if(r.b.x<-3698.5){r.c=1900-3698.5-r.b.x;return;}if(r.b.x>-3580){r.c=1950;return;}
- GoalP p=j.g;p.x=r.b.x;p.y=y;r.g=gsim(m,p);const double base=r.b.wall+210;
+ GoalP p=j.g;p.x=r.b.x;p.y=y;r.g=gsim(m,p);const double base=r.b.wall+210+PD(j.a);
  if(!r.g.ok){r.c=base+200+std::min(800.,r.g.near)*.3;return;}double c=base+r.g.goal-1+r.g.frac;
  if(strict){double bad=0;for(double dx:{-1.5,1.5}){GoalP q=p;q.x+=dx;auto z=gsim(m,q);if(!z.ok)bad+=1;}for(double df:{-.7,.7}){GoalP q=p;q.f1+=df;auto z=gsim(m,q);if(!z.ok)bad+=1;}c+=bad*.4;}
  r.c=c;}
@@ -95,8 +97,8 @@ int main(int c,char**v){auto m=kfrgeo::Mesh::load(v[1]);rdL("last_w0.txt",0);rdL
  std::mt19937 g(atoi(v[2])*7919+5);double sec=atof(v[3]);std::normal_distribution<double> N;std::uniform_real_distribution<double> U;auto ir=[&](int a,int b){return std::uniform_int_distribution<int>(a,b)(g);};
  std::vector<J> init;if(c>4){std::ifstream q(v[4]);std::string l;J p;while(getline(q,l))if(rdJ(l,p))init.push_back(p);}
  auto t0=std::chrono::steady_clock::now();auto el=[&]{return std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();};long ev=0;
- auto fix=[&](J&j){A&p=j.a;static const bool FX=getenv("FIX");if(FX){p.x=-4378.836;p.z=3838.268;p.h0=184.22;}double dx=p.x-SX,dz=p.z-SZ,q=std::hypot(dx,dz);if(q>SR){p.x=SX+dx*SR/q;p.z=SZ+dz*SR/q;}p.a5=std::clamp(p.a5,p.a4-60,p.a4+10);p.n1=std::clamp(p.n1,12,27);p.n2=std::clamp(p.n2,26,34);p.m=std::clamp(p.m,1,30);
-  GoalP&k=j.g;k.t=std::clamp(k.t,1,8);k.w=std::clamp(k.w,9,12);k.f1=std::clamp(k.f1,75.6,80.8);k.c4=std::clamp(k.c4,30.,80.);k.b1=std::clamp(k.b1,8,45);k.b2=std::clamp(k.b2,k.b1+18,k.b1+40);};
+ auto fix=[&](J&j){A&p=j.a;static const bool FX=getenv("FIX");if(FX){p.x=-4378.836;p.z=3838.268;p.h0=184.22;}double dx=p.x-SX,dz=p.z-SZ,q=std::hypot(dx,dz);if(q>SR){p.x=SX+dx*SR/q;p.z=SZ+dz*SR/q;}static const double ZM=getenv("ZMIN")?atof(getenv("ZMIN")):0;if(ZM>0)p.z=std::clamp(p.z,ZM,ZM+24.);p.a5=std::clamp(p.a5,p.a4-60,p.a4+10);p.n1=std::clamp(p.n1,12,27);p.n2=std::clamp(p.n2,26,34);p.m=std::clamp(p.m,1,30);
+  GoalP&k=j.g;k.t=std::clamp(k.t,1,8);k.w=std::clamp(k.w,9,12);k.f1=std::clamp(k.f1,75.6,80.8);k.c4=std::clamp(k.c4,30.,80.);k.b1=std::clamp(k.b1,8,45);k.b2=std::clamp(k.b2,k.b1+15,k.b1+40); /* 最短15F: 実測 s15 */};
  while(el()<sec){J x;JR rx;if(!init.empty()&&U(g)<.7)x=init[ir(0,init.size()-1)];else{x.a.x=SX+N(g)*70+50;x.a.z=SZ+N(g)*70-80;x.a.h0=184+N(g)*8;x.a.a1=178+N(g)*8;x.a.a2=168+N(g)*10;x.a.a3=182+N(g)*8;x.a.d=50+N(g)*6;x.a.a4=80+N(g)*8;x.a.a5=32+N(g)*12;x.a.a6=90+N(g)*30;x.a.a7=20+N(g)*25;x.a.n1=ir(17,22);x.a.n2=26;x.a.m=ir(4,15);x.g.d=40+N(g)*20;x.g.g=45+N(g)*20;x.g.f1=78;}
   fix(x);rx.b=sim(m,x.a);joinG(m,x,rx,false);J b=x;JR rb=rx;const int IT=2500;for(int i=0;i<IT&&el()<sec;i++){double q=i/double(IT),w=std::pow(.03,q),T=30*std::pow(.002,q);J u=x;const bool up=rx.b.wall==0||U(g)<.6;A&a=u.a;GoalP&k=u.g;int n=ir(1,3);
    if(up)while(n--)switch(ir(0,13)){case 0:a.x+=N(g)*25*w;break;case 1:a.z+=N(g)*25*w;break;case 2:a.h0+=N(g)*5*w;break;case 3:a.a1+=N(g)*8*w;break;case 4:a.a2+=N(g)*8*w;break;case 5:a.a3+=N(g)*8*w;break;case 6:a.d+=N(g)*8*w;break;case 7:a.a4+=N(g)*10*w;break;case 8:a.a5+=N(g)*10*w;break;case 9:a.a6+=N(g)*40*w;break;case 10:a.a7+=N(g)*40*w;break;case 11:a.n1+=ir(-2,2);break;case 12:a.n2+=ir(-1,1);break;case 13:a.m+=ir(-3,3);break;}
