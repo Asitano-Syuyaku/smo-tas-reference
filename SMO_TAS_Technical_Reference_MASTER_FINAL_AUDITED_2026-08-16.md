@@ -9072,7 +9072,8 @@ trick jumpの到達距離は、(1) 踏み切り位置（縁の限界）、(2) �
 
 - **Goomba**: 歩き回り（`KuriboHack::exeWander`）は共通の `EnemyStateWander` を使う。待機は `120 + getRandom(60)` step、歩きは `100 + getRandom(50)` step で、歩き始めに `isHalfProbability` で左右どちらに **1°/frame** 曲がるかを決める。1回の「待機→歩き」で **GlobalRandomを3回**進める（`al::getRandom` はGlobalRandom）。どこで止まり、どちらへ曲がるかが乱数で変わる。
 - **tide**: seedの経路は §30.1.3で解決（`RandomTextureKeeper` のtick seed。GlobalRandomとは別）。
-- **Mechawiggler・tree bob**: 対応するclassを特定できなかった [未RE]（§30.1.2の `Mofumofu` がMechawigglerかは未確認のまま）。
+- **tree bob**: 葉の揺れは `BendLeafTree`（§30.1.4）。
+- **Mechawiggler**（初期の記述では「Mechawiggler・tree bob」）: 対応するclassを特定できなかった [未RE]（§30.1.2の `Mofumofu` がMechawigglerかは未確認のまま）。
 
 元ソース: [LunaKit Ghidra 1.0.0（`KuriboHack::exeWander`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_capture.c#L67689-L67812) / [master EnemyStateWander.cpp L29–L60](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Enemy/EnemyStateWander.cpp#L29-L60) / [master MathUtil.cpp L891–L910（`getRandom` はGlobalRandom）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Math/MathUtil.cpp#L891-L910)
 
@@ -9128,6 +9129,7 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 
 - どちらのversionも、波の高さには水の深さによる倍率（深さ²）が掛かる場所がある。そこでは高さが下がりうる（1.3.0の制限は倍率の後）。
 - **異常になるseed**: 乱数textureの右端のtexelだけを読むマスが原因になるseedは、全2^32個のうち123個（[一覧](research/ocean-nan-seeds.md)）。`4473966` と `15938116` は1.3.0のゲームで全マスがNaNになることを確認した。`4473966` は1.0.0でも同じで、seedはversion間で共通。ほかのマスはtextureの補間が入り、丸めがGPUに依存するので、個々のseedを計算で当てられない（候補の `11593`・`182552` はゲームでは正常だった）。
+- **壊れないが極端に高い・低いseed**: 計算では、湖の波は普通のseedで最高・最低が約±21 u、最も極端なseedでも約±80 u。海の国は普通で約±133 u、極端なseedでは±400 uを超え、1.3.0では±200 uで切られる（[上位のseed](research/ocean-extreme-seeds.md)）[推定。ゲームでは未確認]。水面全体の平均の高さはseedで変わらない。
 - **頻度**: 補間が入るマスも含めると約8.9万seedに1個 [推定。2^30個の計算]。Discordの約0.003（本人が未確認と付記）よりずっと低く、差の理由は分かっていない。
 - **1.0.0の倍率**: 波の高さの倍率は `setGridMeshParam` の2番目と3番目の引数の積で、presetにより約2〜4 [Game code 1.0.0]。NaNのときの水面は、深さによる倍率が1なら基準より約30万〜50万 u上になる計算 [Game code推定]。
 - **seedの固定**: LunaKit（1.0.0 / 1.3.0）の `Param Editor` → `Ocean` → `Fix Wave Seed`。次のstage読み込みから反映される。1.0.0と1.3.0で動作を確認した。元ソース: [LunaKit `8817936`](https://github.com/Asitano-Syuyaku/Lunakit-private/commit/8817936)
@@ -9185,6 +9187,48 @@ return true;   // calcPos は false のとき基準の高さを使う
 RE裏付け: 一部一致（潮の水面が当たり判定に使われ、波の形をGPU側で作る構造は関数名と整合）。差異: Discordの「stage読み込み時にtickを読んで『乱数の値』にする」は、GlobalRandomについては §30.2.1（stage名でseed）と食い違う。潮が使うのは `RandomTextureKeeper` のtick seedの乱数 [Game code 1.0.0]（上）。
 
 元ソース: [master OceanWave.h L24–L76](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Play/Graphics/OceanWave.h#L24-L76) / [IUseFluidSurface.h L5–L19](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Fluid/IUseFluidSurface.h#L5-L19) / [FluidSurfaceHolder.cpp L22–L70](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Project/Fluid/FluidSurfaceHolder.cpp#L22-L70) / [WaterSurfaceFinder.cpp L14–L48](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Nature/WaterSurfaceFinder.cpp#L14-L48) / [LunaKit RE `re-batch2/rng/01_rng_core.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/01_rng_core.md) §4（`RandomTextureKeeper` のtick seed） / [LunaKit RE `re-batch2/rng/callers_by_dir.tsv` L124–L125](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/rng/callers_by_dir.tsv#L124-L125)（`GraphicsSystemInfo::init` が作る）
+
+#### 30.1.4 Lost Kingdomの木の葉の揺れ（tree bob、BendLeafTree）
+
+[Game code 1.0.0]（`BendLeafTree::control` / `exeWait` / `movement` / `receiveMsg` / `initBendInfo`）+ [romfs 1.3.0推定]（`BendInfo`）
+
+Lost Kingdom（内部名 `ClashWorld`）の、上に乗れる葉を持つ木は `BendLeafTree`。1本に葉が6枚（`LeafA`〜`LeafF`）あり、葉ごとに独立した角度を持つ。葉は付け根を軸に回り、先端までの長さは700 u（木のscale倍）。角度は度で、負が下向き [Game code推定: Marioが乗ると負になることから]。
+
+```cpp
+// 葉1枚の1Fの更新。ang: 角度(度)、vel: 角速度
+vel += ang * -0.01;                       // 元の角度へ戻す力
+if (al::getRandom() < 0.05) vel -= 0.05;  // 風。5%の確率で下へ押す
+ang = ang * 0.92 + vel;
+```
+
+Marioが葉に与える影響（`ratio` = 葉のsensorからMarioまでの距離 / 葉の長さ）:
+
+| きっかけ | 角速度への加算 |
+|---|---|
+| 乗っている間、毎F | `-0.12 × (距離 + 100 × scale) / (長さ + 100 × scale)` |
+| jumpで離れたとき | `-3.2 × ratio`。葉は1F止まってから動く |
+| ヒップドロップ | `-3.2 × ratio` |
+
+**動きの大きさ**（上の式で計算した値。ゲームでの計測ではない）:
+
+| 状況（先端、ratio = 1） | 角度 |
+|---|---|
+| 乗って1 / 5 / 10 / 20F後 | −0.12° / −1.58° / −4.8° / −11.6° |
+| 乗り続ける | 33F前後で最も下がり −14.9°、その後 −12.0° に落ち着く |
+| 静止した葉からjump | 12F後に −19.5°、34F後に元の角度へ戻り、46F後に +4.8° まで上がる |
+| 風だけ | 平均 −0.25°、98%の時間は −1.0°〜+0.2°。先端の高さで約 −12〜+2 u |
+
+揺れの周期は約67Fで、1Fごとに約4%ずつ弱まる。
+
+**乱数との関係**:
+
+- 風はGlobalRandomを使う。葉1枚につき1Fに1回、木1本で **1Fに6回** 進める。葉が止まっているF（jumpの直後）は、その葉の分を進めない。
+- 木が動くのは、cameraから木（`LeafA` の付け根）までが **3500 u × scale 以内** のときだけ。範囲内の木の本数はcameraの位置で変わるので、**cameraの動きが違うと、GlobalRandomの進む回数が変わり、以後の乱数がずれる**。
+- clip中の木も動かず、乱数を進めない [Game code推定]。
+
+**tree tripleへの影響** [推定]: 運で変わるのは風の分だけで、着地する葉の高さは先端で十数 u ほど違う。乗った位置、乗っていたF数、jumpのタイミングによる変化は数十〜200 u以上と大きく、こちらは乱数ではない。同じ入力でも結果が変わるのは、葉の高さの差で着地のFや位置がずれるためと考えられる。TASで揃えるには、GlobalRandomの状態に加えて、木が範囲に入るまでのcameraの動きも同じにする必要がある。どの高さがtree tripleに最もよいかは未検証。
+
+RE裏付け: 一致（Discordの「木は風で動く」「上下の揺れは乱数」）。— 元ソース: [LunaKit Ghidra 1.0.0（`BendLeafTree`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_mapobj.c#L17379-L17920)
 
 ### 30.2 RNG initializationは一系統ではない
 

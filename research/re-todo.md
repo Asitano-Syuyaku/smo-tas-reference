@@ -32,7 +32,7 @@
 
 - **入力・capture（Appendix D、§8.11、§24.9、§25.2.1、§28）**　Regaining Controlと入力無効期間の対応、STAS時のセンサー数、Flutter等の全参照、各captureの `endHack` 後の座標・姿勢・速度・state。
 - **2P・デモ（§22、§29）**　CRCの通常1fという推定と例外、Blocked CRCの衝突面、OCRCのCappy配置、Multi Moon / Grand Moonの取得総尺、1.3.0のオープニング以外で210 step待ちになる遷移と、版別のロードのframe構造。
-- **乱数（§30.1、§30.3）**　Mechawiggler・tree bobのactorと抽選、outfit依存の経路。
+- **乱数（§30.1、§30.3）**　Mechawigglerのactorと抽選（tree bobは§30.1.4で解決）、outfit依存の経路。
 
 ## romfsの版別照合と実測
 
@@ -178,4 +178,4 @@
 
 ## 次にやること（RE以外）
 
-- Vector Calculator の計算の正確性を検証した（2026-12-07、[research/vector-calculator-accuracy.md](vector-calculator-accuracy.md)、MASTER §23.7・§23.8）。差異3件（後ろ向きFacingのjump初速、月面GP Bounce、月面Flip Forward）をVC作者へ伝えるかはユーザーが判断する。
+- Vector Calculator の計算の正確性を検証した（2026-12-07、[research/vector-calculator-accuracy.md](vector-calculator-accuracy.md)、MASTER §23.7・§23.8）。差異3件（後ろ向きFacingのjump初速、月面GP Bounce、月面Flip Forward）を記録した。
