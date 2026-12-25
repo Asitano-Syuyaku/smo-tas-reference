@@ -27,7 +27,7 @@ static B sim(const kfrgeo::Mesh&m,const A&p,std::vector<Rec>*rec=nullptr){
  if(getenv("LAND")){r.land=L;const double k=s.facing*.0174532925;double X=s.p.x+20*std::sin(k),Z=s.p.z+20*std::cos(k);r.vault=0;r.H=s.p.z;r.x=s.p.x;r.cby=cy;double bd=1e9;if(Z>=3150){for(int a=20;a<=80;a+=2){double d=a*.0174532925,xx=X+20.5*std::sin(d),zz=Z+20.5*std::cos(d);bd=std::min(bd,std::sqrt((xx-cx)*(xx-cx)+(zz-cz)*(zz-cz)+(3940-cy)*(3940-cy)));}}r.vd=bd;r.c=L+std::max(0.,bd-138.)*.05;return r;}
  r.land=L;const double k=s.facing*.0174532925;double x=s.p.x+20*std::sin(k),z=s.p.z+20*std::cos(k);if(z>3322||z<3150){r.c=4900+std::abs(z-3300);return r;}
  const double dd=p.d*.0174532925;x+=20.5*std::sin(dd);z+=20.5*std::cos(dd); // 反転(0.5)とRollの1F目(20)
- const double vd=std::sqrt((x-cx)*(x-cx)+(z-cz)*(z-cz)+(3940-cy)*(3940-cy));r.vd=vd;if(vd>139){r.c=4000+vd;return r;} // Vaultできる距離(実測 138.4で成功、144.7で失敗)
+ const double vd=std::sqrt((x-cx)*(x-cx)+(z-cz)*(z-cz)+(3940-cy)*(3940-cy));r.vd=vd;if(vd>139.5){r.c=4000+vd;return r;} // Vaultできる距離(実測 138.4で成功、144.7で失敗)
  {const int f=L+4;s=mk(x,3900,z,p.d,f);jump(s,32.,20.,20.,true);pv=pd(p.d);}r.vault=L+5;
  for(int i=0;i<p.n2;i++)st(pd(p.d));
  if(s.phase!=Phase::Jump||s.contacts.wall){r.c=3500;return r;}
@@ -95,7 +95,7 @@ int main(int c,char**v){auto m=kfrgeo::Mesh::load(v[1]);rdL("last_w0.txt",0);rdL
  std::mt19937 g(atoi(v[2])*7919+5);double sec=atof(v[3]);std::normal_distribution<double> N;std::uniform_real_distribution<double> U;auto ir=[&](int a,int b){return std::uniform_int_distribution<int>(a,b)(g);};
  std::vector<J> init;if(c>4){std::ifstream q(v[4]);std::string l;J p;while(getline(q,l))if(rdJ(l,p))init.push_back(p);}
  auto t0=std::chrono::steady_clock::now();auto el=[&]{return std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();};long ev=0;
- auto fix=[&](J&j){A&p=j.a;double dx=p.x-SX,dz=p.z-SZ,q=std::hypot(dx,dz);if(q>SR){p.x=SX+dx*SR/q;p.z=SZ+dz*SR/q;}p.a5=std::clamp(p.a5,p.a4-60,p.a4+10);p.n1=std::clamp(p.n1,12,27);p.n2=std::clamp(p.n2,26,34);p.m=std::clamp(p.m,1,30);
+ auto fix=[&](J&j){A&p=j.a;static const bool FX=getenv("FIX");if(FX){p.x=-4378.836;p.z=3838.268;p.h0=184.22;}double dx=p.x-SX,dz=p.z-SZ,q=std::hypot(dx,dz);if(q>SR){p.x=SX+dx*SR/q;p.z=SZ+dz*SR/q;}p.a5=std::clamp(p.a5,p.a4-60,p.a4+10);p.n1=std::clamp(p.n1,12,27);p.n2=std::clamp(p.n2,26,34);p.m=std::clamp(p.m,1,30);
   GoalP&k=j.g;k.t=std::clamp(k.t,1,8);k.w=std::clamp(k.w,9,12);k.f1=std::clamp(k.f1,75.6,80.8);k.c4=std::clamp(k.c4,30.,80.);k.b1=std::clamp(k.b1,8,45);k.b2=std::clamp(k.b2,k.b1+18,k.b1+40);};
  while(el()<sec){J x;JR rx;if(!init.empty()&&U(g)<.7)x=init[ir(0,init.size()-1)];else{x.a.x=SX+N(g)*70+50;x.a.z=SZ+N(g)*70-80;x.a.h0=184+N(g)*8;x.a.a1=178+N(g)*8;x.a.a2=168+N(g)*10;x.a.a3=182+N(g)*8;x.a.d=50+N(g)*6;x.a.a4=80+N(g)*8;x.a.a5=32+N(g)*12;x.a.a6=90+N(g)*30;x.a.a7=20+N(g)*25;x.a.n1=ir(17,22);x.a.n2=26;x.a.m=ir(4,15);x.g.d=40+N(g)*20;x.g.g=45+N(g)*20;x.g.f1=78;}
   fix(x);rx.b=sim(m,x.a);joinG(m,x,rx,false);J b=x;JR rb=rx;const int IT=2500;for(int i=0;i<IT&&el()<sec;i++){double q=i/double(IT),w=std::pow(.03,q),T=30*std::pow(.002,q);J u=x;const bool up=rx.b.wall==0||U(g)<.6;A&a=u.a;GoalP&k=u.g;int n=ir(1,3);
