@@ -9113,6 +9113,24 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 
 #### 30.1.3 Seaside・Lakeの潮（OceanWave）とAirswim
 
+**異常な水位が起きる仕組み（2026-12-25に確認）**
+
+特定のseedでは、波の計算がNaN（非数）になり、**水面全体が同じ高さの平らな面になって、描画では水面が見えなくなる**。場所による高低の分布は無い。
+
+1. 潮の初期化shader（`alOceanInitSpectrum`）は、乱数textureを元に `GpuRandom` で一様乱数を作り、`sqrt(-2*log(u1))*cos(2*PI*u2)` で正規乱数にする。0のcheckが無いので、`u1`（1組目）または `u3`（2組目）がちょうど0だと `log(0)` になる [romfs 1.3.0のshader source]。
+2. 1マスでも壊れると、FFTで64×64の全マスに広がる。seed `4473966` を固定した1.3.0では、変位texture（64×64×4成分）の全要素が `0x7fff`（NaN）だった [実行時メモリ 1.3.0]。
+3. CPUがtextureを読む `al::getF32FromLinearTextureF16` は、NaNと無限大を特別扱いせず、普通の数として変換する。`0x7fff` は **131008** になる [Game code 1.0.0 / 1.3.0]。
+
+| version | 波の高さ | 結果 |
+|---|---|---|
+| 1.0.0 | 131008 × 倍率。制限なし [Game code 1.0.0] | 水面がstageのはるか上になり、空中でも水中と判定される（Airswim） [Game code推定。ゲームでは未確認] |
+| 1.3.0 | 倍率を掛けた後、−200〜+200に制限 [Game code 1.3.0] | 上限の+200で一定 [Game code推定]。ゲームでも水面が消え、水位が通常より高いことを確認した [実行 1.3.0、yuzu]。水面の正確な高さは測っていない |
+
+- どちらのversionも、波の高さには水の深さによる倍率（深さ²）が掛かる場所がある。そこでは高さが下がりうる（1.3.0の制限は倍率の後）。
+- 全2^32個のseedについて、乱数textureの右端のtexelから作る乱数だけを調べ、123個の候補を得た（最小から `4473966`、`15938116`、`42701010`）。ゲームで確かめたのは `4473966` だけ。ほかのtexelが原因になるseedは調べていないので、123個は全部ではない。
+- NaNの符号とbitはGPUに依存しうる。上の `0x7fff` はyuzuでの値で、実機では未確認。
+- 下の [Discord研究]・[Game code 1.0.0] のうち、「高さがNaNになり水中と判定されない」「要素が0になる確率から約6.1%」という記述は、この結果と合わない（各所に訂正を付けた）。
+
 [Discord研究]（Intral 2026-11-23 `1574327505945362485` `1574327647822155860` `1574328489862107169` `1574328518664519762` `1574328670267637761`、Intral 2026-11-28 `1576042650711228630` `1576043043176448084`、`.-.-.` 2026-11-28 `1576186309934977250` `1576187121763356844` `1576211588342616215` `1576211803761934397` `1576212366805307487` `1576212519494885537` `1576212671211110451`、Xiivler 2026-11-25 `1575289501507526677`）
 
 - Lake・Seasideの潮（波の高さ）は乱数で決まる。stageへ入った時点のsystem tickをseedにし、そのstageを出るまで変わらない。seedを固定するmodでは、reload stageで同じ潮が戻る（Intral、`.-.-.`）。
@@ -9125,7 +9143,7 @@ GlobalRandomを使う処理はMapObj・NPC・敵・bossに集中する（直接�
 - 潮の水面は `al::OceanWave` で、`al::IUseFluidSurface`（流体面の共通interface: `calcIsInArea` / `calcPos` / `calcNormal` …）を実装している。Marioや敵の水面探索（`al::WaterSurfaceFinder` → `al::calcFindWaterSurface*`）は `FluidSurfaceHolder` に登録された流体面から、位置を含み、平らな水面までの距離が最も近い面を選び、その面の `calcPos` で水面の位置を得る（`FluidSurfaceHolder::tryFindFluidSurface` はdecompでNonMatching。`calcFindWaterSurface*` 自体はNotDecompiledで、これが `FluidSurfaceHolder` を引くのは [Game code推定]）。つまり **Marioが触れる水面の高さは、描画用の波と同じ `al::OceanWave` が返す値**である。
 - `al::OceanWave` は `OceanWaveTexture`（`drawInitSpectrum` / `drawUpdateSpectrum` / `drawDispToNrmFold` を持つ）で波の変位textureを作り、CPU側は `tryCalcWaveHeight` / `tryCalcWaveDisplacement` と `OceanWaveTexture::getDisplacementTextureData` で高さを読む。**波の形はGPUの描画passで作ったtextureをCPUが読み戻し、そのまま高さに足して当たり判定に使う** [Game code 1.0.0]（下の「高さの式」）。初期spectrumをGPUで作るなら、`.-.-.` の「NaNはshaderの中」と矛盾しない。shaderの中の計算は実行ファイルからは確認できない。
 - 配置: Lake・Seasideのhome stageに `OceanWave`（`NatureList`、`ConfigPreset` 0 / 1 / 3、基準の高さ Y=470）がある。Intralの「Lakeとseaside」と一致。
-- [未RE] 1.0.0で確認したのは乱数textureの生成と、波の高さがSwim判定に入る経路。shader内で実際に `log(0)` が起きるか、1.2で報告された±200の制限がどこで掛かるかは未確認。
+- [未RE] 1.0.0で確認したのは乱数textureの生成と、波の高さがSwim判定に入る経路。shader内で実際に `log(0)` が起きるか、1.2で報告された±200の制限がどこで掛かるかは未確認。 → 1.3.0ではどちらも解決（節の先頭）。±200の制限は `al::OceanWave::tryCalcWaveHeight` の中にある。1.2.0は未確認。
 
 [Game code 1.0.0]（`al::OceanWave::tryCalcWaveHeight` / `calcPos` / `tryCalcWaveDisplacement`、`al::OceanWaveTexture`（constructor・`drawInitSpectrum`）、`al::RandomTextureKeeper::makeRandomTexture`、`al::isInWaterPos`、`OceanWaveActor::control`）
 
@@ -9144,10 +9162,10 @@ return true;   // calcPos は false のとき基準の高さを使う
 
 - **変位textureの値をそのまま足す。NaNのcheckも上下のclampも無い**（1.0.0）。textureにNaNが入れば、Marioが触れる水面の高さもNaNになる。Discordの「1.2で±200にhard cap」は、1.0.0にcapが無いことと矛盾しない（1.2側の位置は1.3.0の命令で確認する）。RE裏付け: 一致（1.0.0にcapなし）。
 - **初期spectrumの乱数**: 波の初期spectrumは、sceneの描画初期化（`al::GraphicsSystemInfo::init`）で作られる `al::RandomTextureKeeper` の乱数textureを使う。`drawInitSpectrum` はshaderの variant `USING_GAUSS_RANDOM = 1` を選び、`uRandomTex1D` に `RandomTextureKeeper` の乱数textureを渡す。したがって**潮の形は `RandomTextureKeeper` の乱数で決まる**。`RandomTextureKeeper` は自前のRandomをtickでseedする（§30.2.2）ので、Intral・`.-.-.` の「stageに入った時点のtickで決まる」と一致する。RE裏付け: 一致（GlobalRandomとは別系統。§30.2.1でstage名からseedし直すGlobalRandomを固定しても、この経路の乱数は固定されない）。
-- **0が入る確率**: `makeRandomTexture` は `[0,1)` の一様乱数（23bit）を作り、16bit浮動小数に変換してtextureへ書く。変換は**2^−14 未満の値を0にする**（非正規化数を使わない）。したがって各要素が**ちょうど0になる確率は 2^−14 ≈ 6.1×10^−5**。Gaussianの作り方（Box–Muller等で `log(u)` を取る）がshaderの中にあり、0のcheckが無ければ、ここで `log(0)` が起きる。shaderの中は実行ファイルから読めないので、この先は [推定]。要素数は一部が分かっている [Game code 1.0.0]: `RandomTextureKeeper` は幅 **256** の1次元textureを作り（`LutTexture(形式, 256, 0, 0)`）、`makeRandomTexture` は1 texelに4成分ずつ乱数を書く。したがって要素は **256 × 4 = 1024個** [Game code推定: 書く回数が幅の値で決まる読み]。各要素が0になる確率は 2^−14 なので、**1024個のどれかが0になる確率は約 6.1%**（`1 − (1 − 2^−14)^1024`）。shaderがどの成分を `log` に渡すか（全部か、Box–Mullerの片方だけか）で実際の確率は変わる [推定]。
+- **0が入る確率**: `makeRandomTexture` は `[0,1)` の一様乱数（23bit）を作り、16bit浮動小数に変換してtextureへ書く。変換は**2^−14 未満の値を0にする**（非正規化数を使わない）。したがって各要素が**ちょうど0になる確率は 2^−14 ≈ 6.1×10^−5**。Gaussianの作り方（Box–Muller等で `log(u)` を取る）がshaderの中にあり、0のcheckが無ければ、ここで `log(0)` が起きる。shaderの中は実行ファイルから読めないので、この先は [推定]。要素数は一部が分かっている [Game code 1.0.0]: `RandomTextureKeeper` は幅 **256** の1次元textureを作り（`LutTexture(形式, 256, 0, 0)`）、`makeRandomTexture` は1 texelに4成分ずつ乱数を書く。したがって要素は **256 × 4 = 1024個** [Game code推定: 書く回数が幅の値で決まる読み]。各要素が0になる確率は 2^−14 なので、**1024個のどれかが0になる確率は約 6.1%**（`1 − (1 − 2^−14)^1024`）。shaderがどの成分を `log` に渡すか（全部か、Box–Mullerの片方だけか）で実際の確率は変わる [推定]。 **訂正（2026-12-25）**: texture の値が0なだけでは `log(0)` にならない。値は `GpuRandom` で変換されてから使われ、その出力が0のときだけ壊れる。6.1%という見積もりは誤り。
   元ソース: [LunaKit Ghidra 1.0.0（`RandomTextureKeeper::RandomTextureKeeper`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L31635-L31655) / [LunaKit Ghidra 1.0.0（`makeRandomTexture`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L123475-L123542)
 
-- **Swim判定**: `al::isInWaterPos` は、まず `WaterArea` のareaを調べ、無ければ `FluidSurfaceHolder::calcIsInFluid(位置, "Water")` で「位置を含む水面」を探す。潮の場合、含むかどうかは `al::OceanWave::calcIsInArea` が決める。[Game code 1.0.0] `calcIsInArea(位置)` は `tryCalcWaveHeight` で高さ `h` を求め（格子の外なら基準の高さ）、`isNearZeroOrLess(位置.y − h, 0.001)`、つまり **`位置.y − h ≤ 0` または `|位置.y − h| < 0.001` のとき真** を返す。`h` がNaNなら差もNaNになり、**どちらの比較も偽なので「水の中ではない」** になる。したがって `al::isInWaterPos` の潮の経路は、NaNの潮ではMarioを水中と判定しない。この関数の判定ではAirswimを説明できない。RE裏付け: 差異（NaNで水中と判定されるという以前の推定と逆）。NaNの潮でAirswimが起きるなら、別の経路（水面探索 `WaterSurfaceFinder` の距離の比較、Swim stateの水面の高さの扱いなど）による [未RE]。
+- **Swim判定**: `al::isInWaterPos` は、まず `WaterArea` のareaを調べ、無ければ `FluidSurfaceHolder::calcIsInFluid(位置, "Water")` で「位置を含む水面」を探す。潮の場合、含むかどうかは `al::OceanWave::calcIsInArea` が決める。[Game code 1.0.0] `calcIsInArea(位置)` は `tryCalcWaveHeight` で高さ `h` を求め（格子の外なら基準の高さ）、`isNearZeroOrLess(位置.y − h, 0.001)`、つまり **`位置.y − h ≤ 0` または `|位置.y − h| < 0.001` のとき真** を返す。`h` がNaNなら差もNaNになり、**どちらの比較も偽なので「水の中ではない」** になる。したがって `al::isInWaterPos` の潮の経路は、NaNの潮ではMarioを水中と判定しない。この関数の判定ではAirswimを説明できない。RE裏付け: 差異（NaNで水中と判定されるという以前の推定と逆）。NaNの潮でAirswimが起きるなら、別の経路（水面探索 `WaterSurfaceFinder` の距離の比較、Swim stateの水面の高さの扱いなど）による [未RE]。 **訂正（2026-12-25）**: textureを読む時点でNaNは131008などの普通の数に変わるので、`h` はNaNにならない。1.0.0では `h` が非常に大きくなり、`calcIsInArea` は真を返す。Airswimはこの経路で説明できる [Game code推定]。
 
   ```cpp
   // al::OceanWave::calcIsInArea（1.0.0）
