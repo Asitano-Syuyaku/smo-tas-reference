@@ -4054,6 +4054,38 @@ RE裏付け: 一致（球1つ、設定ファイルが2つ）。差異: MonsterDr
 
 元ソース: [帽子掛けの出現と保持](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/neon-results.md#L6-L12)、[低い床からのBackflip](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/f2c96fe/research/side-techniques.md#L47-L56)
 
+#### 8.11.10 Lava Bubbleの発射（溶岩だまりへの着地で約400 u/F）
+
+Lava Bubble（Hothead）で、溶けている最中のMagmatoの溶岩だまり（コード名 `Pecho`）に着地すると、着地のframeに水平速度が最大で約400 u/Fまで跳ね上がることがある。LuncheonのHothead RoomのTAS（1.0.0、Morse・Intral）が1つ目のムーンへ行くのに使っている。
+
+[Game code 1.0.0] Lava Bubbleは着地した時（`Bubble::tryShiftLand`）、足元の当たり判定が直前の更新で動いた分を求め、上限なしで速度に足す。普通の動く床なら、床の1 frame分の移動量になる。
+
+```cpp
+landVelocity = BaseMtx * (PrevBaseInvMtx * pos) - pos;   // 当たり判定の前の行列 → 今の行列
+velocity += landVelocity;
+```
+
+Magmatoは溶け始めに、アニメの再生、Y軸まわりの乱数の向き `θ`（0〜360°）への回転、当たり判定の有効化を続けて行う（`Pecho::exeLiquidStart`）。前の行列には回転前の姿勢が残り、今の行列には回転後の姿勢と溶けるアニメの大きさが入る。そのため、**向きが一瞬で変わった分と大きさが変わった分が、まとめて1 frameの移動量として扱われる**。溶岩だまりの中心から見た着地位置を `p`、大きさの比を `s` とすると次のようになる。
+
+```cpp
+landVelocity = s * rotateY(p, θ) - p;       // |p| = r のとき、θ = 180° で最大の (1 + s) * r
+```
+
+[実測 1.0.0]（エミュ + LunaKit、毎frameの位置の記録。実機計測ではない）同じ入力・同じ着地位置（r = 254.0）の2回を比べた。着地前の水平速度は約31。逆算した回転は、溶岩だまりから読んだ向きと一致し、大きさの比は2回とも0.648だった。
+
+| 溶岩だまりの向き `θ` | 逆算した回転 | 足された速度 | 着地frameの水平速度 | 結果 |
+|---|---|---|---|---|
+| 176.95° | 176.93° | 418.6 | 416.9 | ムーンの方向へ飛ぶ |
+| 356.54° | 356.54° | 90.2 | 88.7 | 別の方向へ飛んで落下 |
+
+この着地位置での上限は 1.648 × 254 = 418.6 なので、成功した方はほぼ最大の速度が出ている。`θ` は共有の乱数（§30.2.1）で決まり、入力が同じでも、それまでに乱数を引いた回数が違えば速度も向きも変わる。中心から遠くに着地するほど、また `θ` が180°に近いほど速い。
+
+400 u/F台は着地の1 frameだけで、次のframeは成功時に221.9、失敗時に82.1で、向きも変わった。その後、成功時は 205.6 → 189.8 → 176.2 と約0.92〜0.93倍ずつ減った。コードでは次のframeに `landVelocity` を引いて計算し直し（`Bubble::updateHackOnGround`）、水平速度に0.92を掛ける（`Bubble::accelStick`）。
+
+[未RE] 次のframeに約222が残る計算の内訳と、溶け始めて数frame後の着地でも古い行列との差が出る理由は確認していない。1.3.0では、溶岩だまりに乗れた再生でもこの発射は出なかったが、`θ` と着地の条件をそろえた比較はしていない。
+
+元ソース: [`Bubble::tryShiftLand`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Bubble.cpp#L1102-L1134)、[`Bubble::updateHackOnGround`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Bubble.cpp#L1182-L1240)、[`Bubble::updateCollisionPartsMove`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Bubble.cpp#L1639-L1650)、[`Bubble::accelStick`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Bubble.cpp#L1653-L1723)、[`Pecho::exeLiquidStart`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/src/Enemy/Pecho.cpp#L391-L411)、[当たり判定の有効化](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/lib/al/Library/LiveActor/ActorCollisionFunction.cpp#L39-L49)、[行列の更新](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_alphys.c#L4689) / [作者の動画](https://www.youtube.com/watch?v=Ot5dV-8pTmA)
+
 ---
 
 
