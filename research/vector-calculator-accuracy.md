@@ -8,6 +8,8 @@ VC側のリンクは `https://github.com/xiivler/vector-calculator/blob/0fa6d00/
 
 ---
 
+> **この文書は2026-12-07時点の照合記録。** その後、下の項目はMASTERで解決した。`[未RE]`・`[要再検証]` と書いてあっても、次の節を優先する: #5 hold延長（§4.1）、#23 月のFall重力（Appendix B-2）、#34 前後加速の切り替え（§5.1）、#38 CT→Fallingの軸（§5.4）、#40・#41 Dive等の合計cap（§4.9）、#44 旋回上限は `≥`（§6.5）、#51 Running Coyote（§3.4・§23.5）、#54 地上CTの最初の15f（§9.0.1）、#55 地上CTの旋回（§23.6）、#57 Cappyの到達位置（§23）。Dive CBの定数の対応も確定した（Appendix B-2）。
+
 ## 1. 要約
 
 **結論:** VCの空中物理の中心部分（Jump系の初速・hold延長・重力、水平初速 `min(h,24)`・cap `max(v0,14)`・軸ごとの制限、加速度 0.5 / 1.0 / 0.3、各actionの定数、月面重力）は、ゲームコード（1.0.0 decomp・RE）・PlayerConst既定値・PlayerConstMoon実値・Movement Data と**ほぼ全面的に一致**する。空中旋回の式（0.3°/fr²・上限6°/fr・θ≥135°で25°/fr・2.5°/fr²の減衰・θ<1°と入力なしで0.6°/fr²・逆回しで `δ` だけ減速）も、作業ブランチ `PlayerActionTurnControl` の読みと一致した。VCはMovement Dataと実測から作られたモデルで、コードと独立に一致しているので、双方の裏付けになる。

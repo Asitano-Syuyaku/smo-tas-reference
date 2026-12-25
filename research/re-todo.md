@@ -18,7 +18,7 @@
 |---|---|---|
 | 接地・CB（§3.6.4、§10.3.1） | TT spinvaultの接地とVault / CB選択の順序・接触範囲を版別に調べる。`isOverLimitHeight` の参照元を確認する | Slope Vault前後のstate、bouncy objectでWJ flagが戻る経路 |
 | GP・入力（§4.3、§7.5.1、§8.0、§8.5、§25.2.1） | 通常jumpのbit 21、未同定のtrigger 0xe・8・0x18・0x19、gyroのangleの参照元、水中GP後のCT | GP着地前後の先行入力とstep 5のDown throw、DigPoint失敗時の1f内の順序 |
-| Framethrow（§8.12） | Wait経由で速度が0になるframe。Double FTはMarioの再投げ条件と§8.2の帰還時刻を組み合わせる | 空中CT後の着地、急斜面の縁の接触法線（60°以下か）、FT直後のJump、通常着地との差 |
+| Framethrow（§8.12） | Wait経由で速度が0になるframe。Double FTはMarioの再投げ条件とCappyの戻り（距離と位置で変わる）を組み合わせる | 空中CT後の着地、急斜面の縁の接触法線（60°以下か）、FT直後のJump、通常着地との差 |
 | 衝突・速度（§15、§18、§20） | Jumpfire / Vaultfireで速さが増す箇所、足場ごとの更新リスト、GP・Spinpound着地時の姿勢補正、投げられる岩のactor | [KFR Cascade 5](kfr-cascade/simulator/src/jumpfire-notes.md) のF475〜477（1.3.0）。支持と押し出しを区別する |
 | 物体・capture（§3.8、§8.11.3、§29.10.1、§32.1、§33） | 物体別のjump種別、T-RexのJump / Endと表の第5要素、絵の出口cameraがMulti Moonで直る理由、Nut Jumpingの1.2との差 | 被弾後に立てない物の特定、Dorrieの経路別更新回数（§30.3.2） |
 | 潮（§30.1.3） | 描画初期化で生成する乱数textureの要素数・再生成の条件、1.2以降の高さ制限の位置。shader内のlogには別資料が必要 | 1.0.0のNaN比較は確認済み。別版の挙動を混同しない |
@@ -31,7 +31,7 @@
 ## 優先度C（低）
 
 - **入力・capture（Appendix D、§8.11、§24.9、§25.2.1、§28）**　Regaining Controlと入力無効期間の対応、STAS時のセンサー数、Flutter等の全参照、各captureの `endHack` 後の座標・姿勢・速度・state。
-- **2P・デモ（§22、§29）**　CRCの通常1fという推定と例外、Blocked CRCの衝突面、OCRCのCappy配置、BindKeepDemoStartとForceRunの参照元、Multi Moon / Grand Moonの取得総尺、WipeMissの用途、1.3.0のオープニング以外で210 step待ちになる遷移と、版別のロードのframe構造。
+- **2P・デモ（§22、§29）**　CRCの通常1fという推定と例外、Blocked CRCの衝突面、OCRCのCappy配置、Multi Moon / Grand Moonの取得総尺、1.3.0のオープニング以外で210 step待ちになる遷移と、版別のロードのframe構造。
 - **乱数（§30.1、§30.3）**　Mechawiggler・tree bobのactorと抽選、outfit依存の経路。
 
 ## romfsの版別照合と実測
@@ -48,7 +48,7 @@
 ## Moon Clip / Triple Moon Clip（§20.11、1.0.0）
 
 - [Game code 1.0.0] [§20.11](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2011-moon-clip--triple-moon-clip) に通常3D取得の演出用座標での直立と、その直後の衝突履歴リセットを反映済み。
-- [未RE] SpinAirの位置補正とMoonのsensor接触の先後、取得応答から直立までの変位、復帰後の最初のPlayerCollider更新を追う。BackflipとTriple Jumpの各setupでCTを±1fずらし、接触時のstep、足元の壁法線方向の変位、復帰後の押し出し先を比較する。
+- [未RE] SpinAirの位置補正とMoonのsensor接触の先後、取得応答から直立までの変位、復帰後の最初のPlayerCollider更新を追う。BackflipのsetupでCTを±1fずらし（Triple Jumpは [TMCの調査](tmc-forest.md) で実測済み）、接触時のstep、足元の壁法線方向の変位、復帰後の押し出し先を比較する。
 
 ## captureとムーン取得の残件（2026-12-25）
 
@@ -156,7 +156,7 @@
 | 2P Cappy | §22 | — | Return の teleport 時間は解決（step > 180、押し付け46 frame、§22.2）。CRCの取り消し・投影は未 → **部分解決**（2026-12-08 `re100_bulk.c`、Mario側の条件・投影の式・Blocked CRCの初回検査・旧位置採用・押し出し、§22.2・§22.6。通常の窓は1 frameと推定、例外は未） |
 | RNGのexample（Goomba・Mechawiggler・tree bob。tideは上の「潮（OceanWave）」行へ移した）と抽選処理の対応、outfit依存の経路 | §30.1, §30.3 | — | 未解析 → **部分解決**（2026-12-08 `re100_capture.c`、Goombaの徘徊は1周でGlobalRandom 3回、§30.1。Mechawiggler・tree bob・outfitは未） |
 | Moon上のTJ条件（6.93 / 90°）の実値 | §4.7 | `PlayerConstMoon` | §4.7の角度条件と倍率、Appendix B-2の1.3.0の設定を確認済み。1.0.0のromfsは版別照合へ |
-| STAS中にゲームが認識する加速度センサーの個数 | §8.0, §25.2.1 | `getPadAccelerationDeviceNum` | 未確認 |
+| STAS中にゲームが認識する加速度センサーの個数 | §8.0, §25.2.1 | `getPadAccelerationDeviceNum` | LunaKit `8a54aa6` 以降は2個として渡す。実ゲームでの認識は未実測 |
 | 1.3.0以降のロードのframe構造 | §29.9 | — | 1.0.0のみ解析 |
 
 ## romfsとコード定数の照合履歴
