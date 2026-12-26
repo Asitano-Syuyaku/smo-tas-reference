@@ -1,8 +1,12 @@
-# Tree Triple の踏切と葉の角度
+# Tree Triple（加速三段）の踏切と葉の角度
+
+「加速三段」は Tree Triple の日本語名。Lost KFRで木の葉を坂として使うJumpfireの応用技。[16.98秒の走り](tt_goal_1698.csv)（風seed `1686976496`）ではFJ後の246FとSJ後の264FにRunへ移り、2回のJumpfireで次の踏切の減速を抑えた。[モデルでJumpfireの有無を比較した結果](README.md)では、対岸への最速着地に5Fの差が出た。
+
+## 風seed 1での検証
 
 [実行log 1.3.0] Lost KFR、yuzu、LunaKit、ファイル5。レース中から Retry、カメラ操作なし、`/absStick on`、Fix Leaf Wind オン、seed 1。Fは [tt_x の予測](tt_x.pred.csv) と同じく `tf − 297`。表の初速は **Jump に入って上向きの初速が出た最初のF** の `h = hypot(vx, vz)`。ジャンプ入力Fの地上速度、位置差、空中でVectoringした後の速度とは区別する。
 
-## 加速三段でTJ初速24を出した例
+### 加速三段でTJ初速24を出した例
 
 [上投げRC版の入力](tt_h24_cliff.tsv) / [実測](tt_h24_cliff.csv)。yuzu SD の `tt_h24_cliff.stas`。再生2回で276Fの位置・速度と葉6枚の角度が一致した。CB以降は含めていない。152FのRCには両手とも加速度 (0,3,0)、角速度 (−2,0,0) を使用。lsは絶対スティックの引数で、世界方位はこれに90°を足す。
 
@@ -53,7 +57,8 @@ FJからSJまでは、まだ上昇が速いFで根元を踏めるかを見る。
 - 指定のTikTok動画（ID `6906475954248486146`） の「加速三段」（約10.8〜12.5秒）は最初の2回を葉に沿ってすぐ跳び、3回目に崖へ向かう。右への固定入力や速度値は字幕から確定できない。[BusterDoggy の17.68](https://youtu.be/A1ruqom09ks?t=8) も参照。見本の進行角は [座標ログ](user_run.csv) から求めた。
 - [葉の更新式](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#3014-lost-kingdomの木の葉の揺れtree-bobbendleaftree) と [LunaKit の風固定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/987b8b4/src/devgui/settings/CallHooks.cpp) に基づく[計算](simulator/src/leaves.hpp)。固定対象は風だけ。木が動き出すFはカメラに依存し、今回の実測では154Fと160Fの例がある。ジャンプで1F止まる葉だけ抽選回数も止める。
 
-
 ## モデルと再検証
 
+実験用モデルは `speed/src/fast.cpp` と同所の `geom.hpp`。葉は各F、初期姿勢からローカルZ回転で更新し、KCLの判定にはLeafA〜Cを使う。風の計算は6枚分で、[単体試験](simulator/tests/leaves.cpp)は風・荷重・停止・蹴りを検査する。現行の探索では、最初の抽選Fは実測付近の複数の仮定で試し、センサー位置はMarioの位置から姿勢の上方向へ98 uと近似した。inertiaや動く床による押し戻し、カメラのclip判定は完全には再現していない。
 
+1回目の計算は固定角の地形で進入を比較（4,782本）。2回目は seed 1 で角度を毎F更新し、TJ直後のhを評価（64並列の上位各60本を保存）。計算上の上位にも、ゲームでは葉から離れるタイミングがずれる例がある。実測で木まで再現できた `speed/sorted.txt` の0始まり350番の助走を使い、木の上の入力をゲームで調整した。現行版の風の開始は156F。風seed間の優劣や、特定のseedでの成立不能は未検証。

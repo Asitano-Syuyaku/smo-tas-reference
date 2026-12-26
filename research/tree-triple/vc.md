@@ -1,10 +1,10 @@
-# 加速三段のタイム比較とTJの空中入力
+# Tree Triple（加速三段）のタイム比較とTJの空中入力
 
 [実行log 1.3.0] [再生用TSV](tt_tj_vc.tsv) / [VCと実測の比較](tt_tj_vc.csv) / [上投げRCからの踏切](mechanism.md)。yuzu SD の `tt_tj_vc.stas` をLost KFRレース中から再生。Fix Leaf Wind オン、seed 1。`/absStick on`。最初のCap Throw以降は未入力。末尾の55Fは計測用の無入力なので、続けるときはこの行を置き換える。
 
 ## SJ付近のタイム
 
-指定のTikTok（ID `6906475954248486146`、10.55〜12.17秒付近）と [BusterDoggy 17.68](https://youtu.be/A1ruqom09ks?t=8) の足元と煙を見て、画面のレース時計から読んだ概算。スロー再生や重複コマがある。手元のFは `tf−297`。yuzuのスクリーンショットと同じ描画Fのwatchで、107Fが1.76秒、153Fが2.53秒、204Fが3.38秒だった。よって `(F−1)/60` で対応づける。ゲームは鉛直初速が出たFで比較。映像は状態遷移の正確なFが読めないので数Fの幅を持たせる。
+TikTok（ID `6906475954248486146`、10.55〜12.17秒付近）と [BusterDoggy 17.68](https://youtu.be/A1ruqom09ks?t=8) の足元と煙を見て、画面のレース時計から読んだ概算。スロー再生や重複コマがある。計測Fは `tf−297`。yuzuのスクリーンショットと同じ描画Fのwatchで、107Fが1.76秒、153Fが2.53秒、204Fが3.38秒だった。よって `(F−1)/60` で対応づける。ゲームは鉛直初速が出たFで比較。映像は状態遷移の正確なFが読めないので数Fの幅を持たせる。
 
 |動き|今回|指定動画の時計|今回の先行目安|17.68の時計（参考）|
 |---|---|---|---|---|
@@ -44,7 +44,7 @@
 再計算例（JDK 25、既存VC jarを使用、作業ディレクトリはこの文書の場所）。
 
 ```sh
-jar="$HOME/vector-calculator/target/vector-calculator.jar"
+jar="$VC_JAR"
 classes=$(mktemp -d)
 javac -proc:none -cp "$jar" -d "$classes" scripts/TreeTJ.java
 java -Djava.awt.headless=true -cp "$classes:$jar" com.vectorcalculator.TreeTJ 45

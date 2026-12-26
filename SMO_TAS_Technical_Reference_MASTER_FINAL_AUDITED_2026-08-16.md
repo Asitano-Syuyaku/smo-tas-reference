@@ -5616,7 +5616,15 @@ alongVectorNormalH(v, n_old, n_new):
 
 元ソース: [滝の国のwatch抜粋（7・8はB保持の比較、8-QTは調整後）](research/qt-roll/cascade.csv)
 
-**葉の上のJumpfireと、踏切の頭打ち** [実行log 1.3.0] / [計算]: 失われた国のtree triple（`ClashWorldHomeStage` のノコノコレース）の実測。縦16.5・水平23.4で上昇中に葉へ当たると、次のRunの1F目は縦16.6・水平21.2（合計27.0）で、縦の速さが残る。ただし次のJumpの水平初速は24で頭打ちになるので、24を超えた分は踏み切ると失われる。Jumpfireの得は「坂で落ちるはずの初速を24近くに保てる」ことにある。同じ条件の計算では、有効なら次の2回の初速が23.9 / 24.0、無効なら22.0 / 22.4〜23.0で、着地は約5F違った。— 元データ: [research/tree-triple](research/tree-triple/README.md)
+**Tree Triple（加速三段）と葉の上のJumpfire**
+
+「加速三段」は Tree Triple の日本語名。失われた国のノコノコレース（Lost KFR、`ClashWorldHomeStage`）で、木の葉を坂として使うJumpfireの応用技。FJ後とSJ後の上昇中に葉に当たり、Runへ移るときに縦の速さを利用して、次の踏切での減速を抑える。風で葉の高さと傾きが変わるため、同じ入力でも接触のタイミングが変わる（[§30.1.4 木の葉の揺れ](#3014-lost-kingdomの木の葉の揺れtree-bobbendleaftree)）。
+
+[実行log 1.3.0] yuzuの16.98秒の走り（風seed `1686976496`）では2回使っている。FJ後の245Fは縦16.5・水平23.4で、246FのRunは縦16.6・水平21.2（合成速度27.0）。SJ後の262Fは縦3.0・水平23.9で、264FのRunは水平24.6。次のジャンプの水平初速はSJが23.86（250F）、TJが23.76（269F）。
+
+[計算] 同じ出発点から各50秒×3回探索すると、Jumpfire有効時のSJ・TJ初速は23.9・24.0、崖上への最速着地は382F。着地時に縦の速さを捨てると22.0・22.4〜23.0で387Fになった。約5Fはこの探索での最速同士の差。7,248種類の風seedで各段の水平初速は最大24.00にとどまり、Runで得た合成速度27.0がそのまま次の水平初速になるわけではない。
+
+元ソース: [16.98秒の実測](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/4117444/research/tree-triple/tt_goal_1698.csv)・[Jumpfireの有無を比較した探索](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/72b823e/research/tree-triple/README.md)
 
 ### 15.3 variants / Discord shorthand
 
@@ -7492,7 +7500,7 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 
 [Current code]（eden-tas `feat/mcp-control`、yuzu v1.0.0 fork + LunaKit `port/smo130`）+ [実測 1.3.0]
 
-エージェント（Claude Code など）が、yuzuとLunaKitを非対話で操作し、毎frameの値を記録するための仕組み。yuzuの中の制御server、WSLのMCP bridge（`tools/yuzu-mcp/`）、LunaKitの命令の受け口（mailbox）の3つでできている。
+エージェントがyuzuとLunaKitを非対話で操作し、毎frameの値を記録するための仕組み。yuzuの中の制御server、MCP bridge（`tools/yuzu-mcp/`）、LunaKitの命令の受け口（mailbox）の3つでできている。
 
 **準備**
 
@@ -7518,6 +7526,7 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 **記録の取り方（TASの毎frameの位置を比べる）**
 
 - mailboxの場所は**yuzuを起動するたびに変わる**（例: `0x82482b10`、`0x828f7b10`）。`yuzu_lunakit_status` の `address_hex` から毎回計算する。mailbox内のoffset: TAS frame u32 `+0x1B4`、位置 f32[3] `+0x2E0`、速度 `+0x2EC`、向き `+0x2F8`、state名 char[64] `+0x310`（先頭8byteを u64 でwatchすると区別に使える）、heartbeat `+0x1A8`。
+- `yuzu_watch_add` で上のアドレスを登録してから `start`。終わったら `yuzu_watch_export`（JSONL形式で出力、1行1表示frame）。
 - exportには**前の再生の分も入っている**。TAS frameが0に戻るところで区切り、最後の再生だけを使う。`since` は表示frameではなくsampleの番号。大きく取るときは `limit` を増やす。
 - 計画（debug CSV）と記録を比べるときは、記録の方が1frame後ろにずれる（`tas_compare` の既定 `frame_offset` +1、bridge README）。
 
@@ -9127,9 +9136,10 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 
 #### VCの総当たり
 
-[Current code: VC 0fa6d00 + ローカルのheadless実行]
+[Current code: VC 0fa6d00 + headless実行]
 
-- VCの1回のSolveは **single-thread** で、CPU時間は約28.5秒。coreを増やしても速くならない（1 core 28.8秒、8 core 22.8秒）。総当たりは、1 core のJVM（`-XX:ActiveProcessorCount=1`）を並列に多数起動する。
+- VCのSolveは **single-thread** で動く。独立した入力候補は複数のJVMで並列に計算できる。
+- 今回は、midair preset（6種）× `framesMoonwalk`（4/5）× `rightVector` × `tripleThrow` × `hctType`（3）× `vectorAngle`（60/75/90）× `diveTurn` × `optimizeCT1Falling` × turnarounds の3456通りを比較した。
 - 結果（この足場）: 最良は MCCT First・5f・`tripleThrow` YES・`diveTurn` YES・`optimizeCT1Falling` YES・turnarounds あり。CB Firstは約5u短く、Simple Tech / Rainbow / Spinless は target高さに届かなかった。midair「None」はすべてエラーになった（`Index 0 out of bounds`）。`hctType`・`vectorAngle` は結果に影響しなかった。
 - 総当たりは、踏み切りを決めてから1回やれば足りる。踏み切りの小さな変化では、最良の設定は入れ替わらなかった。
 
@@ -9311,9 +9321,9 @@ Marioが葉に与える影響（`ratio` = 葉のsensorからMarioまでの距離
 
 **ゲームでの確認** [実行 1.3.0、yuzu]: 葉4枚の角度と速度を約1500F記録し、上の式と一致した。速度の変化は、戻す力を除くと「なし」か「−0.05」（風）だけで、風が当たったFは4.9〜6.4%。
 
-**tree triple（Lost KFR）**
+**Tree Triple（加速三段、Lost KFR）**
 
-KFRの序盤で、毒沼の手前の木に着地し、葉の先の方からTriple Jumpして崖へ渡る技。— [Xiivler「Lost Kingdom KFR TAS progress」（2021-05-19）](https://youtu.be/Is5tx-Itl0Q)
+KFRの序盤で、毒沼の手前の木に着地し、葉の先の方からTriple Jumpして崖へ渡る技。日本語名は「加速三段」。FJ後とSJ後に葉の上で[Jumpfireを2回使う例と実測値](#152-jumpfire)は§15.2を参照。— [Xiivler「Lost Kingdom KFR TAS progress」（2021-05-19）](https://youtu.be/Is5tx-Itl0Q)
 
 - **使う木**: `(2850, 390, 8150)`。KFRのスタート `(6100, 400, 13500)` から約6260 u。使う葉は `LeafB` で、幹からほぼ−X方向へ伸びる（葉の上の `(2674, 1312, 8179)` にMarioを立たせ、`LeafB` だけが下がることを確認）。
 - **風による高さの違い**: 角度0から動き始めて30F以降は、分布がほぼ変わらない。先端の高さは平均 −3 u、98%が約15 uの幅に入る [式による計算]。
@@ -9493,7 +9503,7 @@ RE裏付け: 一致（boot時のGlobalRandomと複数のRandomがsystem tickでs
 
 - seed固定modの正当性について、`.-.-.` は「KFRではreload時のsystem tickがその値だったと仮定できるので正当。any%では問題があるかもしれない」と書いた。
 - seedを固定してもSeaside KFRのscriptの再生は約50%（Intral）。波が低いseedは別の人がbrute forceで探している。
-- Lostのtree tripleでは、最適なseed探しに19時間かかった（wallonice）。Intralは「木が最も高いとき、またはjumpfireが出る範囲で最も低いときがよい」という仮説を出したが、tree zip（§20.10）が使えれば不要になるかもしれない、とも書いた。
+- LostのTree Triple（加速三段）では、最適なseed探しに19時間かかった（wallonice）。Intralは「木が最も高いとき、またはjumpfireが出る範囲で最も低いときがよい」という仮説を出したが、tree zip（§20.10）が使えれば不要になるかもしれない、とも書いた。
 - 差異: `.-.-.` は「stage読み込み時にtickを読んで乱数の値にする」と一般化しているが、GlobalRandomはstage名でseedし直す（§30.2.1）。tickでseedするのは独立の乱数（§30.2.2）。seedを固定するmodが効くのは後者で、どの処理がそれを使うかは個別に確認が要る（潮は§30.1.3）。
 
 ### 30.5 Speedupとの関係
