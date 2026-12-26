@@ -18,7 +18,7 @@ for i,r in enumerate(R):
     rc=sh=='1' and R[i+1][3]=='1' and R[i+1][1]=='0';k=['zl'] if zl=='1' else []
     if b=='1':k.append('b')
     if y=='1' and zl=='1':k.append('y')
-    if RC<f<=TJ+18 and zl!='1':k.append('x')
+    if RC<f<=min(TJ+18,int(os.environ.get('XEND','542'))) and zl!='1':k.append('x') # 下投げの帽子は早めに戻す。戻ってから上投げRCまで13F以上あけないと上投げがSTになる(f2は12FでST)
     k+=DT if rc else RB if sh=='1' else [];k+=['r'] if f in(RC+5,TJ+10) else []
     T.append('1\t'+''.join(z+'\t' for z in k)+'ls(%s)'%ang+('\trs(135)' if f<=RC+4 else ''))
 open('cand/%s_a.tsv'%n,'w').write('\n'.join(T)+'\n')
