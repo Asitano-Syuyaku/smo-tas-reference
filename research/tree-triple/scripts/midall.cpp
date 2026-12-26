@@ -6,6 +6,8 @@
 struct M{double a[4]={236,236,236,236};int b1=385,g2=16,g3=16,rc=26;double r=240;int d1=8;double h1=240,h2=240,h3=240,h4=240;int k2=2,k3=2,gp=30,th=16,b1h=1,b2h=1,tu=14;double hb=235;double dv=240;TailP tl;};
 struct Q{double c=1e6;int rc=0,fj=0,sj=0,tj=0,gp=0,land=0;double hh[3]={};double x=0,y=0,z=0;TailR tr;};
 static const double XT=getenv("XT")?atof(getenv("XT")):-4365;
+struct VP{double c,x,z;};static std::vector<VP> VT=[]{std::vector<VP> v;if(const char*f=getenv("VTAB")){std::ifstream q(f);VP p;while(q>>p.c>>p.x>>p.z)v.push_back(p);}return v;}();
+static double VAL(double x,double z){double b=1e9;for(auto&p:VT)b=std::min(b,p.c+.06*std::max(0.,std::hypot(p.x-x,p.z-z)-2));return b-1117;} // 1117Fとの差。押した後の最速(押すF=636換算)。離れるほど不利にする
 static double TGT=3838; // 今ねらっている踏む位置のz
 static State S0;static input::Pad P0;
 static const double TX=-4380,TZ=3835; // スイッチの中心(6.20の動画の座標表示) // スイッチの床の手前側(後で実測に合わせる)
@@ -32,7 +34,7 @@ static Q go(const kfrgeo::Mesh&m,const M&p,std::vector<Rec>*rec=nullptr){
   for(;L<90&&b.phase==Phase::Jump;L++){w.b=held+L<(j==2?p.b1h:p.b2h);if(j==3&&L+1>p.tu)input::set_polar(w,1.,std::fmod(p.hb-90.+720.,360.));motion::step(b,m,w,bp,pr);bp=w;if(b.contacts.wall){r.c=6000-1000*(j-2)+.5*(j==2?std::hypot(b.p.x+2060,b.p.z-5800):std::hypot(b.p.x+2820,b.p.z-5760))+150;return r;}}
   const auto WP=[&](const State&q){return j==2?.5*std::hypot(q.p.x+2060,q.p.z-5800):.5*std::hypot(q.p.x+2820,q.p.z-5760);}; // 通過点: SJの踏切=ブロックの手前、TJの踏切=ブロックの向こう
   if(b.phase!=Phase::Run||b.p.y<2380||(j==3&&b.p.x>-2680)){r.c=6000-1000*(j-2)+WP(b)+(j==3&&b.p.x>-2680?100:0);return r;}
-  if(j==2){const double dv=std::abs(std::remainder(hn-std::atan2(s.v.x,s.v.z)*57.29577951,360.));if(dv>45){r.c=5600+WP(b)*.2+dv;return r;}} // 崖のふちつかみ: 0〜15度は無し、69・77度で発生(実測)
+  if(j==2){const double dv=std::abs(std::remainder(hn-std::atan2(s.v.x,s.v.z)*57.29577951,360.));if(dv>40){r.c=5600+WP(b)*.2+dv;return r;}} // 崖のふちつかみ: 0〜15度は無し、69・77度で発生(実測)
   int press=std::max(1,L-k);const int H=j==2?p.b1h:p.b2h;for(int i=1;i<press;i++){st(false,true,held++<H,false,i<=L?(j==3&&i>p.tu?p.hb:ha):hn);if(hitE||hitB||(s.phase==Phase::Jump&&s.contacts.wall)){r.c=6000-1000*(j-2)+WP(s)+hitB*.5+(hitE?200:0);return r;}} // k<0 なら着地後に少し歩いてから踏み切る
   st(false,true,true,false,hn);held=1;int n=1;while(!(s.phase==Phase::Jump&&s.jump_stage==j)&&n<8){st(false,true,n<(j==3?p.th:p.b2h),false,hn);n++;held++;}
   if(!(s.phase==Phase::Jump&&s.jump_stage==j)){r.c=5500-1000*(j-2)+D();return r;}
@@ -44,7 +46,7 @@ static Q go(const kfrgeo::Mesh&m,const M&p,std::vector<Rec>*rec=nullptr){
   if(s.phase==Phase::Rolling||s.phase==Phase::Run){if(s.p.y<3149)break;r.land=F();r.x=s.p.x;r.y=s.p.y;r.z=s.p.z;const double h=std::hypot(s.v.x,s.v.z);
    if(s.phase!=Phase::Rolling){r.land=0;r.c=1000+F();return r;} // Rollにつながらない着地は不可
    if(ap<3130.5){r.c=995+(3131-ap)*.1;r.land=0;return r;} /* 最高点3129は失敗、3131は成功 */{TailP q=p.tl;q.b2=99;r.tr=tail(m,sb,pb,q,rec!=nullptr);} /* 2回目のBoost直後のRCは実際には出ない(ta1,y2,y3) */if(!r.tr.ok){r.c=700+std::min(290.,r.tr.miss*.05);return r;}
-   r.c=r.tr.press+(r.tr.z>TGT?.12:.03)*std::max(0.,std::abs(r.tr.z-TGT)-3)+.05*std::max(0.,std::abs(r.tr.x-XT)-22)+.004*(p.th+p.b1h+p.b2h);return r;}
+   r.c=r.tr.press+.004*(p.th+p.b1h+p.b2h)+(VT.empty()?(r.tr.z>TGT?.12:.03)*std::max(0.,std::abs(r.tr.z-TGT)-3)+.05*std::max(0.,std::abs(r.tr.x-XT)-22):VAL(r.tr.x,r.tr.z));return r;}
   if(s.phase!=Phase::HeadSlid&&s.phase!=Phase::HipDrop)break;}
  r.x=s.p.x;r.y=s.p.y;r.z=s.p.z;r.c=2000+D()+std::max(0.,3150-s.p.y)*.5;return r;}
 static void sh(const M&p,const Q&r){printf("%.3f | %.4f %.4f %.4f %.4f %d %d %d %d %.4f %d %.4f %.4f %.4f %.4f %d %d %d %.4f %d %d %d %d %.4f %d %d %d %d %d %.3f %.3f %.3f %.3f | RC%d FJ%d SJ%d TJ%d h %.1f %.1f GP%d 着地%d (%.0f,%.0f,%.0f) 触れる%d 押す%d 踏む %.1f %.1f 進行%.1f\n",r.c,p.a[0],p.a[1],p.a[2],p.a[3],p.b1,p.g2,p.g3,p.rc,p.r,p.d1,p.h1,p.h2,p.h3,p.h4,p.k2,p.k3,p.gp,p.dv,p.th,p.b1h,p.b2h,p.tu,p.hb,p.tl.b1,p.tl.b2,p.tl.t,p.tl.j,p.tl.bd,p.tl.r1,p.tl.r2,p.tl.th,p.tl.h,r.rc,r.fj,r.sj,r.tj,r.hh[0],r.hh[1],r.gp,r.land,r.x,r.y,r.z,r.tr.touch,r.tr.press,r.tr.x,r.tr.z,r.tr.dir);fflush(stdout);}

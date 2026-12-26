@@ -3,7 +3,7 @@
 #include "search_lib.inc"
 #include <map>
 struct A{double x=-4379,z=3838,h0=184,a1=177,a2=168,a3=183,d=51,a4=75,a5=27,a6=45,a7=45;int n1=20,n2=26,m=6;};
-struct B{double c=1e6;int land=0,vault=0,cb=0,wall=0,N=0,t=0;double H=0,x=0,cby=0,vd=0;bool coin=false;int w=0;};
+struct B{double c=1e6;int land=0,vault=0,cb=0,wall=0,N=0,t=0;double H=0,x=0,cby=0,vd=0,cd=0;bool coin=false;int w=0;};
 static input::Pad pd(double ang,bool st=true,bool y=false,bool zl=false,bool b=false){input::Pad w{};w.mode=input::StickMode::Absolute;w.y=y;w.zl=zl;w.b=b;if(st)input::set_polar(w,1.,std::fmod(ang-90.+720.,360.));return w;}
 static State mk(double x,double y,double z,double f,int F){State s=motion::initial(pr);s.p={x,y,z};s.facing=f;s.pose=kfrjump::yawPose(f);s.frame=F+297;s.contacts={};s.cappy.active=false;s.cappy.catch_timer=0;return s;}
 static void jump(State&s,double vy,double cap,double h,bool g1){const double a=s.facing*.0174532925;s.phase=Phase::Jump;s.phase_age=1;s.air_steps=1;s.jump_stage=1;s.extend=false;s.cap_bounce_jump=g1;s.cap_return_jump=false;s.countable=false;s.chain=0;s.axis={std::sin(a),0,std::cos(a)};s.cap=cap;s.v={std::sin(a)*h,vy,std::cos(a)*h};s.omega=0;s.has_prev_stick=false;s.last_turn_sign=0;s.turn_history={};s.contacts={};s.jump_buffer=0;}
@@ -29,7 +29,7 @@ static B sim(const kfrgeo::Mesh&m,const A&p,std::vector<Rec>*rec=nullptr){
  const double dd=p.d*.0174532925;x+=20.5*std::sin(dd);z+=20.5*std::cos(dd); // 反転(0.5)とRollの1F目(20)
  const double vd=std::sqrt((x-cx)*(x-cx)+(z-cz)*(z-cz)+(3940-cy)*(3940-cy));r.vd=vd;if(vd>139.5){r.c=4000+vd;return r;} // Vaultできる距離(実測 138.4で成功、144.7で失敗)
  {const int f=L+4;s=mk(x,3900,z,p.d,f);jump(s,32.,20.,20.,true);pv=pd(p.d);}r.vault=L+5;
- for(int i=0;i<p.n2;i++)st(pd(p.d));
+ for(int i=0;i<p.n2;i++){st(pd(p.d));if(i==13)r.cd=std::sqrt((s.p.x-cx)*(s.p.x-cx)+(s.p.y-cy)*(s.p.y-cy)+(s.p.z-cz)*(s.p.z-cz));} // 帽子はVaultの15F後に戻り始める。そのときの距離
  if(s.phase!=Phase::Jump||s.contacts.wall){r.c=3500;return r;}
  const double tx0=s.p.x,tz0=s.p.z;st(pd(p.a4,true,true));if(s.phase!=Phase::SpinCap)return r;const double ts_x=s.p.x,ts_y=s.p.y,ts_z=s.p.z;   // TT(状態の開始F)
  st(pd(p.a4));const double far=std::fmod(p.a4-140+360,360);for(int i=0;i<2;i++){st(pd(s.facing>p.a5+12?far:p.a5));}   // 急旋回
@@ -88,16 +88,16 @@ static void joinG(const kfrgeo::Mesh&m,const J&j,JR&r,bool strict=true){ // r.b 
  const double y=r.b.H+2136;if(y>6880){r.c=1900+(y-6880);return;}if(r.b.x<-3698.5){r.c=1900-3698.5-r.b.x;return;}if(r.b.x>-3580){r.c=1950;return;}
  GoalP p=j.g;p.x=r.b.x;p.y=y;r.g=gsim(m,p);const double base=r.b.wall+210+PD(j.a);
  if(!r.g.ok){r.c=base+200+std::min(800.,r.g.near)*.3;return;}double c=base+r.g.goal-1+r.g.frac;
- if(strict){double bad=0;for(double dx:{-1.5,1.5}){GoalP q=p;q.x+=dx;auto z=gsim(m,q);if(!z.ok)bad+=1;}for(double df:{-.7,.7}){GoalP q=p;q.f1+=df;auto z=gsim(m,q);if(!z.ok)bad+=1;}c+=bad*.4;}
+ if(strict){double bad=0;if(getenv("SAFE")){A p2=j.a;p2.z+=2.2;B b2=sim(m,p2);if(b2.land!=r.b.land)bad+=3;static const double CD=getenv("CDMAX")?atof(getenv("CDMAX")):1e9;if(j.a.n2==26&&r.b.cd>CD)bad+=1.5+(r.b.cd-CD)*.1;} /* 足場の縁に3.5 uの余裕(実測 c2 は数u足りず) */for(double dx:{-1.5,1.5}){GoalP q=p;q.x+=dx;auto z=gsim(m,q);if(!z.ok)bad+=1;}for(double df:{-.7,.7}){GoalP q=p;q.f1+=df;auto z=gsim(m,q);if(!z.ok)bad+=1;}c+=bad*.4;}
  r.c=c;}
 static void outJ(const J&j,const JR&r){auto&p=j.a;auto&q=j.g;printf("%.3f | %.3f %.3f %.2f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %d %d %d | %d %d %.2f %.2f %.2f %.2f %d %d | 着地%d Vault%d(%.0f) CB%d y%.0f 壁%d 高さ%.0f x%.1f %s | upwarp%d Roll%d ゴール%d 向き%.1f\n",r.c,p.x,p.z,p.h0,p.a1,p.a2,p.a3,p.d,p.a4,p.a5,p.a6,p.a7,p.n1,p.n2,p.m,q.t,q.w,q.f1,q.c4,q.d,q.g,q.b1,q.b2,r.b.land,r.b.vault,r.b.vd,r.b.cb,r.b.cby,r.b.wall,r.b.H,r.b.x,r.b.coin?"コイン":"柱",r.b.wall+210+r.g.up,r.b.wall+210+r.g.land,r.b.wall+210+r.g.goal,r.g.ang);fflush(stdout);}
 static bool rdJ(const std::string&l,J&j){auto i=l.find('|');if(i==std::string::npos)return false;auto k=l.find('|',i+1);if(k==std::string::npos)return false;std::istringstream q(l.substr(k+1));auto&p=j.g;return rdA(l,j.a)&&bool(q>>p.t>>p.w>>p.f1>>p.c4>>p.d>>p.g>>p.b1>>p.b2);}
 int main(int c,char**v){auto m=kfrgeo::Mesh::load(v[1]);rdL("last_w0.txt",0);rdL("last_w1.txt",1);pr.position={6100,400,13500};pr.facing=pr.normal_up_world_deg=199.17;for(int j=0;j<3;j++)m.rotateLeaf(j,0);m.setPrev();if(getenv("SR"))SR=atof(getenv("SR"));
- if(std::string(v[2])=="dump"){J j;rdJ(v[3],j);JR r;r.b=sim(m,j.a);joinG(m,j,r);outJ(j,r);return 0;}
+ if(std::string(v[2])=="dump"){J j;rdJ(v[3],j);JR r;std::vector<Rec> R;r.b=sim(m,j.a,&R);joinG(m,j,r);outJ(j,r);for(auto&w:R)if(w.f==r.b.land)printf("着地の向き %.1f 帽子との距離 %.1f\n",w.s.facing,r.b.cd);return 0;}
  std::mt19937 g(atoi(v[2])*7919+5);double sec=atof(v[3]);std::normal_distribution<double> N;std::uniform_real_distribution<double> U;auto ir=[&](int a,int b){return std::uniform_int_distribution<int>(a,b)(g);};
  std::vector<J> init;if(c>4){std::ifstream q(v[4]);std::string l;J p;while(getline(q,l))if(rdJ(l,p))init.push_back(p);}
  auto t0=std::chrono::steady_clock::now();auto el=[&]{return std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();};long ev=0;
- auto fix=[&](J&j){A&p=j.a;static const char*FXS=getenv("FIX");static double fxv[3];static const bool FX=FXS&&std::sscanf(FXS,"%lf,%lf,%lf",fxv,fxv+1,fxv+2)==3;if(FX){p.x=fxv[0];p.z=fxv[1];p.h0=fxv[2];}double dx=p.x-SX,dz=p.z-SZ,q=std::hypot(dx,dz);if(q>SR){p.x=SX+dx*SR/q;p.z=SZ+dz*SR/q;}static const double ZM=getenv("ZMIN")?atof(getenv("ZMIN")):0;if(ZM>0){static const double ZW=getenv("ZW")?atof(getenv("ZW")):24.;p.z=std::clamp(p.z,ZM,ZM+ZW);}{static const char*xt=getenv("XT");static const double XC=xt?atof(xt):0;if(xt)p.x=std::clamp(p.x,XC-22.,XC+22.);}p.a5=std::clamp(p.a5,p.a4-60,p.a4+10);p.n1=std::clamp(p.n1,12,27);p.n2=std::clamp(p.n2,26,34);p.m=std::clamp(p.m,1,30);
+ auto fix=[&](J&j){A&p=j.a;static const char*FXS=getenv("FIX");static double fxv[3];static const bool FX=FXS&&std::sscanf(FXS,"%lf,%lf,%lf",fxv,fxv+1,fxv+2)==3;if(FX){p.x=fxv[0];p.z=fxv[1];p.h0=fxv[2];}double dx=p.x-SX,dz=p.z-SZ,q=std::hypot(dx,dz);if(q>SR){p.x=SX+dx*SR/q;p.z=SZ+dz*SR/q;}static const bool SF=getenv("SAFE");static const double DMX=getenv("DMX")?atof(getenv("DMX")):52;if(SF)p.d=std::clamp(p.d,48.,DMX);static const double ZM=getenv("ZMIN")?atof(getenv("ZMIN")):0;if(ZM>0){static const double ZW=getenv("ZW")?atof(getenv("ZW")):24.;p.z=std::clamp(p.z,ZM,ZM+ZW);}{static const char*xt=getenv("XT");static const double XC=xt?atof(xt):0;if(xt)p.x=std::clamp(p.x,XC-22.,XC+22.);}p.a5=std::clamp(p.a5,p.a4-60,p.a4+10);p.n1=std::clamp(p.n1,12,27);p.n2=std::clamp(p.n2,26,34);p.m=std::clamp(p.m,1,30);
   GoalP&k=j.g;k.t=std::clamp(k.t,1,8);k.w=std::clamp(k.w,9,12);k.f1=std::clamp(k.f1,75.6,80.8);k.c4=std::clamp(k.c4,30.,80.);k.b1=std::clamp(k.b1,8,45);k.b2=std::clamp(k.b2,k.b1+15,k.b1+40); /* 最短15F: 実測 s15 */};
  while(el()<sec){J x;JR rx;if(!init.empty()&&U(g)<.7)x=init[ir(0,init.size()-1)];else{x.a.x=SX+N(g)*70+50;x.a.z=SZ+N(g)*70-80;x.a.h0=184+N(g)*8;x.a.a1=178+N(g)*8;x.a.a2=168+N(g)*10;x.a.a3=182+N(g)*8;x.a.d=50+N(g)*6;x.a.a4=80+N(g)*8;x.a.a5=32+N(g)*12;x.a.a6=90+N(g)*30;x.a.a7=20+N(g)*25;x.a.n1=ir(17,22);x.a.n2=26;x.a.m=ir(4,15);x.g.d=40+N(g)*20;x.g.g=45+N(g)*20;x.g.f1=78;}
   fix(x);rx.b=sim(m,x.a);joinG(m,x,rx,false);J b=x;JR rb=rx;const int IT=2500;for(int i=0;i<IT&&el()<sec;i++){double q=i/double(IT),w=std::pow(.03,q),T=30*std::pow(.002,q);J u=x;const bool up=rx.b.wall==0||U(g)<.6;A&a=u.a;GoalP&k=u.g;int n=ir(1,3);

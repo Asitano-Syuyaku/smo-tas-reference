@@ -5616,6 +5616,8 @@ alongVectorNormalH(v, n_old, n_new):
 
 元ソース: [滝の国のwatch抜粋（7・8はB保持の比較、8-QTは調整後）](research/qt-roll/cascade.csv)
 
+**葉の上のJumpfireと、踏切の頭打ち** [実行log 1.3.0] / [計算]: 失われた国のtree triple（`ClashWorldHomeStage` のノコノコレース）の実測。縦16.5・水平23.4で上昇中に葉へ当たると、次のRunの1F目は縦16.6・水平21.2（合計27.0）で、縦の速さが残る。ただし次のJumpの水平初速は24で頭打ちになるので、24を超えた分は踏み切ると失われる。Jumpfireの得は「坂で落ちるはずの初速を24近くに保てる」ことにある。同じ条件の計算では、有効なら次の2回の初速が23.9 / 24.0、無効なら22.0 / 22.4〜23.0で、着地は約5F違った。— 元データ: [research/tree-triple](research/tree-triple/README.md)
+
 ### 15.3 variants / Discord shorthand
 
 Discord logでは `SJF / DJF / TJF / CRJF / RCJF` 等の略号が使われるほか、Vaultfire / Divefireが区別される。**これらの略号の正式な展開形は手元Wiki abbreviation listにないため、この資料では推測して固定しない**。名称が確認できるまではraw Discord labelとして扱う。

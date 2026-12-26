@@ -7,7 +7,7 @@ g=lambda k:int(re.search(k+r'(\d+)',l)[1]);land,V,cb,wall=g('着地'),g('Vault')
 def add(a,b,k='',ang=None):
     if b>=a:H.append('%d-%d:%s%s'%(a+s,b+s,k,'@'+ang if ang else ''))
 C=744+n1;T=V+n2;fac=float(sys.argv[5]) if len(sys.argv)>5 else 178.
-add(637,C-9,'y');add(743,743,'b');add(744,C-1,ang=f(a1));add(C,C+2,ang=f(a2));add(C+3,C+11,ang=f(a3));add(C-4,C-4,'dr');add(C+1,C+9,'y');add(C+10,C+10,'zl');add(C+11,T-12,'y');add(C+11,C+11,'zl')
+add(637,C-9-int(os.environ.get('RET','3')),'y');add(743,743,'b');add(744,C-1,ang=f(a1));add(C,C+2,ang=f(a2));add(C+3,C+11,ang=f(a3));add(C-int(os.environ.get('LEAD','1')),C-int(os.environ.get('LEAD','1')),'dr');add(C+1,C+9,'y');add(C+10,C+10,'zl');add(C+11,T-12-int(os.environ.get('YE','3')),'y');add(C+11,C+11,'zl')
 add(C+12,land,ang='|'.join(f(fac+k) for k in(-90,0,90)));add(land+3,land+4,'zl');add(land+4,land+4,'x');add(land+2,T-3,ang=f(d));add(T-7,T-7,'dr');add(T-2,T+1,ang=f(a4))
 far=f(a4-140);add(T+2,T+2,ang=far);add(T+3,T+3,ang=far if a4-25>a5+12 else f(a5));add(T+4,cb,ang=f(a5));add(T+4,T+5,'zl');add(T+5,T+27,'y')
 B=wall+1;e=max(cb+m+1,B-4);add(cb+1,cb+m,ang=f(a6));add(cb+m+1,e,ang=f(a7));add(e+1,B+1,ang='15')
