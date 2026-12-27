@@ -1422,6 +1422,10 @@ LJ前coyote（§3.5）はRun 4 + Squat 4 [Game code 1.0.0]。DirectRollingの全
 
 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.1（Squat → LongJump）・§2.2（LongJump / `tryChangeNerveFromAir`）・§4 / [LunaKit RE `re-batch2/player-physics/layout_and_frame.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/layout_and_frame.md) §2.1（ContinuousLongJump の毎frame update） / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
+[Game code 1.3.0] RE裏付け: 一致（`PlayerJudgeWallHitDown` の角度判定）。Diveの激突でも、壁の法線を水平にして、Marioの姿勢を直立に戻したときの前向きの逆と比べる。移動方向と体の前向きが違えば、進入速度だけからは判定できない。1.3.0でもしきい値は `CollisionHitDownAngleH` の既定値55°で、55°ちょうどを含む。[romfs 1.3.0] 手元の通常用データには `PlayerConst.byml` による上書きがない。激突後の速度は§7.6。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/tools/smo_physics/examples/blind/watch.csv)
+
 ### 3.11 Backflip / Sideflip
 
 [Game code 1.0.0]（`PlayerStateJump` の種別、Squat / Run stateのJump判定）。両方とも `Jump` stateの特殊種別で、hold延長なし（初frameから重力）。
@@ -2417,6 +2421,12 @@ Facing = 入力方向へ最大 ω 度だけ回す（行き過ぎない）
 
 上の毎frameの式は、作業ブランチの読みと1.0.0 decompileが一致する（`ω ≥ k·Limit` は `≥`、逆回しは境界 `δ ≥ max` で0、回し続けは `δ̄ > 10` か `δ > 3`、70°で履歴を消す判定は `cos 70° = 0.342`）。傾き85°超の処理が空中だけなのは、設定 `_89` が空中で立つためと推定 [Game code推定]。95° + `δ̄ ≤ 1` の判定はRunでも同じで、Brake / Pivotの入口になる（§3.11）。
 
+[Game code 1.3.0] RE裏付け: 一致（傾きによる目標方向の切り替え）。空中の設定で `dot(up, 真上) < 0.087155744`（約85°を超える傾き）なら、入力がある間は旋回の目標を直接stick方向に置き、角速度に上限の25°/Fを代入する。目標までの角度が25°を超えていても、目標はそのFに切り替わる。姿勢の補間は別に進む（§17.2）。
+
+§10.4の1.0.0参考走で「689〜692はyawが毎frame 25°」とあるのはCT前。アニメの骨が逆さでも、この判定に使う体のupまで傾いているとは限らない。通常のQuickturnでも25°/Fになるため、yawだけではどちらが働いたか決められない [要再検証]。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+
 ---
 
 ## 7. Spinning / Spin Jump / Spindrill / Spinpound
@@ -2678,6 +2688,12 @@ GPJとGP Rollを同じframeに入れるとGPJ。これより前に、強制slope
 
 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.1（Wait中のGP着地cancel）・§2.2（HipDrop / `tryChangeNerveFromAir`）・§4 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv)
 
+**空中CTからのGP**　[実行log 1.3.0] RE裏付け: 一致（通常重力での停止と落下）。`fsR3` はF711に `HipD` と表示され、F712〜736の25Fは速度が全成分0。F737から接触までvYは−45で一定だった。空中CTのGP受付前にZLを押すと、その入力は無視される。押し続けても新たな押下にならないため、受付後に押し直す必要がある。TT成功例の時刻は§10.4。
+
+**Diveの激突**　[実行log 1.3.0] §3.10の角度判定で激突した `c1` では、F773の水平速度 (−17.70, −9.31) がF774に (1.77, 0.93) となった。直前の水平速度と逆向きに速さ2、上へ12で跳ね返る。無入力では次のFからvYが毎F 0.95減り、F779で7.25。保存された激突後6Fがこの式と合う。入力から再計算した接触角は51.74°で55°以内。壁法線と姿勢の直接計測、F780以降の軌道は [要再検証]。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/tools/smo_physics/examples/blind/watch.csv)
+
 ### 7.7 Wall Slide / Wall Jump / Ledge Grab
 
 [Game code 1.0.0]（`PlayerStateWallAir` / `PlayerJudgeWallKeep` / `PlayerJudgeWallCatch` 等、Matching decomp部分）。数値はPlayerConst既定値。
@@ -2924,6 +2940,14 @@ Wiki（§10.3.1）の「landing・poleでreset、ledgeではresetされない、
 
 元ソース: [LunaKit RE `re-batch2/player-physics/states.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/states.md) §2.2（WallAir）・§4 / [LunaKit RE `re-batch2/player-physics/PlayerConst_table.tsv`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/PlayerConst_table.tsv) / [LunaKit RE `re-batch2/player-physics/teleport.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/player-physics/teleport.md) §1（`PlayerWallActionHistory::reset`）
 
+**張り出した岩の下でのWall Slide**　[実行log 1.3.0] RE裏付け: 差異（「上昇中はwall slideに入らない」の適用範囲）。下降が必要なのは開始を判定する瞬間。上昇中に天井扱いの岩と壁に当たると、天井でvYが0に戻り、重力で負になってから壁すべりを判定する。この順で計算すると、`dss-773` のF730でvYが+5、F731で既に壁すべりという動きを再現できる。F731の記録には壁に押し付ける速度も入る。直前が+7だった参考走は別の版（1.0.0）。
+
+[Game code 1.3.0] 壁すべりの開始時には、当たり判定を一度小さくして現在の姿勢で置き直す（§8.1と同じ処理）。[実行log 1.3.0] RE裏付け: 一致（Wall Jumpの時刻と初速）。開始FにAを押すと2F後に蹴った（F738→740、F731→733）。上向きの初速23から重力0.95を引いて22.05。水平は壁に向いた体の後ろへ8.6の設定で、後者の水平成分の合成は約8.56 u/F。壁すべりに入ったFのAはCap Catch Popより壁キックが優先される（§8.8）。
+
+[Game code 1.3.0] 通常重力の既定値は `WallKeepFrame` 3（step 0〜3の4Fは下へ滑らない）、`WallJumpInvalidateInputFrame` 25（キック後のstick操作を25F無効にする）。[実行log 1.3.0] 途中でCTを始めると入力が再び効く。キックせず離れた場合は離脱点から160 u以上下がるまで再び滑れない条件を使う。早く蹴ってCTする走りだけでは、4F・25Fの終端と160 uの境界は実測で確かめられない。離脱後の落下には水平に最大0.5 u/Fの差が残る [要再検証]。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [壁すべりから着地まで](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/dss-773.csv) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+
 ---
 
 ## 8. Cappy / Cap Throw / Homing
@@ -3143,6 +3167,10 @@ if (isThrowTypeLeftRight(dirSingle)) {                     // 片手の振りで
 ```
 
 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §2.1–§2.2・§2.4（`HackCap::startThrow` へ渡す値）
+
+[Game code 1.3.0] RE裏付け: 一致（片手投げの横ずれ）。通常の前投げでは距離を `d`、そのFの移動距離を `v` とすると、`S(d) = 40 sin(π min(d/500, 1))`。通常の片手入力では振りの横成分が正なら符号は−1、それ以外は+1。最初のFは距離だけ進め、その次から `S(d+v) − S(d)` に投げ始めに決めた左右の符号を掛け、カーブ角に応じた方向へ加える。壁に沿って向きを変えた後は横ずれを加えない（§8.4）。[要再検証] 発射位置と停止位置を照合した走りはあるが、左右・角度別の全軌道は未照合。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
 
 #### 効果（距離・時間・用途）
 
@@ -3464,6 +3492,12 @@ bool isEnableAppendAttack() {
 
 元ソース: [`isEnableAppendAttack` L2–L42](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L2-L42) / [master `NerveStateBase.h` L12–L23（`mIsDead` の既定値 true）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Nerve/NerveStateBase.h#L12-L23) / [LunaKit RE `HackCap.s`（`tryAppendAttack` を呼ぶのは `exeThrowBrake` L10046・`exeThrowRollingBrake` L12360・`exeThrowStay` L12471）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch2/hackcap/s/HackCap.s#L10227-L10240)
 
+**通常の前投げの発射位置**　[Game code 1.3.0] RE裏付け: 一致（空中CTの位置補正）。Marioの足元から、その時点で戻し終えていないSkewを引き、上へ70 u移した点を基準にする。TTの発射時は引く量が `0.7D`（§17.2）。§8.4の発射前の判定を通れば、そこから投げ方向へ150 u先に現れ、同じFに移動する。[romfs 1.3.0] 通常は1・2投目が32、3投目が64 u/F。到達距離500 u、減速10段。
+
+[Game code 1.3.0] 地形との衝突にはMarioと同じ仕組みの `PlayerColliderHackCap` を使う。球は1個で、中心はCappyの原点から上へ10 u、半径は60 u。発射時に半径20 uで置き直してから通常の大きさに戻す。§10.2の踏みつけや受け取り用のsensorとは中心も用途も異なる。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
+
 ### 8.2 Cap Throw frame table
 
 | Throw | Fully Thrown | Max Length | Home-able | Jump/GP可能 | Ground throw anim | Hook→Falling | Floatiness | Horizontal lost |
@@ -3543,6 +3577,10 @@ return SpinCapThrowFrame /*地上*/;  // 空中 SpinCapThrowFrameAir / 水中 Sp
 
 元ソース: [LunaKit RE `re-batch/player-input/CapThrow.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/CapThrow.md) §1（先行入力）・§2.1（連続カウント）・§2.3（投げフレーム） / [LunaKit RE `re-batch/player-input/TAS-quickref.md`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/0d3eb30/research/re/re-batch/player-input/TAS-quickref.md) §1・§4
 
+[実行log 1.3.0] RE裏付け: 一致（空中のボタン投げとTTの発射step）。受け取りから10F以内に次の投げが始まると連続扱いになる。F707に投げた例では、受け取りが約F703なら3投目で2F後に発射、約F696なら約11F経っていて1投目に戻り、発射まで約8Fかかった。3投目の次は1投目に戻る。[Game code 1.3.0] 空中の発射stepの既定値も表と同じで、ボタン1投目は8、2投目は7、3投目は2。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+
 ### 8.3 Rocket Flower中のCap Throw
 
 | Throw | Fully Thrown | Max Length |
@@ -3600,6 +3638,12 @@ Wiki の「perpendicular から30°以内で wall stop、通常より早く full
 
 
 元ソース: [HackCap.cpp L257–296（`tryReflectThrow`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L257-L296) / [L3356–3411（`tryCollideWallReaction`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L3356-L3411) / [L5397–5441（`stayWallHit`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L5397-L5441) / [L1698–1793（`exeThrow` / `exeThrowBrake` からの呼び出し）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L1698-L1793) / [L3085–3119（`addCurveOffset`、基準距離0で横ずれなし）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L3085-L3119)
+
+[Game code 1.3.0] **発射前**は§8.1の基準点から5 u後ろを起点に、投げ方向へ210 uの線分を調べる。面の単位法線と真上の内積の**絶対値**が0.34202015未満なら壁。途中に壁があると発射できず戻る。床・天井では方向を修正して再判定する処理があるが、発射に至る条件は [要再検証]。
+
+**発射後**　[Game code 1.3.0] RE裏付け: 一致（通常の壁の面と30°の境界）。三角形の面に当たったFだけ、投げ方向と正規化した水平法線の内積の絶対値を比べる。cos 30°以上なら即座に `ThrowStay`、未満なら壁沿いに向きを変える。辺・頂点だけに触れたFは押し出されながら飛び続ける。[実行log 1.3.0] 面の境目では、計算で停止しても実際には滑った例が2本ある [要再検証]。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ### 8.5 Edge CT / Ground Pound timing
 
@@ -3740,6 +3784,10 @@ AirMoveControl.setup(SpinAirSpeedMax 7, 7, 0, CapCatchPopPower 10, CapCatchPopGr
 - Pop の途中で別の judge（中身未確認）が立てば別のnerveへ、走れる角度の床に着地すれば `setNerveOnGround`。
 
 元ソース: [re100_all.c `PlayerJudgeCapCatchPop::judge`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L5835-L5858) / [bulk `PlayerActorHakoniwa::exeCapCatchPop`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L34911-L34957) / [bulk `PlayerStateCapCatchPop::exePop`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L67004-L67048) / [re100_all.c `PlayerActionAirMoveControl::setup`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L43-L190)
+
+[実行log 1.3.0] RE裏付け: 一致（Cap Catch Popの上昇と終了）。空中で上記の条件を満たし、受け取りから10F以内にAを押した例では、壁すべり中を除いてPopになった。`pop734` はF734に `CapC` と表示され、F735にvYが9.2（10−0.8）、以後毎F 0.8ずつ減り、開始から31F後のF765に `Fall`。[Game code 1.3.0] 初速10・重力0.8は通常の既定値で、終了にはstep 30以上が必要。[実行log 1.3.0] 約31Fの間は投げで中断できなかったとの走行記録があるが、投げを受け付け始める正確なFは [要再検証]。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/tools/smo_physics/examples/blind/watch.csv) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ### 8.9 Cap Return Jump (CRJ)
 
@@ -4510,12 +4558,20 @@ Cappy 側の受け付け（1P）:
 
 元ソース: [bulk `PlayerActorHakoniwa::attackSensor`（Foot / Body・Head の経路、`isSpinAttackAir`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L37600-L37830) / [bulk `rs::isEnableSendTrampleMsg`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L102619-L102659) / [re100_all.c `PlayerStateSpinCap::isSpinAttackAir`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9214-L9233) / [bulk `HackCap::receiveMsg`（`CapTouchJump` と `CapTrample` / `CapHipDrop` の分岐）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L24650-L24898) / [bulk `isEnableCapTouchJumpInput`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L24917-L24962) / [bulk `HackCapStateThrowStay::isHomingPlayerJump` / `isEnableKeepStayTouchJump`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L26311-L26355) / [master separateVectorHV（MathUtil.cpp L621）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/lib/al/Library/Math/MathUtil.cpp#L621-L630)
 
+[実行log 1.3.0] RE裏付け: 一致（Body → Catchの距離と成否）。滝の国のTTで、GP中のF712にBodyとCatchの中心間距離を求めると、左右の斜め投げは130.98 uで成功、Y投げは155.83 uで失敗した。足からの判定に使う仰角はそれぞれ11.14°と14.65°で、どちらも20°を超えない。したがって成功例は150 u未満で触れるBody経由と考えられる。送信したmessageの種類は直接記録していない [要再検証]。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
+
 ### 10.3 代表vertical / horizontal
 
 - Normal CB: vY **24**、height **300u**、horizontal forward cap **24**、fully vectored total約**33.94**。
 - Dive CB: vY **21**、height **231u**、forward cap **16**、fully vectored total約**22.63**。
 - GP CB: vY **33.5**、height **390.5u**、forward cap **14**、fully vectored total約**19.80**。
 - 2P CB: vY **25**、height **325u**、initial horizontal cap **24**。Dive中に2P JumpならDive CBになる。
+
+[実行log 1.3.0] RE裏付け: 一致（通常CBのvY 24）。[Game code 1.3.0] 通常CBの初速25と重力1は `TrampleHighJumpPower` と `TrampleHighGravity` の既定値に一致する。最初のFにも重力を引くため、記録は24、23、…となる。GPの停止中から跳ねると直前の水平速度が0なので、体の前向きを基準に0から加速する。右手の斜め投げでは水平の速さがF712〜714に0 → 約0.47 → 約0.94 u/Fとなった。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
 
 ### 10.3.1 Refresh flags
 
@@ -4698,6 +4754,12 @@ GP を入れた frame の処理で vY がちょうど 24 になっているの�
 動画（Xiivler 2024-06-21）は、小 jump からで skew が無いのに CB している。動画の overlay を 1 frame ずつ読むと、CT 中の Y・vY（毎frame −0.3）、GP に入る frame（SpinCap (8) の次、Y 10139.5）に加えて、SpinCap (7) から向いている方へ stick を入れた水平速度 0.5 → 1.0 → 1.5 まで、上の再現（壁から 60〜300u）とすべて一致させても CB は出なかった [実測 1.0.0]。Xiivler は当時 custom stage で試していたと書いている [Discord 2024-07-12]。動画の stage と見られる custom の `BikeSteelExStageMap`（Y 10000 の床、X −47000）に同じ位置から入れても、Y・Z・速度は動画と小数点まで一致したが CB は出なかった。GP に入った frame の Cappy は (−47000, 10206.2, −7060)、つまり Mario の 70u 上・148u 前で、Foot（Y 10179.5）は Trample（Y 10226.2）より約 47u 下にある [実測 1.0.0]。服装も動画と同じ（白い帽子と緑の甲羅）にして 4 通り流し直したが、結果は変わらなかった [実測 1.0.0]。overlay と地形と服装をそろえても再現しないので、この時点では動画の CB が何で起きているかは分からなかった。Mario の高さは上の再現と完全に一致するので、動画では Cappy が少なくとも 50u 低く出ているか、Mario が高い位置にいる理由がほかにあるはずだが、当時は未解決だった。§10.4.1 の Body → Catch の検証を参照。Discord では「slant shirane」（Xiivler 2026-03、Bela 2026-10）という語も使われているが、定義は書かれていない。
 
 この資料では名称が見つかるまで**偽シラネ**と呼ぶ。
+
+**滝の国のTTでの2通りの成立例**　[実行log 1.3.0] 295°への斜め投げではF708に空中CTに入り、3F目のF710でCappyが壁に止まった。F711（CT+3）にGPへ移り、F712に速度が0になった次のF713でvY 24。CT中に跳ねず、GPの攻撃が始まる前に通常CBになる（§10.2.1）。250°では発射前の線分が壁に当たり、斜め投げが手元に戻った（§8.4）。
+
+一方、投げ入力をF705に早めた走りではSkewで上に約158 uずれ、GPで戻し切らなかった分だけMarioがCappyより高くなる。足元のYが約1865で静止し、F711にvY 24となった。同じ足場へ向かった別の2走（dss-773、dss-773b）を入力から再計算すると、足の中心はTrampleの中心より約65.25 u上。Footだけが条件を満たし、BodyとHeadは届かない。Foot → Trample経由と考えられるが、実際のmessageは [要再検証]。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 #### 10.4.1 小ジャンプ型の再現（MCCT・2投目・通常ボタン）
 
@@ -6150,6 +6212,21 @@ RE裏付け: 一致（位置補正の1/10 linear・first frameから・10 frame�
 - Marioの当たり判定の形（足の矢印・体の球など）は**Marioの位置を中心に、姿勢の行列で回して**置かれる。姿勢が大きく傾く・逆さになると、ふだん位置より上にある体の形が横や下へ回る。
 - `PlayerCollider` が持ち越す状態は、前回の位置・大きさ・姿勢・接触結果だけで、**複数frameにわたって量を減らしていく値は無い**。したがって§17.2の「1/10ずつlinearに減る」位置補正と「残り差の約10%/frを戻す」回転の戻りは、衝突処理ではなく姿勢・model側の処理である。[Game code 1.0.0] その処理は空中CT（`PlayerStateSpinCap::updateSpinAirNerve`）の位置のずらしと10 frameの戻し、および空中移動（`PlayerActionAirMoveControl::update`）の姿勢の補間である（上の「CTの最初のframeの姿勢と位置」）。
 - Marioが姿勢として渡す行列がactorのものかmodelのものかは [未RE]（KaronWingのcaptureはactorのbase行列を渡す）。→ actorの仮想関数の同じ位置（KaronWingの `getBaseMtx` と同じ）から取るので actor の base 行列と考えられる [Game code推定]（§20.9）。Hit sensor（攻撃・体の判定）は衝突とは別の仕組みで、今回の範囲外。
+
+**Jump3から空中CTに移るときの姿勢**　[Game code 1.3.0] RE裏付け: 一致（最初から毎F `D/10` を戻す処理）。逆さなどで骨の傾きによる位置補正が入った空中CTをGPで終えるとき、`SpinAir` のstepが20以下なら、投げ始めに保存した向きで一気に直立に戻す。姿勢が戻っても、位置補正の残りはそのまま残る。体のupとアニメの骨のupは別で、§6.5の旋回判定は体のupを使う。
+
+[実行log 1.3.0] Triple Jump（`Jump3`）では、CTの1F前の `JointRoot` と、投げ入力の次のFのstick方向を使うと、投げるFを変えた複数の走りで位置・速度が記録の最後の桁まで一致した。F696に受け取った2走では、F703の姿勢から各Fのアニメの姿勢へ、F704から5Fかけて毎F 20%ずつ補間すると合う。F703に受け取った走りではCTまで補間が見られなかった。受け取りの約8F後というのはこの例の間隔で、開始条件は [未RE]。
+
+**骨の回転と移動量の計算**　[Game code 1.3.0] nn::g3d は隣り合うキーの時刻を F0、F1 として、16 bit整数の係数を使う3次曲線を単精度で次の順に評価する。
+
+```
+r = (t − F0) × (1 / (F1 − F0))
+値 = (k0 + r × k1) + r × (r × (k2 + r × k3))
+```
+
+高次の項には内側から順に `r` を2回掛ける。先に `r²` を丸めると最下位桁が変わることがある。回転角のsin・cosは1周を256分割した表で線形補間し、行列の軸を正規化する。[推定] 再現計算では90°の倍数以外の節点を真値の約1.0000377倍とすると合う。係数の全点照合は [要再検証]。
+
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ### 17.3 2P Skew
 
