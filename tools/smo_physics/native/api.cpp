@@ -139,6 +139,7 @@ void body_collide(World* w, const float* from, const float* m, const float* quat
                        o.x, o.y, o.z, float(b.ground.part), float(b.wall.part), float(w->solver.sweeps)};
     std::memcpy(out, r, sizeof r);
 }
+int body_wall_face(const World* w) { return w->body.wallFace; }
 void body_size(World* w, float size) { w->body.size = size; }
 int body_status(World* w) { return int(w->solver.status); }
 
@@ -251,8 +252,8 @@ int tree_replay(const World* w, const float* start, int action, int jumps, uint3
 }
 
 /// The same player on fixed ground only. start, pads: as tree_replay. out: 17 floats a frame. joint: null, or JointRoot (cos, sin, Y, Z) before an air cap throw. Returns the frames done before the segment ended.
-int ground_replay(const World* w, const float* start, int action, const float* pads, int frames, int octree, float* out, const float* joint) {
-    Player mario = player(start, action, 0);
+static int ground_walk(const World* w, const float* start, int action, const float* pads, int frames, int octree, float* out, const float* joint, Player& mario) {
+    mario = player(start, action, 0);
     mario.walks = true;
     mario.slides = true;
     if (joint) mario.joint = {joint[0], joint[1], joint[2], joint[3]};
@@ -274,6 +275,10 @@ int ground_replay(const World* w, const float* start, int action, const float* p
         std::memcpy(out + 17 * done, r, sizeof r);
     }
     return done;
+}
+int ground_replay(const World* w, const float* start, int action, const float* pads, int frames, int octree, float* out, const float* joint) {
+    Player mario;
+    return ground_walk(w, start, action, pads, frames, octree, out, joint, mario);
 }
 
 int tree_run(const World* w, const float* start, int action, int jumps, uint32_t seed, int wind, const float* pads,
@@ -297,8 +302,8 @@ void batch_run(const World* w, const float* seeds, const int* actions, const int
     for (auto& t : pool) t.join();
 }
 /// Write the scene for cuda.cu, which reads the same records in the same order.
-int batch_export(const World* w, const char* path, const float* seeds, const int* actions, const int* offsets,
-                 int seedCount, const float* sticks, int stickCount) {
+static int write_scene(const World* w, const char* path, const std::vector<Player>& players, const int* offsets, int offsetCount,
+                       const float* sticks, int stickCount) {
     struct MeshRecord { uint32_t first, grid; float reach; };
     struct GridRecord { V3 origin; int size[3]; uint32_t start, items, leaves; };
     std::vector<MeshRecord> meshes;
@@ -322,7 +327,6 @@ int batch_export(const World* w, const char* path, const float* seeds, const int
             leaves.insert(leaves.end(), g->leaves.begin(), g->leaves.end());
         }
     }
-    const auto players = seeded(seeds, actions, seedCount);
     const int counts[] = {int(w->parts.size()), w->frames()};
     std::ofstream out(path, std::ios::binary);
     record(out, meshes.data(), meshes.size());
@@ -333,10 +337,22 @@ int batch_export(const World* w, const char* path, const float* seeds, const int
     record(out, leaves.data(), leaves.size());
     record(out, w->timeline.data(), w->timeline.size());
     record(out, players.data(), players.size());
-    record(out, offsets, seedCount);
+    record(out, offsets, offsetCount);
     record(out, reinterpret_cast<const V2*>(sticks), stickCount);
     record(out, counts, 2);
     return out.good() ? 0 : -1;
+}
+int batch_export(const World* w, const char* path, const float* seeds, const int* actions, const int* offsets,
+                 int seedCount, const float* sticks, int stickCount) {
+    return write_scene(w, path, seeded(seeds, actions, seedCount), offsets, seedCount, sticks, stickCount);
+}
+/// The scene for dss.cu: Mario after ground_replay's last frame, and JointRoot's poses in place of the offsets.
+int dss_export(const World* w, const char* path, const float* start, int action, const float* pads, int frames,
+               const float* joints, int jointCount, const float* sticks, int stickCount) {
+    Player mario;
+    std::vector<float> out(17 * size_t(frames));
+    if (ground_walk(w, start, action, pads, frames, 1, out.data(), nullptr, mario) != frames) return -1;
+    return write_scene(w, path, {mario}, reinterpret_cast<const int*>(joints), jointCount * 4, sticks, stickCount);
 }
 int sizes(int which) { return which ? int(sizeof(Outcome)) : int(sizeof(Program)); }
 }

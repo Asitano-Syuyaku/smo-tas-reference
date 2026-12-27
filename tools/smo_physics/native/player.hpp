@@ -364,6 +364,7 @@ struct Player {
     SMO_HD void start(Action a, V3 normal = {0, 1, 0}, V3 ground = {}, float strength = -1) {
         action = a;
         age = 0;
+        lock = 0;
         extending = profile(a).extend > 0;
         turn = Turn();
         const V2 ahead{pose.front().x, pose.front().z};

@@ -56,6 +56,16 @@ SMO 1.3.0、yuzu。計算を終えてから比較CSVを読む。数字は float3
 - Rollは [roll と spin の処理](native/player.hpp)（`Action::Roll`・`SpinGround`）で、振りでの加速、坂、RC、RCからのジャンプまで計算する。RollからRCに入るFの形の拡大と、姿勢と地面が離れているときのやり直しも含む。やり直しの境目15°は実測からの推定（12.9°では起きず15.7°で起きた）。
 - 計算しないもの: 崖つかまり、壁キック（Tree Triple の壁登りだけは `route_check.py` の `climb` で計算する）、Cappyを空中で取ったときの動き、カメラ、帽子に届くかどうか。Dive中に壁へ正面から当たる場合は未確認。
 
+## 滝の国KFRの岩から足場までの探索
+
+[dss.hpp](native/dss.hpp) は、岩のTJの上昇（F700）から、投げ・fs・壁すべり・壁キック・2投目・GP・Diveを経て、崖の角へ着地するまでを1本で計算する。[dss.cu](native/dss.cu) で探索し、CPUとGPUの両方でビルドできる。
+
+1. `python3 -m tools.smo_physics.dss_scene scene.bin` で地形とF700の状態を書き出す（ゲームの地形を含むので公開しない）。
+2. `dss.cu` の先頭にあるコマンドでビルドし、`./dss scene.bin genes.txt search 秒 本数 回数 乱数` で探す。
+3. `dss_scene.tsv(17個の数, 壁すべりのF)` でTSVにする。
+
+fsが成立するか、壁すべりに入るF、Dive中の激突（体の向きと壁の角度55°以内、`CollisionHitDownAngleH`）も中で判定する。yuzuで1本流し、F701〜773の位置と速度が0.0005 u以内で一致した。
+
 ## 別のTASに使う
 
 - [設定例](examples/lost.json)の `frame` は初期観測、`end` は比較終了。計算フレームFで読むTSV行の時刻は1始まりの `F + offset`。初期状態は設定ファイルからの相対パスで `initial.csv` を与えるか、`initial` に `position` と `velocity` をXYZ配列、`facing` を+Zから+X方向の度数で与える。

@@ -107,8 +107,13 @@ SMO_HD inline bool reachable(const Prism& t, V3 middle, V3 half, float r = 55) {
 
 /// Triangles near each cell of a region, in the mesh's own space. Entries of one triangle
 /// are adjacent. Size 0 means a single list for the whole mesh.
+#ifndef SMO_GRID_WIDE  // larger for Mario upside down
+#define SMO_GRID_WIDE 130
+#define SMO_GRID_TALL 150
+#define SMO_NEAR 80
+#endif
 struct Grid {
-    static constexpr float cell = 64, wide = 130, tall = 150;  // half sizes of the listed box
+    static constexpr float cell = 64, wide = SMO_GRID_WIDE, tall = SMO_GRID_TALL;  // half sizes of the listed box
     V3 origin;
     int size[3] = {0, 0, 0};
     const uint32_t* start = nullptr;
@@ -266,6 +271,7 @@ public:
     Status status = Status::Fine;  // sticky: anything else invalidates the trajectory
     bool settle = false;           // sweep once at the start position first
     float depth = 0;               // also gather floors this far under the feet, for below()
+    float girth = 0;               // of the largest sphere beyond Mario's 55
     bool octree = false;           // host only: ask the game's octree on every step instead
 
     /// PlayerCollider::collide. Moves body.position. Velocity is the caller's.
@@ -339,7 +345,7 @@ public:
     }
 
 private:
-    static constexpr int kNear = 80, kArrows = 8, kSupports = 12, kSpheres = 16;
+    static constexpr int kNear = SMO_NEAR, kArrows = 8, kSupports = 12, kSpheres = 16;
     template <class T, int N> struct List {
         T data[N];
         int count = 0;
@@ -370,8 +376,10 @@ private:
             const float h = q.x * q.x + q.z * q.z;
             return std::sqrt(most(0.f, h * (1 - h))) * 2 + .01f;
         };
-        const float tilt = most(lean(q0), lean(q1));
-        const float wide = 56 + 105 * tilt, low = 21 + 30 * tilt;
+        // Upside down, or on the way there, the shapes may reach anywhere around the feet.
+        const bool over = most(q0.x * q0.x + q0.z * q0.z, q1.x * q1.x + q1.z * q1.z) > .5f;
+        const float tilt = over ? 1.f : most(lean(q0), lean(q1));
+        const float wide = 56 + 105 * tilt + girth, low = over ? 161.f : 21 + 30 * tilt + girth * 5;
         const V3 b = carried + move;
         V3 lo, hi;
         for (int i = 0; i < 3; ++i)
@@ -411,7 +419,7 @@ private:
                 const Entry* first = grid.items + k;
                 for (next = k + 1; next < last && grid.items[next].prism == first->prism;) ++next;
                 const Near item{mesh.prisms + first->prism, grid.leaves, first, int(next - k), i};
-                if (!reachable(*item.prism, center, reach, 55 * part.shrink) || !item.listed(l, h)) continue;
+                if (!reachable(*item.prism, center, reach, (55 + girth) * part.shrink) || !item.listed(l, h)) continue;
                 if (!near_.push(item)) status = Status::Full;
             }
         }

@@ -62,6 +62,8 @@ def first_hit(faces, start, vector):
 def throw(world, faces, mario, rest, direction, speed=SPEED[1]):
     """Cappy's position on its first frame and how it is: 'blocked', 'stays', 'slides' or 'flies'.
 
+    Only the inside of a triangle stops or turns him. On an edge or a corner he flies on along the wall.
+
     mario: his position on that frame. rest: what is left there of the Skew displacement D (0.7 D on
     the third frame of the Cap Throw). direction: unit vector of the throw.
     """
@@ -81,7 +83,7 @@ def throw(world, faces, mario, rest, direction, speed=SPEED[1]):
     world.reset(point, pose)
     world.lib.body_size(world.ptr, C.c_float(SHRUNK))
     place, touch = world.collide(point, pose, [float(x) for x in ahead * f32(speed)], CAPPY)
-    if touch.wall is None:
+    if touch.wall is None or not world.lib.body_wall_face(world.ptr):
         return place, 'flies'
     level = np.array([touch.wall_normal[0], 0., touch.wall_normal[2]])
     head_on = abs(level @ ahead) / np.linalg.norm(level) >= .86602545
