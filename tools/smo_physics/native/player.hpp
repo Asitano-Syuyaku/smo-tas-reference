@@ -604,6 +604,7 @@ struct Player {
         rest = rest + n * -1.f * 3.f;
         v = vf + vs + rest;
         pose.approach(n, pose.front(), .15f);
+        if (length(verticalize(n, v)) <= 3.5f) v.x = v.z = 0;  // on to exeWait
     }
 
 private:

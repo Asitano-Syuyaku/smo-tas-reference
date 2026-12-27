@@ -123,9 +123,11 @@ class CloudTests(unittest.TestCase):
         """A course and inputs the model was not fitted to: Jumpfire, QT Roll, slope and rock."""
         from .kfr_check import errors
 
-        found = errors()
-        self.assertEqual((min(found), max(found), len(found)), (413, 700, 285))
-        self.assertEqual(max(found.values()), 0)
+        for name, frames in ('air133', (413, 700, 285)), ('ab1', (299, 520, 221)):
+            with self.subTest(name=name):
+                found = errors(name)
+                self.assertEqual((min(found), max(found), len(found)), frames)
+                self.assertEqual(max(found.values()), 0)
 
     def test_full_runs(self):
         """From the first roll to the goal with no measured state in between, the cutscene included."""

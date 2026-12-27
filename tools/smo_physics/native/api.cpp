@@ -51,6 +51,12 @@ static Player player(const float* seed, int action, int chain) {
         return m;
     }
     m.start(Action(action), {seed[15], seed[16], seed[17]});
+    if (Action(action) == Action::Still) {  // standing: on this ground for more than a frame
+        m.v = {seed[3], seed[4], seed[5]};
+        m.plane = m.body.groundNormal = {seed[15], seed[16], seed[17]};
+        m.body.ground = {0, 20, m.plane};
+        m.body.grounded = 2;
+    }
     return m;
 }
 
