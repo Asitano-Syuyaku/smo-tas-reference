@@ -214,17 +214,19 @@ def candidates(runs, args):
                         if g is None:
                             continue
                         for tj in range(45, 196, args.step):
-                            path = list(flight(foot, v, g, tj, TJ_FRAMES))
+                            prefix = getattr(args, 'prefix_only', False)
+                            path = list(flight(foot, v, g, tj, 8 if prefix else TJ_FRAMES))
                             blocked = args.collider.hit(foot, path) if args.collider else -2
                             if blocked >= 0 and not args.keep_hits:
                                 continue
                             end = path[-1][0]
-                            yield (miss(end), fj, hold, name, sj-1, angle,
+                            row = (None if prefix else miss(end), fj, hold, name, sj-1, angle,
                                    start+n+delay, start, age, tj, abs(g), abs(inertia(v, g)),
                                    abs(path[0][1]), abs(path[5][1]), end.real, end.imag,
                                    min(abs(pt - (10126+3019j)) for pt, _ in path[:8]),
                                    hit, sensor, blocked, foot.real, foot.imag,
                                    v.real, v.imag, g.real, g.imag)
+                            yield row + path[-1] if prefix else row
 
 
 TJ_FRAMES = crossing(600, 25, 1, 10, 1000)

@@ -155,3 +155,37 @@ class MotionTests(unittest.TestCase):
         arc = list(moving_sj('m417', runs['m417'], 451, 65, 1, args))
         self.assertFalse(arc[-1][-1])
         self.assertLess(abs(arc[18][1]-complex(float(row['x']), float(row['z']))), 3)
+
+    def test_deep_rim(self):
+        from search import moving_sj
+        args = SimpleNamespace(half=200, lag=2, duration=8, radius=220)
+        runs = traces()
+        for name, sj, landing, max_xz, max_y in [
+                ('m418',452,473,2,.6), ('m419',453,474,7,.6), ('m420',454,476,5,5)]:
+            rows = runs[name]
+            seed = {f:r for f,r in rows.items() if f <= sj}
+            arc = list(moving_sj(name, seed, sj, 151, 1, args))
+            self.assertTrue(arc[-1][-1])
+            self.assertEqual(arc[-1][0], landing)
+            for f, p, y, *_ in arc:
+                if f <= 469:
+                    self.assertLess(abs(p-rows[f][0]), max_xz)
+                    self.assertLess(abs(y-rows[f][1]), max_y)
+
+    def test_prefix_and_batch(self):
+        import os
+        import numpy as np
+        from turn_grid import finish, OFFSETS
+        args = SimpleNamespace(reference=False, max_sj=1, free_sj=True, step=10,
+                               duration=8, half=200, max_delay=1, appear=None,
+                               spiral=True, radius=220, lag=2, margin=20,
+                               angles=[151], collider=None)
+        runs = {'m417': traces()['m417']}
+        full = list(candidates(runs, args))
+        args.prefix_only = True
+        prefix = list(candidates(runs, args))
+        self.assertTrue(prefix)
+        expected = finish(full, OFFSETS)
+        for gpu in ([False, True] if os.getenv('KFR_CUDA') else [False]):
+            for ref, actual in zip(expected, finish(prefix, OFFSETS, gpu)):
+                np.testing.assert_array_equal(ref.view(np.uint64), actual.view(np.uint64))

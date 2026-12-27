@@ -2,6 +2,32 @@
 
 2026-12-27。WaterfallWorldHomeStage scenario 5 の `CapAppearTargetStepA` obj1819（10394.47, 600, 3323.40）。転がり → 回転投げ RC → FJ → SJ → 雲から TJ で、CB・Dive を使わず Y=1000 の上段を狙う。**雲から TJ は実測できた。Cloud boost による速度の増加と上段着地は未確認。**
 
+## 縁の接触とCUDAでの空中計算
+
+[推定] 上昇中に足元が天面より20 u以上低い場合でも、足の矢印の始点（足元+40）が天面より上にあり、移動前後で支持があれば、天面まで押し上げる。下の球の中心が天面から30 u未満で水平距離が14.5 uを超える場合は、縁から球中心に向かう反応の水平成分も残す。30 uでの切り替えと速度の1/4補正は近似。実測に合わせた3走の比較で、他のステージでの精度は未検証。
+
+| 走行 | F469 水平誤差の変更前 → 後（u） | 着地F（計算・実測一致） |
+|---|---:|---:|
+| m418 | 52.2 → 1.8 | 473 |
+| m419 | 6.3 → 6.3 | 474 |
+| m420 | 4.9 → 4.5 | 476 |
+
+[再探索](results/rim-summary.csv) はCPUで4,151,060通り、約19.7秒、上段内0件。[最小 miss の入力](results/dynamic-best.csv) は前回と同じ。下記の旧集計は各変更時点のもの。
+
+[空中積分](air_batch.py) は地形や角度の単位に依存しない。初期位置、軸別速度、単位軸、上限、前入力、横加速度を9行×軌道数の倍精度配列で渡す。CPU は NumPy、CUDA は CuPy で FMA の縮約を禁止。三角関数・支持・切り株・最終採点はどちらも CPU。TJ の8F目の状態を再利用し、9〜52F の44回を一括積分する。GPU 指定は [turn_grid.py](turn_grid.py) のみに適用。
+
+```sh
+python3 turn_grid.py --gpu --mesh ../simulator/.build/course.kclcache --out /tmp/turn-gpu.csv
+KFR_CUDA=1 python3 -m unittest -q test_cloud
+python3 air_batch.py
+```
+
+
+|---:|---:|---:|
+| 20,480 | 15.137 | 2.189 |
+| 262,147 | 232.154 | 27.659 |
+| 1,048,576 | 1283.782 | 102.749 |
+
 ## 動く足場を含むSJの再計算
 
 [足場の計算](platform_motion.py) は標準ライブラリのみで動く。別のTASでは前後フレームの `Top(center, height, half_x, half_z, yaw)` を作り、`step(previous, top, supported, p, y, v, vy, facing)` に渡す。水平位置・速度は X+iZ、yaw は +X から +Z へのラジアン、facing は水平単位ベクトル。戻り値は水平位置、足の高さ、次フレームに持ち越す支持、縁への深い接触。速度の管理は呼び出し側が行う。水平な矩形1枚に限り、並進・回転・各軸の拡縮に対応する。

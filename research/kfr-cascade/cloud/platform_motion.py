@@ -57,6 +57,19 @@ def step(previous, top, supported, p, y, v, vy, facing):
         y += min(0., dy)
     end, foot = p+v, y+vy
     origin = y == top.height and top.supports(p, facing)
+    # At the start of the sweep the leg rays begin 40 above the feet.
+    # A rising player can already straddle the plane before the final tick.
+    if (vy > 0 and top.height-40 <= y and foot < top.height-20
+            and top.supports(p, facing) and top.supports(end, facing)):
+        # For an overlap deeper than a 30-unit sweep even at the sphere
+        # centre line, retain the horizontal part of the edge reaction.
+        edge = top.outside(p)
+        h = y+65-top.height
+        if h < 30 and abs(edge) > 14.5:
+            depth = max(0., 55/math.hypot(h, abs(edge))-1)
+            if depth:
+                return end+edge*depth, top.height, True, True
+        return end, top.height, True, False
     if vy > 0 and foot < top.height-20:
         edge = top.outside(end)
         d = abs(edge)

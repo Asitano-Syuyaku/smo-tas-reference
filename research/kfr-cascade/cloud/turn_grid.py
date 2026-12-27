@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from air_batch import integrate
 from contact import Stump
 from search import HEADER, TARGETS, TJ_FRAMES, candidates, flight, traces
 
@@ -15,8 +16,8 @@ TURN = 8
 OFFSETS = tuple(i for i in range(-100, 101, 10) if i)
 
 
-def finish(rows, offsets):
-    # Reintegrate the first eight ticks on the original jump axis. No second
+def finish(rows, offsets, gpu=False):
+    # Reuse tick eight when available. No second
     # setup at the stick change: lateral velocity and axis cap carry through.
     foot = np.array([complex(r[20], r[21]) for r in rows])
     velocity = np.array([complex(r[22], r[23]) for r in rows])
@@ -26,20 +27,24 @@ def finish(rows, offsets):
     p = []
     u = []
     for origin, v, direction, row in zip(foot, velocity, axis, rows):
-        pos, vel = list(flight(origin, v, complex(row[24], row[25]), row[9], TURN))[-1]
+        if row[0] is None:
+            pos, vel = row[-2:]
+        else:
+            pos, vel = list(flight(origin, v, complex(row[24], row[25]), row[9], TURN))[-1]
         p.append(pos)
         u.append(vel/direction)
     angles = (np.array([r[9] for r in rows])[:, None] + np.asarray(offsets)) % 360
     stick = np.exp(-1j * np.deg2rad(angles)) / axis[:, None]
-    forward = np.real(u)[:, None]
-    side = np.imag(u)[:, None]
-    limit = cap[:, None]
-    end = np.array(p)[:, None]
-    for _ in range(TJ_FRAMES - TURN):
-        accel = np.where(forward * stick.real >= 0, .5, 1.)
-        forward = np.clip(forward + accel * stick.real, -limit, limit)
-        side = np.clip(side + .3 * stick.imag, -limit, limit)
-        end = end + axis[:, None] * (forward + 1j*side)
+    pos = np.asarray(p)
+    local = np.asarray(u)
+    data = np.empty((9, *angles.shape))
+    for dest, col in zip(data, (pos.real, pos.imag, local.real, local.imag,
+                                axis.real, axis.imag, cap)):
+        dest[:] = col[:, None]
+    data[7] = stick.real
+    data[8] = .3*stick.imag
+    x, z = integrate(data.reshape(9, -1), TJ_FRAMES - TURN, gpu)
+    end = (x + 1j*z).reshape(angles.shape)
     gap = np.full(end.shape, np.inf)
     for center in TARGETS:
         d = (end - center) * np.exp(-1j*np.pi/4)
@@ -51,16 +56,16 @@ def order(row):
     return row[0] > 0, row[1]+row[2], row[0], row[3:10], row[-1]
 
 
-def run(mesh, out, top):
+def run(mesh, out, top, gpu=False):
     opts = SimpleNamespace(max_sj=3, max_delay=1, reference=False, free_sj=True,
                            spiral=True, step=1, radius=220, lag=2, duration=8,
                            half=200, margin=20, appear=None, keep_hits=False,
-                           collider=Stump(mesh))
+                           prefix_only=True, collider=Stump(mesh))
     stream = candidates(traces(), opts)
     best = []
     counts = {}
     while rows := list(islice(stream, 1024)):
-        angles, end, gap = finish(rows, OFFSETS)
+        angles, end, gap = finish(rows, OFFSETS, gpu)
         for i, row in enumerate(rows):
             key = row[3], row[2]
             stats = counts.setdefault(key, [0, 0, float('inf')])
@@ -70,7 +75,7 @@ def run(mesh, out, top):
             j = int(gap[i].argmin())
             point = end[i,j]
             best.append((float(gap[i,j]), *row[1:14], point.real, point.imag,
-                         *row[16:], row[6]+TURN, int(angles[i,j])))
+                         *row[16:len(HEADER)], row[6]+TURN, int(angles[i,j])))
         best = heapq.nsmallest(top, best, key=order)
     with out.open('w', newline='') as f:
         w = csv.writer(f, lineterminator='\n')
@@ -86,10 +91,11 @@ def run(mesh, out, top):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--gpu', action='store_true', help='CUDA binary64 via CuPy')
     parser.add_argument('--mesh', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--top', type=int, default=100)
     args = parser.parse_args()
     if args.top < 1:
         parser.error('top must be positive')
-    run(args.mesh, args.out, args.top)
+    run(args.mesh, args.out, args.top, args.gpu)
