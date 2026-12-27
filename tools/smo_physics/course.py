@@ -12,6 +12,12 @@ from .sim import simulate
 from .vector import f32
 
 
+def target(obj):
+    return (*obj['center'], obj['radius'], obj.get('horizontal', 1.e9), obj.get('sensorY', 0),
+            obj.get('minY', -1.e9), int(obj.get('grounded', False)),
+            ACTIONS.index(obj['action']) if 'action' in obj else -1, int(obj.get('capture', False)))
+
+
 class Course:
     def __init__(self, path, start='default'):
         self.spec = cfg = json.loads(Path(path).read_text())
@@ -62,4 +68,5 @@ class Course:
                                self.spec.get('camera_yaw')))
 
     def replay(self, pads):
-        return simulate(self.world, self.start['state'], self.start['action'], pads, self.config, self.data)
+        return simulate(self.world, self.start['state'], self.start['action'], pads, self.config, self.data,
+                        target(self.spec["goal"]))

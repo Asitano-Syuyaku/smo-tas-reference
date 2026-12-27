@@ -18,6 +18,19 @@ struct Button {
     }
 };
 
+struct Target {
+    V3 center;
+    float radius, horizontal, height, minimum;
+    int grounded, action, capture;
+    SMO_HD float gap(const Player& m) const {
+        const V3 d = m.p + m.pose.up()*height - center;
+        return most(length(d)-radius, length(V2{d.x,d.z})-horizontal);
+    }
+    SMO_HD bool reached(const Player& m, float d) const {
+        return d < 0 && m.p.y > minimum && (!grounded || m.body.ground.depth >= 0)
+               && (action < 0 || action == int(m.action));
+    }
+};
 struct Arena {
     Physics physics;
     Surroundings world;
@@ -85,7 +98,7 @@ struct Live {
             }
         }
         const bool cutscene = button.mode == 2 && button.frame >= cfg[6] && button.frame < cfg[7];
-        if (!sim.step(a.physics,{a.world.meshes,parts,count},pad,solver,capSolver,stopped,cutscene)) return false;
+        if (!sim.step(a.physics,a.world.meshes,parts,count,pad,solver,capSolver,stopped,cutscene)) return false;
         const auto& m = sim.m;
         if (pressed >= 0 && m.body.ground.depth >= 0 && m.body.ground.part == pressed)
             button.touched(sim.mode == Sim::Pounding);

@@ -196,6 +196,28 @@ class CloudTests(unittest.TestCase):
                 self.assertEqual((min(found), max(found), len(found)), frames)
                 self.assertEqual(max(found.values()), 0)
 
+    def test_controller_replay(self):
+        """Check motion throws and the wall climb using controller input alone."""
+        from .course import Course
+        from .sim_check import compare, RESULTS, RECORDS
+
+        race = Course(EXAMPLES / "course_cascade.json", "roll")
+        for name in ("dss-773", "dss-773b"):
+            with self.subTest(name=name):
+                self.assertTrue(compare(race, name, RESULTS / (name+".tsv"), RESULTS / "dss-773.csv",
+                                        773, .0015, name))
+        # The cap watch is one update ahead of the player watch.
+        states, reason = race.replay(race.pads(RESULTS / "fs-wj738.tsv", 711))
+        self.assertEqual(reason, "ok")
+        def frame(f):
+            return states[f-race.frame-1]
+        self.assertEqual(frame(626)[10:13], (7140.37841796875, 1062.8712158203125, -256.7483825683594))
+        self.assertEqual([frame(f)[9] for f in (697, 698)], [5, 6])  # Return, Catch
+        self.assertEqual([frame(f)[8] for f in (446, 624, 711)], [1, 2, 3])
+        tree = Course(EXAMPLES / "course_lost.json")
+        self.assertTrue(compare(tree, "1683", RECORDS / "tt_goal_1683.tsv",
+                                RECORDS / "tt_goal_1683.csv", 1108, 0))
+
     def test_full_runs(self):
         """From the first roll to the goal with no measured state in between, the cutscene included."""
         from .route_check import full_runs

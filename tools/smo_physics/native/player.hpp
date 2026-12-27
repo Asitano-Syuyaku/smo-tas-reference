@@ -515,7 +515,8 @@ struct Player {
             begin(nextAction, control);
         } else if (action == Action::CT && age == 24) start(Action::Fall);
         if (action != Action::WallSlide) {
-            if (body.wall.depth >= 0) wallHit(support(parts, body.wall));
+            // The locked kick retains its speed on contact until the slide starts.
+            if (body.wall.depth >= 0 && !(action == Action::WallJump && lock)) wallHit(support(parts, body.wall));
             if (body.ceiling.depth >= 0) v.y = 0, extending = false;
         }
         if (action == Action::CT && age < 10) {

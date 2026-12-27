@@ -685,13 +685,13 @@ private:
     }
 
     SMO_HD void resolveSphere(const Hit& hit, Range& fixed, Range& moving) {
-        const auto& sphere = shapes_->spheres[hit.shape - 3];
+        const auto& sphere = shapes_->spheres[hit.shape - shapes_->arrowCount];
         const Kind kind = classify(hit.normal);
         const bool face = hit.region == Face;
         V3 push = hit.normal * hit.depth, normal = hit.normal;
         bool rim = false;
         if (kind == Ground) {
-            rim = !sphere.support || length(verticalize(up_, hit.point - hit.center)) >= sphere.supportRadius * scale_;
+            rim = shapes_->arrowCount && (!sphere.support || length(verticalize(up_, hit.point - hit.center)) >= sphere.supportRadius * scale_);
             if (rim && sphere.support && flags_ & ArrowGround) {
                 // Close enough to the height of the feet to stand on.
                 const V3 d = hit.point - groundPoint;

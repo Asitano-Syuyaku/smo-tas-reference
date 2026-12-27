@@ -81,11 +81,11 @@ int main(int argc, char** argv) {
     }
     const auto build = [&](auto place) {
         const Part* parts = place(file.parts);
-        const Physics physics{Shapes::make(false),Shapes::make(true),Shapes::cappy(),place(joints),n,place(prisms)};
+        const Physics physics{Shapes::make(false),Shapes::make(true),Shapes::cappy(),place(joints),n,place(prisms),
+                              place(boxes),ground,int(file.offsets.size()),regions};
         const Arena arena{physics,{file.meshes(place),parts,file.counts[0]},place(cfg),place(data),
                           file.counts[1]>1 ? parts : nullptr,file.counts[1]};
-        return Task{arena,place(file.seeds),place(boxes),place(targets),place(original),place(pads),frame,ground,
-                    int(file.offsets.size()),regions,goals,size};
+        return Task{arena,place(file.seeds),place(targets),place(original),place(pads),frame,goals,size};
     };
     std::vector<std::shared_ptr<void>> copies;
     const auto host = [&] {

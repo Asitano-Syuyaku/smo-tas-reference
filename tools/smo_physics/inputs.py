@@ -28,6 +28,10 @@ class Pad:
         acceleration = [t for t in self.motion if t.startswith(('al(', 'ar('))]
         if not acceleration or any(t.startswith('m-') for t in self.motion):
             return -1
+        if set(acceleration) == {'al(0;3;0)', 'ar(0;3;0)'}:
+            for sign, code in ((2, 2), (-2, 8)):
+                if all(f'g{h}(0;0;0;{sign};0;0)' in self.motion for h in 'lr'):
+                    return code
         if len(acceleration) != 1:
             return -1
         hand = acceleration[0][1]
@@ -35,8 +39,10 @@ class Pad:
             gyro = [t for t in self.motion if t.startswith('g')]
             if not gyro or gyro == [f'g{hand}(0;0;0;0;0;0)']:
                 return 4
-            if gyro in ([f'g{hand}(0;0;0;-3;-3;0)'], [f'g{hand}(0;0;0;3;-3;0)']):
-                return 3
+            # Isolated diagonal swings, zero roll. Direction is (-gyro.y, -gyro.x).
+            for x, y, code in ((-3,-3,3), (3,-3,5), (-3,3,6), (3,3,7)):
+                if gyro == [f'g{hand}(0;0;0;{x};{y};0)']:
+                    return code
             return -1
         if all(t[2:] in ('(0;3;0)', '(0;-2;0)') for t in acceleration):
             return int(any(t[2:] == '(0;3;0)' for t in acceleration))

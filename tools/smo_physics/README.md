@@ -146,6 +146,15 @@ python3 -m tools.smo_physics.find search "$T/find" "$T/map.bin" 12 30 7 > "$T/be
 
 [find](native/find.hpp) はTSV中の同じ入力が続く区間をまとめる。末尾の引数は探索本数、各探索の変更回数、乱数のseed。区間の長さを変え、スティックとボタン・振りの組を元のTSVから別々に選ぶ。共通の前半は探索ごとに保存し、最良候補は最初から再計算する。`stage` が分母に達したときだけゴール成立。GPU版は `nvcc -O3 -std=c++17 -fmad=false -Werror cross-execution-space-call "$D/native/find.cu" -o "$T/gpu"` でビルドし、`"$T/gpu" "$T/map.bin" same` で各Fの位置と速度をCPUと比較する。
 
-[10走の照合](sim_check.py) は `python3 -m tools.smo_physics.sim_check`。実測がないFは比較数に含めない。滝の国のTTはTJ開始からYを離すまでが4〜5F、振りまでが35〜40Fの実測区間に限る。RCの帰還軌道とCap Bounce後の再投げ中はMarioだけを検証しており、帽子の状態が未確認なら `sim.py` の各行の末尾に [Issue](native/cappy.hpp) を返す。帰還経路が動作の判定に必要な場合、面の境目、未検証のSkew、Vaultなどは停止する。
+失われた国では `C=$D/examples/course_lost.json` と `I=research/tree-triple/tt_goal_1683.tsv` に替える。MarioとCappyはそれぞれの位置から地形の範囲を選ぶ。いずれかの判定が範囲を外れたり、三角形のリストがあふれたりした候補は棄却する。以前の地形ファイルと入力表は `prepare` から作り直す。
 
-失われた国は `C=$D/examples/course_lost.json` と `I=research/tree-triple/tt_goal_1683.tsv` に替える。6走ともF320の片手投げのカーブが未対応で、通しの照合は失敗を返す。手前だけを探索するときは `prepare` に `--end 319` を付ける。出力TSVの探索範囲より後ろは元の入力のままで、そこからの動作は未検証。
+[12走の照合](sim_check.py) は `python3 -m tools.smo_physics.sim_check` で実行する。表の `samples` はMarioの位置・速度を比較できたFの数。実測の欠損と、[従来の照合](route_check.py)で読み取り誤りと確認された1681のF425・F469を除く。ゴールの `capture` が有効な場合は、センサーが入った次の更新で移動後に速度を0にする。
+
+[投げと帰還](native/cappy.hpp) は片手の振りの向きと速さからカーブを計算し、投げ方向が壁に沿って変わるとカーブを終える。通常投げの減速開始は発射から12F後、3投目は4F後。RCも1投に数え、受け取って10F以内に次の投げが始まると連続する。3投目の次は1投目に戻る。[入力判定](native/sim.hpp)は先行入力と投げ開始を区別する。振りの方向を保持するのは[入力形式](inputs.py)で判別できる単発の振りに限る。
+
+確認できていない範囲もある。
+
+- 滝の国の最初の下投げは発射位置から実測と差があり、F495の停止位置で最大約2.92 uの成分差がある。2回目のRCではF626の位置は一致し、帰還中には小さな丸め差が残る。Marioの照合は帽子の全軌道の一致を保証しない。
+- 境目、発射時の障害物、天井、未分類の振り、2P、Spin Throw、追加のHomingや敵へのReboundの開始判定は未対応。Cap Bounceを使い切っていて帽子が移動に関与しない間は、[再生結果](sim.py)の各行末に `Issue` を残してMarioだけを進める。再び帽子が必要になると停止する。
+- [JointRoot](skew.py) はJump3で確認したSkewを使う。未検証の傾き、ほかの動作での倒立姿勢は停止する。通常姿勢のほかの動作では骨による変位を確認できていない。
+- 地上で静止から歩き出す処理、通常の地上投げ、GroundSpinの継続、SpinPoundがすぐ接地しない場合、Dive後にそのまま歩き出す場合は、速度と姿勢の更新が未確認。Dive後は停止、しゃがみ中の方向転換、Roll開始を入力で判定する。Roll開始時のVaultが成立しない場合の継続は未対応。

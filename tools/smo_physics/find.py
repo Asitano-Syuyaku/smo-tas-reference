@@ -7,7 +7,7 @@ import subprocess
 from unittest.mock import patch
 
 from . import native
-from .course import Course
+from .course import Course, target
 from .dss_scene import library
 from .sim import REASONS, control, joint_table
 
@@ -35,12 +35,6 @@ def segments(text, first, last):
     if len(rows) != last-first:
         raise ValueError('input ends early')
     return lead, [(sum(1 for _ in group), row) for row, group in groupby(rows)], tail
-
-
-def target(obj):
-    return (*obj['center'], obj['radius'], obj.get('horizontal', 1.e9), obj.get('sensorY', 0),
-            obj.get('minY', -1.e9), int(obj.get('grounded', False)),
-            native.ACTIONS.index(obj['action']) if 'action' in obj else -1, int(obj.get('capture', False)))
 
 
 def prepare(config, source, path, start='default', end=None):

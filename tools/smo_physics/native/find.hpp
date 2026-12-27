@@ -3,28 +3,13 @@
 
 namespace smo {
 struct Segment { int duration, stick, buttons; };
-struct Box { V3 lo, hi; };
-struct Target {
-    V3 center;
-    float radius, horizontal, height, minimum;
-    int grounded, action, capture;
-    SMO_HD float gap(const Player& m) const {
-        const V3 d = m.p + m.pose.up()*height - center;
-        return most(length(d)-radius, length(V2{d.x,d.z})-horizontal);
-    }
-    SMO_HD bool reached(const Player& m, float d) const {
-        return d < 0 && m.p.y > minimum && (!grounded || m.body.ground.depth >= 0)
-               && (action < 0 || action == int(m.action));
-    }
-};
 struct Task {
     Arena arena;
     const Player* start;
-    const Box* boxes;
     const Target* targets;
     const Segment* original;
     const Controller* pads;
-    int frame, ground, meshes, regions, goals, count;
+    int frame, goals, count;
 };
 struct Score {
     int frame = 0, stage = 0, reason = 0, capIssue = 0;
@@ -47,22 +32,6 @@ struct Progress {
     float best = 1.e9f;
     bool capture = false;
 
-    SMO_HD bool select(const Task& t) {
-        const V3 p = live.sim.m.p;
-        float margin = -1;
-        int region = -1;
-        for (int i = 0; i < t.regions; ++i) {
-            const Box& b = t.boxes[i];
-            float inside = 1.e9f;
-            for (int k = 0; k < 3; ++k) inside = least(inside,least(p[k]-b.lo[k],b.hi[k]-p[k]));
-            if (inside > margin) margin = inside, region = i;
-        }
-        if (region < 0) return live.sim.fail(Sim::Outside);
-        for (int i = 0; i < t.arena.world.count; ++i)
-            if (t.arena.world.parts[i].mesh == t.ground)
-                live.parts[i].mesh = region ? t.meshes + region - 1 : t.ground;
-        return true;
-    }
     SMO_HD void update(const Task& t) {
         Player& m = live.sim.m;
         ++score.frame;
@@ -119,7 +88,7 @@ struct Experiment {
             pad.raw = t.pads[s.stick].raw;
             for (int n = 0; n < s.duration; ++n) {
                 ++frames;
-                if (!state.select(t) || !state.live.step(t.arena,pad,solver,capSolver)) {
+                if (!state.live.step(t.arena,pad,solver,capSolver)) {
                     state.score.reason = state.live.sim.reason;
                     state.score.cost = 1.e20f;
                     if (first && j < at) at = -1;

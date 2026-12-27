@@ -10,14 +10,21 @@ REASONS = ('ok', 'unknown gesture', 'unsupported player motion', 'unverified Joi
 
 
 def joint_table():
-    return [v for i in range(64) for v in animation_joint('Jump3', i)[0]]
+    # Keep the packed Joint layout. A cosine below -1 marks unverified Skew.
+    samples = []
+    for i in range(64):
+        joint, verified = animation_joint('Jump3', i)
+        if joint[0] < .5 and not verified:
+            joint = (-2, 0, 0, 0)
+        samples.extend(joint)
+    return samples
 
 
 def control(p):
     return p.control.real, p.control.imag, p.raw.real, p.raw.imag, p.buttons, p.gesture
 
 
-def simulate(terrain, start, action, pads, config=(-1, 0, 0, -1, 0, 0, 0, 0), data=(0, 0, 0)):
+def simulate(terrain, start, action, pads, config=(-1, 0, 0, -1, 0, 0, 0, 0), data=(0, 0, 0), goal=None):
     if (len(start) != 20 or len(config) != 8 or len(data) != 3+config[4]+config[5]
             or not -1 <= config[0] <= 3 or (config[3] >= 0 and min(config[4:6]) <= 0)):
         raise ValueError('invalid start or actor data')
@@ -28,5 +35,5 @@ def simulate(terrain, start, action, pads, config=(-1, 0, 0, -1, 0, 0, 0, 0), da
     n = terrain.lib.sim_replay(terrain.ptr, floats(*start), ACTIONS.index(action),
                                floats(*(x for p in pads for x in control(p))), len(pads),
                                floats(*joints), len(joints)//4, C.byref(reason), out,
-                               (C.c_int * len(config))(*config), floats(*data))
+                               (C.c_int * len(config))(*config), floats(*data), floats(*goal) if goal else None)
     return [tuple(out[14*i:14*i+14]) for i in range(n)], REASONS[reason.value]

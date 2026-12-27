@@ -1,5 +1,5 @@
 #pragma once
-// Straight throws under normal gravity. MASTER 8.1, 8.2.1, 8.4, 8.11, 10.2.1, 10.3.2.
+// Throws under normal gravity. MASTER 8.1, 8.2.1, 8.4, 8.11, 10.2.1, 10.3.2.
 #include "player.hpp"
 
 namespace smo {
@@ -49,64 +49,138 @@ SMO_HD inline CapContact sensors(V3 mario, V3 cap) {
 }
 
 struct Cappy {
-    enum State { Flying, ThrowStay, Slide, Blocked, Trample, Return, Catch };
+    enum State { Flying, ThrowStay, Slide, Blocked, Trample, Return, Catch, Rebound };
     enum Issue { Known, Seam, Tilt, Swing, TwoPlayers, ReturnPath, Collision, UnknownChain };
     State state = Catch;
     Issue issue = Known;
     Body body;
-    V3 dir;
+    V3 dir, up{0,1,0}, velocity;
+    int vertical = 0, stuck = 0;  // ThrowRolling: -1 down, +1 up
     float speed = 0, facing = 0;
     int age = 0, chain = 0;
+    float side = 0, range = 500, dist = 0, roll = 0, angular = 0;
+
+    SMO_HD float initialSpeed() const { return vertical ? 30.f : chain == 3 ? 64.f : 32.f; }
+    SMO_HD int brakeTime() const { return vertical < 0 ? 30 : vertical > 0 ? 5 : 10; }
+    SMO_HD int brakeAge() const {
+        const float s = initialSpeed();
+        const float t = float(brakeTime()), reach = vertical < 0 ? 1000 : vertical > 0 ? 400 : 500;
+        return 2 + int((reach - (s*t - s/t*.5f*t*t))/s);  // ThrowStart, then steps 0..N
+    }
+    SMO_HD void swing(V2 direction) {
+        if (!length(direction)) return;
+        side = direction.x > 0 ? -1.f : 1.f;
+        const float a = atan2Game(direction.z, std::fabs(direction.x)) * (1.f/kRad);
+        const float t = least(1,most(0,(std::fabs(a)*1.2f - 6)/64));
+        if (t > 0) roll = (a*side > 0 ? -1.f : 1.f)*(6 + 64*((t*-.5f*t+1.5f)*t));
+    }
+    SMO_HD V3 curve(float s) {
+        V3 displacement;
+        if (!range) return {};
+        if (dist > 0 && side) {
+            const float end = least(1,(dist+s)/range)*180*.017453292f;
+            const float start = least(1,dist/range)*180*.017453292f;
+            const float offset = 40*sinf_(end) - 40*sinf_(start);
+            V3 axis = cross(dir,up);
+            if (std::fabs(roll) >= .001f) axis = rotate(axisAngle(dir,-roll*kRad),axis);
+            displacement = unit(axis)*offset*side;
+        }
+        dist += s;
+        return displacement;
+    }
 
     SMO_HD static int delay(int order, bool air, bool motion) {
         if (order < 1 || order > 3) return -1;
         return order == 3 ? 2 : order == 2 || motion ? 7 : (air ? 8 : 12);
     }
     SMO_HD static V3 remaining(V3 skew, int step) { return skew * (most(0,9-step)*.1f); }
-    SMO_HD static float returnSpeed(float v, float horizontal) {
-        return least(80.f, (horizontal < 200 ? least(v,horizontal*.8f) : v) + 18);
+    SMO_HD void trample() { state = Trample; age = 0; velocity = {}; }
+    SMO_HD void rebound() { state = Rebound; age = 0; velocity = {}; }
+    SMO_HD void recall() {
+        state = Return;
+        age = stuck = 0;
+        speed = 0;
+        dir = dir * -1.f;  // the cap faces backwards during flight
     }
-    SMO_HD void trample() { state = Trample; age = 0; }
-    SMO_HD void recall() { state = Return; age = 0; speed = 0; }
+    SMO_HD void home(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 head) {
+        const V3 delta = head - body.position;
+        if (nearZero(delta)) return;
+        const V3 target = unit(delta);
+        if (length(V2{delta.x,delta.z}) < 200) {
+            speed = least(speed,length(delta)*.8f);
+            const V3 normal = Pose::quatUp(body.pose);
+            if (length(cross(normal,target)) > .01f) {
+                body.pose = slerp(body.pose,Player::facing(target,normal),.25f);
+                dir = rotate(body.pose,{0,0,1});
+            }
+        }
+        V3 axis = cross(dir,target);
+        if (!tryNormalize(axis)) axis = up;
+        V3 from = verticalize(axis,dir), to = verticalize(axis,target);
+        if (!tryNormalize(to)) { issue = ReturnPath; return; }
+        if (!tryNormalize(from)) from = to * -1.f;
+        const float c = cosf_(40*kRad), s = std::sqrt(1-c*c);
+        if (dot(from,to) > c) dir = unit(to);
+        else {
+            V3 tangent = verticalize(from,to);
+            if (!tryNormalize(tangent)) tangent = cross(axis,from);
+            dir = unit(from*c + tangent*s);
+        }
+        speed = least(80,speed+18);
+        const float t = least(1,age*.1f);
+        velocity = dir*speed + verticalize(dir,velocity)*(1-(1.5f-.5f*t)*t*t);
+        const V3 n = body.wall.depth >= 0 ? body.wall.normal : body.ceiling.depth >= 0 ? body.ceiling.normal :
+                     body.ground.depth >= 0 ? body.ground.normal : V3{};
+        stuck = dot(n,target) < -.087155744f ? stuck+1 : 0;
+        if (age > 180 || stuck > 45) { catchAt(head,false,false); return; }
+        const V3 top = vertical ? cross(dir,rotate(body.pose,{1,0,0})) : V3{0,1,0};
+        const Quat q = nearZero(cross(top,dir)) ? body.pose : Pose::upright(unit(top),dir);
+        solver.collide(body,scene.around,shape,body.position,q,velocity);
+        ++age;
+    }
     // A Catch message, not the separate Foot/Trample interaction (MASTER 8.11).
     SMO_HD bool catchAt(V3 p, bool held, bool stayAttack) {
         if (state == ThrowStay && held && stayAttack) return false;
         if (state == Flying || state == Slide) {
-            if (age < (chain == 3 ? 4 : 12)) return false;  // still Throw, not ThrowBrake
-        } else if (state != ThrowStay && state != Return) return false;
+            if (age < brakeAge() && age <= 20) return false;
+        } else if (state != ThrowStay && state != Return && state != Rebound) return false;
         state = Catch;
         body.position = p;
+        velocity = {};
         age = 0;
         speed = 0;
         return true;
     }
 
-    SMO_HD void move(const CapTerrain& scene, const Shapes& shape, Collider& solver) {
-        const V3 v = dir*speed;
-        const Quat pose = body.pose;
-        solver.collide(body, scene.around, shape, body.position, pose, v);
+    SMO_HD void move(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 offset = {}) {
+        const Quat pose = Pose::upright(up,dir * -1.f);
+        solver.collide(body, scene.around, shape, body.position + offset, pose, velocity);
         if (solver.status != Status::Fine) { issue = Collision; return; }
-        if (body.ground.depth >= 0 || body.ceiling.depth >= 0) { issue = Tilt; return; }
+        if (vertical) return;
+        if (body.ceiling.depth >= 0) { issue = Tilt; return; }
         if (body.wall.depth < 0) return;
         V3 unused;
         if (!body.wallFace || scene.test(body.position + V3{0,10,0}, {}, true, unused)) issue = Seam;
         if (!body.wallFace) return;
         const V2 n = unit(V2{body.wall.normal.x,body.wall.normal.z});
         facing = std::fabs(n.x*dir.x + n.z*dir.z);
-        if (facing >= .86602545f) state = ThrowStay, age = 0, speed = 0;
+        if (facing >= .86602545f) state = ThrowStay, age = 0, speed = 0, velocity = {};
         else {
-            dir = unit(verticalize({n.x,0,n.z},v));
+            dir = unit(verticalize({n.x,0,n.z},velocity));
+            range = dist = 0;
+            speed = length(velocity);
+            velocity = dir*speed;
             state = Slide;
         }
     }
     SMO_HD void launch(const CapTerrain& scene, const Shapes& shape, Collider& solver,
-                       V3 p, V3 rest, V3 ahead, int order, bool curved = false, bool two = false) {
+                       V3 p, V3 rest, V3 ahead, int order, bool curved = false, bool two = false, int rolling = 0, V3 top = {0,1,0}) {
         *this = Cappy{};
         if (two || curved || order < 1 || order > 3) {
             issue = two ? TwoPlayers : curved ? Swing : UnknownChain;
             return;
         }
-        const V3 from = p - rest + V3{0,70,0};
+        const V3 from = p - rest + top*70;
         V3 normal;
         if (scene.test(from-ahead*5.f, ahead*210.f, false, normal)) {
             if (std::fabs(normal.y) >= .34202015f) issue = Tilt;
@@ -116,27 +190,69 @@ struct Cappy {
         chain = order;
         dir = ahead;
         body.position = from + ahead*150.f;
-        body.pose = Pose::upright({0,1,0}, ahead * -1.f);
+        vertical = rolling;
+        up = top;
+        if (vertical) {
+            up = unit(cross(ahead,top))*float(-vertical);
+            dir = vertical > 0 ? V3{0,1,0} : top * -1.f;
+        }
+        body.pose = Pose::upright(up, dir * -1.f);
         body.size = 20;
-        speed = chain == 3 ? 64 : 32;
+        speed = initialSpeed();
+        velocity = dir*speed;
         state = Flying;
         move(scene,shape,solver);
     }
-    SMO_HD void advance(const CapTerrain& scene, const Shapes& shape, Collider& solver, bool held) {
-        if (issue != Known) return;
+    SMO_HD void rollingDirection() {
+        const V3 hit = body.ground.depth >= 0 ? body.ground.normal : body.wall.depth >= 0 ? body.wall.normal :
+                       body.ceiling.depth >= 0 ? body.ceiling.normal : V3{};
+        if (!nearZero(hit)) {
+            V3 along = cross(hit,up);
+            if (!tryNormalize(along)) { issue = Tilt; return; }
+            const float d = dot(along,dir);
+            dir = d < 0 ? unit(along-dir*(2*d)) : along;
+        } else {
+            const V3 gravity{0,float(vertical),0};
+            V3 axis = cross(dir,gravity);
+            const float angle = atan2Game(length(axis),dot(dir,gravity));
+            if (!tryNormalize(axis)) axis = up * -1.f;
+            dir = unit(rotate(axisAngle(axis,angle*.1f),dir));
+        }
+        velocity = dir*length(velocity);
+    }
+
+    SMO_HD void advance(const CapTerrain& scene, const Shapes& shape, Collider& solver, bool held, V3 head) {
+        if (issue != Known || state == Catch) return;
+        if (state == Return) { home(scene,shape,solver,head); return; }
         ++age;
-        if (state == Trample) {
-            if (age >= 15) recall();
+        if (state == Trample || state == Rebound) {
+            if (age >= (state == Trample ? 16 : 4)) recall();
         } else if (state == ThrowStay) {
-            if ((!held && age >= 20) || age >= 120) recall();
+            if ((!held && age > 20) || age > 120) recall();
         } else if (state == Flying || state == Slide) {
-            const int brake = chain == 3 ? 4 : 12;
-            if (age >= brake) speed -= (chain == 3 ? 64.f : 32.f)/10;
-            if (age >= brake+9 || speed <= 0) state = ThrowStay, speed = 0, age = 0;
-            else move(scene,shape,solver);
-        } else if (state == Return) {
-            // Steering and residual velocity have not been verified.
-            issue = ReturnPath;
+            angular -= roll*.002f;
+            roll += angular;
+            if (vertical) rollingDirection();
+            else if (body.ground.depth >= 0 && dot(up,body.ground.normal) > 0) {
+                // Carry both components to the new plane before applying curvature.
+                const V3 forward = dir*dot(dir,velocity);
+                dir = unit(along(dir,up,body.ground.normal));
+                up = body.ground.normal;
+                velocity = up*length(velocity-forward) + dir*length(forward);
+            }
+            const bool braking = age >= brakeAge();
+            if (braking) velocity = velocity - dir*(initialSpeed()/brakeTime());
+            V3 offset;
+            if (!braking) offset = curve(length(velocity));
+            const V3 forward = dir*dot(dir,velocity);
+            velocity = forward + (velocity-forward)*.94f;
+            if (braking) offset = curve(length(velocity));
+            if (nearZero(velocity) || dot(dir,velocity)<0) {
+                state = ThrowStay;
+                speed = 0;
+                velocity = {};
+                age = 0;
+            } else move(scene,shape,solver,offset);
         }
     }
 };

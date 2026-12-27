@@ -363,7 +363,11 @@ int find_export(const World* w, const char* path, const float* start, int action
 }
 /// Independent octree path for raw pad validation.
 int sim_replay(const World* w, const float* start, int action, const float* pads, int frames,
-               const Player::Joint* joints, int n, int* reason, float* out, const int* config, const float* data) {
+               const Player::Joint* joints, int n, int* reason, float* out, const int* config, const float* data,
+               const float* goal) {
+    Target target{};
+    if (goal) target = {{goal[0],goal[1],goal[2]},goal[3],goal[4],goal[5],goal[6],int(goal[7]),int(goal[8]),int(goal[9])};
+    bool capture = false;
     std::vector<uint32_t> counts;
     for (const auto& file : w->files) counts.push_back(uint32_t(file->prisms().size()));
     Physics physics{shapes(0),shapes(1),shapes(2),joints,n,counts.data()};
@@ -381,9 +385,12 @@ int sim_replay(const World* w, const float* start, int action, const float* pads
         const Controller input{{p[0],p[1]}, {p[2],p[3]}, int(p[4]),int(p[5])};
         if (!live.step(arena,input,solver,capSolver)) { *reason = sim.reason; return i; }
         const auto& m = sim.m;
+        if (capture) sim.m.v = {};
         float row[] = {m.p.x,m.p.y,m.p.z,m.v.x,m.v.y,m.v.z,float(m.action),float(m.age),float(sim.order),
                        float(sim.cap.state),sim.cap.body.position.x,sim.cap.body.position.y,sim.cap.body.position.z,float(sim.unobserved)};
         std::memcpy(out + 14*i,row,sizeof row);
+        if (capture) return i+1;
+        capture = target.capture && target.reached(m,target.gap(m));
     }
     return frames;
 }
