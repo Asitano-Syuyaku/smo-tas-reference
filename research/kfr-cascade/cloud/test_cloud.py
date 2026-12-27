@@ -92,3 +92,20 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(len(tasks_for(64, 1, 3)), 427)
         with self.assertRaises(ValueError):
             tasks_for(65, 1, 3)
+
+    def test_turn_grid(self):
+        from search import HEADER, miss
+        from turn_grid import finish
+        args = SimpleNamespace(reference=False, max_sj=1, free_sj=True, step=20,
+                               duration=8, half=200, max_delay=1, appear=459,
+                               spiral=False, margin=20, collider=None)
+        rows = list(candidates(traces(), args))[:10]
+        self.assertTrue(rows)
+        angles, end, gap = finish(rows, [0, 30])
+        for i, row in enumerate(rows):
+            self.assertAlmostEqual(end[i,0], complex(row[14], row[15]))
+            self.assertAlmostEqual(gap[i,0], row[0])
+            self.assertAlmostEqual(miss(end[i,1]), gap[i,1])
+            data = dict(zip(HEADER, row), turn_input=row[6]+8, end_angle=angles[i,1])
+            script = build(row[3], data)
+            self.assertIn(f'8\tb\tls({row[9]})\n64\tb\tls({row[9]+30})', script)

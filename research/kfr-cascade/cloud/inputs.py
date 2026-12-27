@@ -39,7 +39,15 @@ def build(name, candidate=None):
     else:
         add(3 if ref else 1, 'y\tb', angle)
         add(21, 'y', angle)
-    add(75 if ref else 72, 'b', air)
+    remaining = 75 if ref else 72
+    if candidate and 'turn_input' in candidate:
+        ticks = int(candidate['turn_input']) - tj
+        if not 0 < ticks < remaining:
+            raise ValueError("TJ stick change outside flight")
+        add(ticks, 'b', air)
+        air = int(candidate['end_angle'])
+        remaining -= ticks
+    add(remaining, 'b', air)
     return '\n'.join(lines + ['/speed 1', '/absStick off', '1']) + '\n'
 
 
