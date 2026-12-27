@@ -2,6 +2,8 @@
 
 **2026-12-21 時点の基準**　[air133（右 DT）](results/air133-rock666-tj668.tsv) と [ru10（右 UT）](results/dec21/ru10.tsv) は F524 に上段へ接触し、F527 に QT Roll、F668 に岩で TJ 上昇。10.31 の参考走と上昇 F は同じで、F667 の踏切は 230° 方向に 58.4 u 遅れる。[入力・速度・10.31 との差と失敗候補](results/dec21/README.md) と [実測の比較表](results/dec21/checkpoints.csv) を起点にする。fs と完走タイムは未検証。
 
+**2026-12-28**　[共通の物理モデル](../../tools/smo_physics/README.md)で air133 の F413〜700 が全F一致した（`python3 -m tools.smo_physics.kfr_check`）。以前のモデルが外していた F475〜477 の接触と上段の縁も合う。3段Jumpfire → QT Roll の探索はこのモデルで行う。
+
 対象は滝の国 WaterfallWorldHomeStage、scenario 5 のノコノコレース。基準走は SMO 1.3.0 の yuzu / LunaKit。10.31 の記録だけは SMO 1.0.0 での別計測。以下は特記しない限り watch F。
 
 | 調べたいこと | 読む資料 |

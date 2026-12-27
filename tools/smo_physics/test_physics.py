@@ -119,6 +119,14 @@ class CloudTests(unittest.TestCase):
                 self.assertEqual(max(v for _, v in errors.values()), 0)
         self.assertFalse(counts)
 
+    def test_cascade_race(self):
+        """A course and inputs the model was not fitted to: Jumpfire, QT Roll, slope and rock."""
+        from .kfr_check import errors
+
+        found = errors()
+        self.assertEqual((min(found), max(found), len(found)), (413, 700, 285))
+        self.assertEqual(max(found.values()), 0)
+
     def test_full_runs(self):
         """From the first roll to the goal with no measured state in between, the cutscene included."""
         from .route_check import full_runs

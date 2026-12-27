@@ -242,6 +242,29 @@ int tree_replay(const World* w, const float* start, int action, int jumps, uint3
     return done;
 }
 
+/// The same player on fixed ground only. start, pads: as tree_replay. out: 17 floats a frame. Returns the frames done before the segment ended.
+int ground_replay(const World* w, const float* start, int action, const float* pads, int frames, int octree, float* out) {
+    Player mario = player(start, action, 0);
+    mario.walks = true;
+    Collider solver;
+    solver.octree = octree;
+    const Surroundings around{w->meshes.data(), w->parts.data(), int(w->parts.size())};
+    int done = 0;
+    for (; done < frames; ++done) {
+        const float* pad = pads + 4 * done;
+        const int change = int(pad[3]);
+        const Pad input{{pad[0], pad[1]}, pad[2] != 0, change == 100};
+        if (change > 100) mario.scripted(change, input, around, shapes(0), shapes(1), solver);
+        else if (!mario.step(input, around, shapes(0), solver, change == 100 ? 0 : change, &shapes(1))) break;
+        if (solver.status != Status::Fine) return -1 - int(solver.status);
+        const V3 f = mario.pose.front(), up = mario.pose.up();
+        const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z, f.x, f.y, f.z, up.x, up.y, up.z,
+                           float(int(mario.action)), float(mario.relaunch), float(mario.body.ground.part), float(mario.body.wallFace), mario.body.ground.depth};
+        std::memcpy(out + 17 * done, r, sizeof r);
+    }
+    return done;
+}
+
 int tree_run(const World* w, const float* start, int action, int jumps, uint32_t seed, int wind, const float* pads,
              int frames, int octree, float* out) {
     return tree_replay(w, start, action, jumps, seed, wind, pads, frames, octree, out, nullptr, 0, 0, nullptr, 0, 0);

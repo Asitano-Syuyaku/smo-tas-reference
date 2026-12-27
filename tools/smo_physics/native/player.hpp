@@ -511,7 +511,7 @@ struct Player {
 
     /// Moves outside the jumps, on frames the caller knows. The velocity they set is exact; the caller
     /// chooses the frame from the buttons.
-    enum Scripted { LandToSpin = 101, GroundSpin, SpinJumpOff, SpinPound, WaitFirst, Wait, Rest, DiveLand, Stop, Turn180, RollStart };
+    enum Scripted { LandToSpin = 101, GroundSpin, SpinJumpOff, SpinPound, WaitFirst, Wait, Rest, DiveLand, Stop, Turn180, RollStart, SquatRoll };
     SMO_HD void scripted(int move, const Pad& pad, Surroundings around, const Shapes& shapes, const Shapes& small, Collider& solver) {
         const Shapes* used = &shapes;
         solver.depth = 0;
@@ -555,9 +555,55 @@ struct Player {
             used = &small;
             break;
         }
+        case SquatRoll:
+            squat(pad);
+            plane = body.grounded == 1 ? V3{0, 1, 0} : body.groundNormal;
+            push(plane, 20.f);
+            action = Action::Roll;
+            rollAge = boost = swung = 0;
+            hopping = true, shaken = pad.shake;
+            used = &small;
+            break;
         }
         solver.collide(body, around, *used, p, toQuat(pose.m), v);
         p = body.position;
+    }
+
+    /// PlayerStateSquat::exeBrake on its first frame, on ordinary ground.
+    SMO_HD void squat(const Pad& pad) {
+        const bool contact = body.ground.depth >= 0;
+        const V3 n = contact ? body.groundNormal : V3{0, 1, 0};
+        const V3 fall = parallelize(n, v);
+        V3 flat = v - fall, ahead = verticalize(n, pose.front());
+        tryNormalize(ahead);
+        float forward = dot(ahead, flat);
+        if (forward < 0) flat = flat - ahead * forward, forward = 0;
+        const float h = length(flat);
+        if (forward > 0 && h <= 14) {
+            float to = h * 1.2f;
+            if (to <= 3.5f) to = 0;
+            if (h > 0) flat = flat * (to / h);
+        }
+        v = flat + fall;
+        // PlayerActionVelocityControl: 5% off the front, 7% off the side or the stick's push, 3 into the ground.
+        V3 f = along(pose.front(), unit(pose.up()), n);
+        normalize(f);
+        V3 side = cross(n, f);
+        normalize(side);
+        V3 vf = parallelize(f, v), vs = parallelize(side, v), rest = (v - vf) - vs;
+        vf = verticalize(n, vf), vs = verticalize(n, vs), rest = verticalize(n, rest);
+        vf = vf * .95f;
+        const float across = dot(onSlope(pad.control, n, nullptr), side);
+        if (std::fabs(across) < .001f) {
+            vs = vs * .93f;
+        } else {
+            vs = vs + side * (across * .25f);
+            const float limit = length(vf) * .5f, now = length(vs);
+            if (limit < now) vs = vs * (limit / now);
+        }
+        rest = rest + n * -1.f * 3.f;
+        v = vf + vs + rest;
+        pose.approach(n, pose.front(), .15f);
     }
 
 private:

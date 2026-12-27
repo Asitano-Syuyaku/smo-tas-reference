@@ -36,6 +36,7 @@ SMO 1.3.0、yuzu。計算を終えてから比較CSVを読む。数字は float3
 | `python3 -m tools.smo_physics.tree_check` | 348 / 348 | 348 / 348 | 348 / 348 | 失われた国の[16.97秒の走り](../../research/tree-triple/tt_goal_1697.tsv)のF242〜853のうち空中9区間。葉の上のFJ・SJ・TJ、Dive、Cap Bounce、Vault、Ground Pound Jump、CT、最後のCap Bounceで壁に触れるまで |
 | `python3 -m tools.smo_physics.route_check` | 最大のずれ 0.0004 u / 0.0001 u未満 / 0.0001 u未満 | — | — | 失われた国の崖上の着地まで、**入力と風のseedだけ**で通した3本（F156からの382F着地・381F着地、最初のRollのF2からの375F着地）。葉が動き出すFだけは実測。葉の上のRun、葉の揺れと沈み込みも計算する。どちらも式の調整に使っていない |
 | 同上（スタート〜ゴール） | 6550/6550 | 6550/6550 | — | 6走を最初のRollのF2からゴールまで通す。途中で実測の状態は入れない。沈むスイッチ、演出中の待機、壁登り、ゴール判定も計算する。与えるのはTSV、風のseedと開始F、Cappyに触れるFなど技が切り替わるF（`route_check.moves`）。式の修正にも使った走り |
+| `python3 -m tools.smo_physics.kfr_check` | 285/285 | 285/285 | — | 滝の国のノコノコレース、[air133](../../research/kfr-cascade/results/air133-rock666-tj668.tsv) のF413〜700。転がり、RC、3段のJumpfire、QT Roll、坂、RC、岩からのTJ。F412の状態だけを与える。**式の調整に使っていないコースと入力**。技が切り替わるFは与える |
 | 同上（壁登り〜ゴールだけ） | 1565/1565 | 1565/1565 | — | 後半の6走（別々の台本5本と、16.81秒の再実測1本）。F845（1689だけF846）の位置とTSV入力から、壁キック、CT、Dive、Roll Boost、ゴールで止まるFまで計算する。ゴールFは6走とも一致 |
 
 - 雲の[25入力](examples/cloud_sj.json)と、入力を混ぜた[16入力](examples/cloud_mixed.json)は計算式の修正にも使った。作成後に、修正に使っていない別の16入力でも485Fが全て一致した（このデータは収録していない）。
