@@ -303,7 +303,7 @@ void batch_run(const World* w, const float* seeds, const int* actions, const int
 }
 /// Write the scene for cuda.cu, which reads the same records in the same order.
 static int write_scene(const World* w, const char* path, const std::vector<Player>& players, const int* offsets, int offsetCount,
-                       const float* sticks, int stickCount) {
+                       const float* sticks, int stickCount, int bands = 1, int terrain = 0) {
     struct MeshRecord { uint32_t first, grid; float reach; };
     struct GridRecord { V3 origin; int size[3]; uint32_t start, items, leaves; };
     std::vector<MeshRecord> meshes;
@@ -312,20 +312,26 @@ static int write_scene(const World* w, const char* path, const std::vector<Playe
     std::vector<uint32_t> starts;
     std::vector<Entry> items;
     std::vector<Leaf> leaves;
+    const auto append = [&](const GridStore& g) {
+        const Grid& view = g.view;
+        grids.push_back({view.origin, {view.size[0], view.size[1], view.size[2]}, uint32_t(starts.size()),
+                         uint32_t(items.size()), uint32_t(leaves.size())});
+        starts.insert(starts.end(), g.start.begin(), g.start.end());
+        items.insert(items.end(), g.items.begin(), g.items.end());
+        leaves.insert(leaves.end(), g.leaves.begin(), g.leaves.end());
+    };
     for (size_t i = 0; i < w->meshes.size(); ++i) {
         const Grid* view = w->meshes[i].grid;
         if (!view) return -1;
         meshes.push_back({uint32_t(prisms.size()), uint32_t(grids.size()), w->meshes[i].reach});
         const auto& all = w->files[i]->prisms();
         prisms.insert(prisms.end(), all.begin(), all.end());
-        for (const auto& g : w->grids) {
-            if (&g->view != view) continue;
-            grids.push_back({view->origin, {view->size[0], view->size[1], view->size[2]}, uint32_t(starts.size()),
-                             uint32_t(items.size()), uint32_t(leaves.size())});
-            starts.insert(starts.end(), g->start.begin(), g->start.end());
-            items.insert(items.end(), g->items.begin(), g->items.end());
-            leaves.insert(leaves.end(), g->leaves.begin(), g->leaves.end());
-        }
+        for (const auto& g : w->grids) if (&g->view == view) append(*g);
+    }
+    // Additional grids of the main mesh share its prisms. The last band is the current view.
+    for (int i = 1; i < bands; ++i) {
+        meshes.push_back({meshes[terrain].first, uint32_t(grids.size()), meshes[terrain].reach});
+        append(*w->grids[w->grids.size() - 1 - i]);
     }
     const int counts[] = {int(w->parts.size()), w->frames()};
     std::ofstream out(path, std::ios::binary);
@@ -353,6 +359,14 @@ int dss_export(const World* w, const char* path, const float* start, int action,
     std::vector<float> out(17 * size_t(frames));
     if (ground_walk(w, start, action, pads, frames, 1, out.data(), nullptr, mario) != frames) return -1;
     return write_scene(w, path, {mario}, reinterpret_cast<const int*>(joints), jointCount * 4, sticks, stickCount);
+}
+/// index_region builds the small meshes first, then one grid per band of the main terrain.
+int kfr_export(const World* w, const char* path, const float* start, int terrain, const int* cuts, int n,
+               const float* sticks, int stickCount) {
+    if (terrain < 0 || terrain >= int(w->meshes.size()) || n < 0 || w->grids.size() != w->meshes.size() + n) return -1;
+    Player mario;
+    ground_walk(w, start, int(Action::Still), nullptr, 0, 1, nullptr, nullptr, mario);
+    return write_scene(w, path, {mario}, cuts, n, sticks, stickCount, n + 1, terrain);
 }
 int sizes(int which) { return which ? int(sizeof(Outcome)) : int(sizeof(Program)); }
 }

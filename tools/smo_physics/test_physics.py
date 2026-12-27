@@ -155,6 +155,33 @@ class CloudTests(unittest.TestCase):
                 self.assertEqual(max(v for _, v in errors.values()), 0)
         self.assertFalse(counts)
 
+    def test_kfr_from_rest(self):
+        import subprocess
+        import tempfile
+        from . import kfr_scene as kfr
+        from .inputs import window
+        from .kfr_check import replay, world
+        from .vector import f32
+
+        gene = EXAMPLES / 'kfr.txt'
+        with tempfile.TemporaryDirectory() as tmp:
+            exe, scene = Path(tmp)/'kfr', Path(tmp)/'scene.bin'
+            subprocess.run(['g++', '-x', 'c++', '-std=c++17', '-O2', '-ffp-contract=off', '-DSMO_NO_OCTREE',
+                            '-pthread', EXAMPLES.parent / 'native/kfr.cu', '-o', exe], check=True)
+            kfr.export(scene)
+            trace = subprocess.check_output([exe, scene, gene, 'trace'], text=True).splitlines()
+        g = kfr.numbers(gene.read_text())
+        changes = kfr.changes(g)
+        pads = [(p.control.real, p.control.imag, p.held, changes.get(f, 0))
+                for f, p in enumerate(window(kfr.tsv(g).splitlines(), 299, 700), 299)]
+        start = scenario('kfr_ab1')['start']
+        states = [start, *replay(world(), start, 'Still', pads)]
+        self.assertEqual(len(states), 403)
+        self.assertIn('frame 700 tj 668', trace[-1])
+        for f, (row, expected) in enumerate(zip(trace[:-1], states, strict=True), 298):
+            self.assertEqual(int(row.split()[0]), f)
+            self.assertEqual([f32(float(x)) for x in row.split()[-6:]], list(expected[:6]), f)
+
     def test_cascade_race(self):
         """A course and inputs the model was not fitted to: Jumpfire, QT Roll, slope and rock."""
         from .kfr_check import errors

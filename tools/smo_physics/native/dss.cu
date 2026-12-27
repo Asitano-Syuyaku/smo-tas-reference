@@ -97,7 +97,9 @@ int main(int argc, char** argv) {
         ends.players = file.seeds;
         ends.rocks = {668};  // legacy scene from dss_scene.rise
     }
-    if (file.offsets.size() < 12*4 || file.sticks.size() != 7200) return 2;
+    // Earlier scenes stored animation frames 30..47.
+    const int skip = file.offsets.size() == 18*4 ? 6 : 0;
+    if ((!skip && file.offsets.size() != 6*4) || file.sticks.size() != 7200) return 2;
     for (int f : ends.rocks) if (f <= 0) return 2;
     std::vector<DssGene> genes;
     std::ifstream in(argv[2]);
@@ -126,7 +128,7 @@ int main(int argc, char** argv) {
     const auto course = [&](auto&& place) {
         const V2* sticks = place(file.sticks);
         return Dss{file.meshes(place), place(file.parts), file.counts[0], place(ends.players), place(ends.rocks), sticks, sticks + 3600,
-                   reinterpret_cast<const Player::Joint*>(place(file.offsets)), place(wide), int(wide.size()), ground,
+                   reinterpret_cast<const Player::Joint*>(place(file.offsets)) + skip, place(wide), int(wide.size()), ground,
                    Shapes::make(false), Shapes::make(true), Shapes::cappy()};
     };
     const auto hold = [&](const auto& v) {  // host copies live as long as the program
@@ -246,10 +248,12 @@ int main(int argc, char** argv) {
         std::map<uint32_t, int> seen;  // a few of each kind, so one does not take over
         for (const Done& d : elite) {
             if (kept.size() >= 512) break;
+            if (d.result.cost == 1e5f) continue;
             const DssGene& g = d.gene;
             const uint32_t kind = uint32_t(g.press) << 24 | uint32_t(d.result.slide & 1023) << 12 | uint32_t(g.rise) << 4 | uint32_t(g.wait & 15);
             if (seen[kind ^ (g.seed*2654435761u)]++ < 6) kept.push_back(d);
         }
+        if (kept.empty()) return 1;
         elite = kept;
         longest = std::max(longest, elapsed() - start);
         if (wave % 4 == 0) std::fprintf(stderr, "%.0f s best %.3f land %d tries %lld\n", elapsed(), elite[0].result.cost, elite[0].result.land, tries);

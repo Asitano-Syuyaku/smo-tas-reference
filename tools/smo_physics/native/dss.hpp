@@ -33,7 +33,7 @@ struct Dss {
     const Player* start;  // after TJ+32
     const int* rocks;
     const V2 *full, *faint;  // stick of each tenth of a degree, full and at 0.11
-    const Player::Joint* joints;  // JointRoot from animation frame 30
+    const Player::Joint* joints;  // JointRoot from animation frame 36
     const uint32_t* wide;  // triangles for the free path of the throw
     int wideCount, ground;  // and the part they belong to
     Shapes shapes, small, cappy;
@@ -68,6 +68,11 @@ struct DssRunner {
     }
 
     template <class Log> SMO_HD DssResult all(const Dss& c, const DssGene& g, Log&& log) {
+        const DssResult r = evaluate(c, g, log);
+        return solver.status == Status::Fine ? r : DssResult{};
+    }
+
+    template <class Log> SMO_HD DssResult evaluate(const Dss& c, const DssGene& g, Log& log) {
         DssResult r;
         const Surroundings around{c.meshes, c.parts, c.count};
         m = c.start[g.seed];
@@ -93,7 +98,7 @@ struct DssRunner {
             const bool faint = k >= 0 && k < g.weak;
             if (!step(faint ? c.faint[g.twist[k]] : n >= press ? c.full[g.aim] : V2{}, 0, faint ? 10000 + g.twist[k] : n >= press ? g.aim : -1)) return r;
         }
-        m.joint = c.joints[ct - 1 - rock - 30];
+        m.joint = c.joints[ct - 1 - rock - 36];
         for (int i = 0; i < 3; ++i) if (!step(c.full[g.aim], i ? 0 : kThrow, g.aim)) return r;
         // Cappy leaves on this frame.
         const V3 ahead = unit(V3{c.full[g.aim].x, 0, c.full[g.aim].z}), from = m.p - m.skew * .7f + V3{0, 70, 0};
@@ -211,7 +216,7 @@ struct DssChain {
             const DssGene next = change(random, g);
             const DssResult r = runner.all(c, next, Quiet{});
             const float t = heat * (1 - float(i) / float(rounds)) + .001f, u = random.unit();
-            if (r.cost <= now.cost || u < std::exp((now.cost - r.cost) / t)) g = next, now = r;
+            if (r.cost != 1e5f && (r.cost <= now.cost || u < std::exp((now.cost - r.cost) / t))) g = next, now = r;
             if (now.cost < result.cost) best = g, result = now;
         }
     }

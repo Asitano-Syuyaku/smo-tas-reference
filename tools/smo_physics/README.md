@@ -56,6 +56,31 @@ SMO 1.3.0、yuzu。計算を終えてから比較CSVを読む。数字は float3
 - Rollは [roll と spin の処理](native/player.hpp)（`Action::Roll`・`SpinGround`）で、振りでの加速、坂、RC、RCからのジャンプまで計算する。RollからRCに入るFの形の拡大と、姿勢と地面が離れているときのやり直しも含む。やり直しの境目15°は実測からの推定（12.9°では起きず15.7°で起きた）。
 - 計算しないもの: 崖つかまり、壁キック（Tree Triple の壁登りだけは `route_check.py` の `climb` で計算する）、Cappyを空中で取ったときの動き、カメラ、帽子に届くかどうか。Dive中に壁へ正面から当たる場合は未確認。
 
+## 滝の国KFRの静止からの通し探索
+
+[前半](native/kfr.hpp)はF298の静止から岩のTJ上昇開始+32Fまでを計算する。[入力例](examples/kfr.txt)の94整数は、振り・QT・Xの18時刻、Bの開始と長さ8組、スティックの開始と向き30組（0.1°、弱入力0.11は3600を加算、−1は中立）。[kfr_scene.tsv](kfr_scene.py) の第2引数はTJ上昇開始F。QTは地上のRunから指定し、空中で壁すべりの判定が必要な前半の経路は除く。敵の被ダメージと帽子の戻りは判定しない。
+
+リポジトリ直下で次の例を実行する。地形ファイルは公開しない。GPU版は各 `.cu` 冒頭のnvccコマンドを使う。
+
+```sh
+T=$(mktemp -d)
+P=tools/smo_physics
+python3 -m tools.smo_physics.kfr_scene "$T/k.bin"
+python3 -m tools.smo_physics.dss_scene "$T/d.bin"
+C="-x c++ -O2 -std=c++17 -ffp-contract=off -DSMO_NO_OCTREE -pthread"
+g++ $C "$P/native/kfr.cu" -o "$T/kfr"
+g++ $C -DSMO_GRID_WIDE=260 -DSMO_GRID_TALL=300 -DSMO_NEAR=220 "$P/native/dss.cu" -o "$T/dss"
+"$T/kfr" "$T/k.bin" "$P/examples/kfr.txt" ends "$T/ends" > "$T/front"
+echo '5 3 2294 2793 2255 1933 1975 1371 2091 29 19 10 1 1675 790 1 1474 0' > "$T/gene"
+"$T/dss" "$T/d.bin" "$T/gene" check --ends "$T/ends" > "$T/best"
+python3 -m tools.smo_physics.dss_scene verify "$T/kfr" "$T/k.bin" "$T/front" "$T/dss" "$T/d.bin" "$T/ends" "$T/best" "$T/run.tsv"
+```
+
+`ends` の標準出力とバイナリは対で保存する。後半の18番目の整数はその0始まりの行番号。YをTJ+4Fで離し、投げはTJ+35〜40F、JointRootは36〜41を使う。`verify` は先頭候補の位置と速度が静止から着地まで全Fで一致したときだけ通しTSVを書く。
+
+両方ともモードを `same` にするとCPUと実行先を比較する。計測は `search 5 64 40 2026`（秒、本数、回数、乱数）で標準エラーのF/候補とF/秒を読む。後半では末尾の `--ends "$T/ends"` を残す。`dss` の `noise` は接続時、`kfr` の `noise "$T/perturbed"` で作ったファイルを渡す `dss` の `noise "$T/perturbed"` は静止時に各軸±0.004 uずらす。32回のうち同じ入力で壁すべりと着地のFを保つ割合を出す。通しではTJのFも一致させる。
+
+
 ## 滝の国KFRの岩から足場までの探索
 
 [dss.hpp](native/dss.hpp) は、岩のTJの上昇（F700）から、投げ・fs・壁すべり・壁キック・2投目・GP・Diveを経て、崖の角へ着地するまでを1本で計算する。[dss.cu](native/dss.cu) で探索し、CPUとGPUの両方でビルドできる。
