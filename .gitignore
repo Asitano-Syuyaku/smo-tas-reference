@@ -25,3 +25,7 @@ temp/
 *.log
 
 # Codex local state if created
+.codex/
+
+# Local simulator output, including RomFS-derived geometry
+/.tas-runs/

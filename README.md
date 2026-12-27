@@ -1,6 +1,8 @@
+> 公開にあたり、個人の環境設定や非公開資料を除いて履歴を再構成しています。公開版と元のリポジトリではコミットIDが異なります。Discord 原資料から添付 URL の署名や招待コード等を除いています。解析資料などの非公開リポジトリへのリンクは閲覧権限が必要です。
+
 # SMO TAS Technical Reference — 索引
 
-Super Mario Odyssey TASの技術reference。本文は [MASTER（本文はこの1ファイル）](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md) にある。このREADMEは、エージェントが用語・質問からMASTERの節と元ソースへ最短で移動するための索引。
+Super Mario Odyssey TASの技術reference。本文は [MASTER（本文はこの1ファイル）](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md) にある。このREADMEは、用語・質問からMASTERの節と元ソースへ最短で移動するための索引。
 
 ## 使い方
 
@@ -8,13 +10,21 @@ Super Mario Odyssey TASの技術reference。本文は [MASTER（本文はこの1
 - 略語の展開は[Wikiの略語一覧](https://smo.wiki/List_of_common_abbreviations)が基準。一覧に無い略語は推測で展開しない。
 - 状態ラベル（`[Wiki]`、`[Movement Data]`、`[Current code]`、`[Discord観測]`、`[Game code 1.0.0]`、`[Game code推定]` 等）の定義はMASTERの[状態ラベルの定義表](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#情報の状態ラベル)。
 - ゲームコード解析（RE）での裏付けは、MASTER本文の各節末尾の `RE裏付け:`（一致 / 差異）と `[未RE]` に書かれている。未RE項目は `grep -n '未RE' SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md`、裏付け済みの記載は `grep -n 'RE裏付け:' SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md` で探せる。未REの作業リスト（優先度A/B/C、MASTERの節、関係する関数）は [未RE作業リスト](research/re-todo.md)。
-- 原資料: [Discord export（5 channel、変更・整形上書き禁止）](sources/discord/raw)。[監査前の旧版](SMO_TAS_Technical_Reference_MASTER_pre_audit.md)は参照のみ。
+- 原資料: [Discord の投稿記録](sources/discord/raw)。[監査前の旧版](SMO_TAS_Technical_Reference_MASTER_pre_audit.md)は参照のみ。
 - [研究メモ・再現入力・検証ツールの索引](research/README.md)から、[乱数消費・送電線の解除初速・国の進行](research/re-findings-2026-12.md)や各ステージの計測データを探せる。
 - [RTA向けグリッチ・短縮候補](research/rta-glitch-candidates.md)に、コードで確認した挙動、試す区間、比較する入力を記録している。
 - [本命にはならなかった技・仕様のメモ](research/side-techniques.md)に、特定の版だけの技、限られた場面で役立ちそうな技（カエルの泳ぎの速度固定など）、確認途中のものを残している。
 - [ムーン取得演出の最中の死亡・演出から抜ける方法](research/moon-get-death.md)（調査中）と、[砂・森の最新 TAS のムーン取得順](research/anyp-tas-route/README.md)。
 
 カテゴリーREADMEの辞書の「RE裏付け」列: **済** = 主要な主張がゲームコードで確認済み / **部分** = 一部だけ確認済み、定数の一致のみ、または差異あり / **未RE** = RE資料で未解析 / **—** = tool仕様でRE対象外。MASTERの `RE裏付け:` / `[未RE]` の記載に従って付けた。
+
+### ファイルの読み方と再生用の入力例
+
+SZS の内容は [szs.py](tools/romfs/szs.py) で一覧にできる（`python3 -I tools/romfs/szs.py <file.szs> list`）。
+
+再生用のSTAS（2DSS、Escape、KFRなど）の控えは [tools/stas](tools/stas/README.md)。
+
+---
 
 ### TAS再生がうまくいかないとき
 
@@ -32,6 +42,10 @@ Super Mario Odyssey TASの技術reference。本文は [MASTER（本文はこの1
 作者の動画があれば、versionの記載、服、コイン数、キャッピーの会話を見比べる。それでも合わなければ、[LunaKitでの再生の注意](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#2412-lunakitの使い方tas再生の手順と注意)（マップを開いたままのStart、`Always Manually Skip Cutscenes`、同名のscriptなど）を確かめる。
 
 例: LuncheonのHothead Room（Morse・Intral、1.0.0）は、入力が正しくても1つ目のムーンに届かなかった。ムーンを全部取ったセーブで、Luncheonの国からStartすると2回中2回届いた。トマトの敵が溶けるときの回転に使う乱数が、失敗時と9回ずれていた（ずれの出どころは未確定）。この回転で、飛ぶ速度と向きが変わる。1.3.0では速度を足す処理が塞がれていて、この方法は使えない（[Lava Bubbleの発射](SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#81110-lava-bubbleの発射溶岩だまりへの着地で約400-uf)）。
+
+### TAS入力を総当たりするとき
+
+[入力候補の作り方と採点方法](tools/search.md)。角度、ボタン、フレーム数を変えたTSVはPythonだけで生成できる。滝の国のKFRとTree Tripleの序盤は、同梱のC++探索器でも計算できる。
 
 ## カテゴリー
 
