@@ -141,18 +141,21 @@ struct Part {
     int mesh = 0;
     M34 world, inverse, before;  // before: inverse of the previous frame's matrix
     float shrink = 1, grow = 1;  // world to part length ratio and its reciprocal
-    bool moving = false, active = true;
+    // An actor can mark its part as always moving. While it rests, carrying Mario is then
+    // only a rounding error, but it still reaches the inertia of the next jump.
+    bool dynamic = false, moving = false, active = true;
 
     void place(int index, const M34& matrix) {
         mesh = index;
         set(matrix);
         before = inverse;
-        moving = false;
+        moving = dynamic;
     }
     void move(const M34& matrix) {
-        moving = !(matrix == world);
+        const bool changed = !(matrix == world);
+        moving = changed || dynamic;
         before = inverse;
-        if (moving) set(matrix);
+        if (changed) set(matrix);
     }
     /// al::CollisionParts::calcForceMovePower
     SMO_HD V3 carry(V3 p) const { return world.apply(before.apply(p)) - p; }
@@ -645,14 +648,8 @@ private:
             if (!(flags_ & (kind == Wall ? FaceWall : FaceCeiling)) && !face) {
                 V3 d = hit.center - hit.point;
                 tryNormalize(d);
-                const float along = dot(hit.normal, d);
                 push = d * dot(push, d);
-                normal = d * along;
-                if (kind == Wall) {
-                    push = verticalize({0, -1, 0}, push);
-                    normal = push;
-                    tryNormalize(normal);
-                }
+                if (kind == Wall) push = verticalize({0, -1, 0}, push);
             }
         }
         if (around_.parts[hit.part].moving) {

@@ -1,6 +1,6 @@
 """Replay one air segment. Watch samples are used only to initialize or compare."""
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from pathlib import Path
 
@@ -30,7 +30,7 @@ def xyz(values):
 
 
 def track(spec):
-    check_keys(spec, 'name object keys')
+    check_keys(spec, 'name object keys dynamic')
     frames, poses = [], []
     for key in spec['keys']:
         check_keys(key, 'frame center yaw scale')
@@ -41,7 +41,7 @@ def track(spec):
             scale = (scale,)*3
         yaw = math.radians(key.get('yaw',0.))
         poses.append(Top(center,height,yaw=yaw,scale=numbers(scale,3)))
-    return Track(spec['name'],spec['object'],tuple(frames),tuple(poses))
+    return Track(spec['name'],spec['object'],spec.get('dynamic',True),tuple(frames),tuple(poses))
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +73,7 @@ def seed(config, base):
 def replay(config, lines, base=Path('.')):
     """Yield only predicted frames, never echo the initial watch row."""
     check_keys(config, 'frame end action initial offset camera_yaw first_tick power normal '
-               'platforms terrain support ceiling events pose last_landing')
+               'platforms terrain controls support ceiling events pose last_landing')
     first, end = config['frame'],config['end']
     offset = config.get('offset',0)
     if any(type(i) is not int for i in (first,end,offset)) or first>=end:
@@ -124,17 +124,28 @@ def replay(config, lines, base=Path('.')):
         events[f] = event
     resume = config.get('first_tick',False)
     inputs = window(lines, first+offset+(0 if resume else 1), end+offset, config.get('camera_yaw'))
+    # Measured input directions override the TSV: with /absStick on, the stick still turns
+    # with the camera for as long as the camera itself is turning.
+    controls = {int(f): vec(*numbers(c, 2)) for f, c in config.get('controls', {}).items()}
+    inputs = (replace(pad, control=controls.get(f, pad.control))
+              for f, pad in enumerate(inputs, first+(0 if resume else 1)))
     if resume:
         if 'normal' in config or 'power' in config or matrix or last is not None:
             raise ValueError('first_tick reads the observed velocity directly')
         pad = next(inputs)
         state = from_first(action,p,y,v,vy,pad.control,pad.held,facing=facing)
     else:
-        ground = by_name[support].motion(first+1,p) if support else 0j
+        ground = 0j
+        if terrain:
+            terrain.step(first)
+        if support:
+            terrain.step(first+1)
+            ground = terrain.ground(terrain.index(support), p, y)
         state = start(action,p,y,v,vy,facing=facing,normal=config.get('normal',(0.,1.,0.)),
                       ground=ground,power=config.get('power'),matrix=matrix)
     if terrain:
-        terrain.reset(first+resume, state, support)
+        terrain.step(first+resume)
+        terrain.reset(state, support)
     skew = None
     upright = True
     launch_power = state.vy
@@ -146,9 +157,13 @@ def replay(config, lines, base=Path('.')):
         held = pad.held
         event = events.get(frame)
         if pending is not None:
-            ground = by_name[hit.support].motion(frame,state.p) if hit.support else 0j
+            ground = 0j
+            if hit.support:
+                terrain.step(frame)
+                ground = terrain.ground(hit.touch.ground, state.p, state.y)
             state = start(pending, state.p, state.y, state.v, state.vy,
-                          facing=state.turn.yaw, matrix=state.matrix, ground=ground)
+                          facing=state.turn.yaw, matrix=state.matrix, ground=ground,
+                          normal=hit.touch.normal if hit.support else (0., 1., 0.))
             pending = None
         takeoff = hit.landed
         if takeoff and (not buffered or event):
@@ -229,7 +244,7 @@ def run_native(config, lines, *, region=None):
     """
     tracks = tuple(track(spec) for spec in config.get('platforms', ()))
     first, end = config['frame'], config['end']
-    if config['action'] != 'SJ' or config.get('events') or 'support' in config:
+    if config['action'] != 'SJ' or any(config.get(k) for k in ('events', 'support', 'controls')):
         raise ValueError('the native replay starts from an SJ on fixed ground, without events')
     terrain = Terrain(tracks, **config.get('terrain', {}))
     if region:

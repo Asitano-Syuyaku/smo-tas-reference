@@ -2,14 +2,15 @@
 from dataclasses import dataclass
 
 from .transform import transforms
-from .vector import f32, vec
+from .vector import dot, f32, length, mul, unit, vec
 
 
 def inertia(v, ground):
-    rate = .7
-    if abs(v) >= 3 and ground:
-        rate *= max(0, (ground / v).real / abs(ground / v))
-    return ground * rate
+    """rs::calcJumpInertia with JumpInertiaRate 0.7. A ground motion below 0.001 has no direction."""
+    rate = f32(.7)
+    if length(v) >= 3:
+        rate = f32(max(0., dot(unit(ground), unit(v))) * rate)
+    return mul(ground, rate)
 
 
 @dataclass(frozen=True)

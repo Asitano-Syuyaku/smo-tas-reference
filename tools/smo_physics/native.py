@@ -59,8 +59,8 @@ class World:
             self.meshes[name] = index
         return self.meshes[name]
 
-    def part(self, name, matrix, active=True):
-        index = self.lib.world_part(self.ptr, self.mesh(name), floats(*matrix))
+    def part(self, name, matrix, active=True, dynamic=False):
+        index = self.lib.world_part(self.ptr, self.mesh(name), floats(*matrix), int(dynamic))
         self.lib.part_active(self.ptr, index, int(active))
         self.origins.setdefault(name, []).append(matrix)
         return index
@@ -79,9 +79,12 @@ class World:
         return self.lib.mesh_grid(self.ptr, self.meshes[name], floats(*(a-b for a, b in zip(lo, origin))),
                                   floats(*(a-b for a, b in zip(hi, origin))))
 
-    def place(self, index, matrix):
+    def place(self, index, matrix, active=True):
         """Appear here, without motion from an earlier pose."""
         self.lib.part_place(self.ptr, index, floats(*matrix))
+        self.lib.part_active(self.ptr, index, int(active))
+
+    def activate(self, index):
         self.lib.part_active(self.ptr, index, 1)
 
     def move(self, index, matrix):

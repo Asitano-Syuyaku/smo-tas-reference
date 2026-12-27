@@ -79,8 +79,9 @@ int mesh_grid(World* w, int mesh, const float* lo, const float* hi) {
     w->meshes[mesh].grid = &w->grids.back()->view;
     return int(w->grids.back()->items.size());
 }
-int world_part(World* w, int mesh, const float* m) {
+int world_part(World* w, int mesh, const float* m, int dynamic) {
     w->parts.emplace_back();
+    w->parts.back().dynamic = dynamic;
     w->parts.back().place(mesh, matrix(m));
     return int(w->parts.size()) - 1;
 }

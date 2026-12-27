@@ -43,21 +43,24 @@ SMO_HD inline V3 rotate(Quat q, V3 v) {
             (q.w * t.z + (q.x * t.y - q.y * t.x)) - q.z * d};
 }
 
+/// al::alongVectorNormalH: project on the plane of up, then turn up onto the normal.
+SMO_HD inline V3 along(V3 v, V3 up, V3 normal) {
+    const V3 axis = cross(up, normal), order{axis.z, axis.x, axis.y};
+    const float square = dot(order, order);
+    const bool turn = square >= .001f * .001f;
+    const V3 n = turn ? up : normal, flat = v - n * dot(n, v);
+    if (!turn) return flat;
+    const float len = std::sqrt(square);
+    return rotate(axisAngle(axis * (1.f / len), atan2f_(len, dot(up, normal))), flat);
+}
+
 /// Actor orientation: the columns of the base matrix.
 struct Pose {
     M34 m;
     SMO_HD V3 up() const { return {m.m[0][1], m.m[1][1], m.m[2][1]}; }
     SMO_HD V3 front() const { return {m.m[0][2], m.m[1][2], m.m[2][2]}; }
-    /// al::alongVectorNormalH from the actor's up to world up.
-    SMO_HD V3 level() const {
-        const V3 u = up(), axis = cross(u, {0, 1, 0}), order{axis.z, axis.x, axis.y}, v = front();
-        const float square = dot(order, order);
-        const bool turn = square >= .001f * .001f;
-        const V3 n = turn ? u : V3{0, 1, 0}, flat = v - n * dot(n, v);
-        if (!turn) return flat;
-        const float len = std::sqrt(square);
-        return rotate(axisAngle(axis * (1.f / len), atan2f_(len, dot(u, {0, 1, 0}))), flat);
-    }
+    /// The front direction carried from the actor's up to world up.
+    SMO_HD V3 level() const { return along(front(), up(), {0, 1, 0}); }
     SMO_HD static Quat align(V3 up, V3 front) {
         const V3 r = unit(cross(up, front));
         up = unit(up);
@@ -202,7 +205,7 @@ struct Player {
         buffered = pad.jump && !jumpHeld ? 5 : buffered ? buffered - 1 : 0;
         jumpHeld = pad.jump;
         if (relaunch) {
-            start(next, {0, 1, 0}, support(parts, body.ground, true));
+            start(next, body.ground.depth >= 0 ? body.groundNormal : V3{0, 1, 0}, support(parts, body.ground, true));
             relaunch = false;
         }
         const bool takeoff = landed;
@@ -218,7 +221,9 @@ struct Player {
         const float h = length(V2{v.x, v.z});
         if (takeoff) {
             if (h > cap) v.x *= cap / h, v.z *= cap / h;
-            v.y = -3;
+            // The next jump's appear(): follow the ground, minus 3, and slow down at walls again.
+            v = along(v, {0, 1, 0}, body.groundNormal) - body.groundNormal * 3;
+            if (body.wall.depth >= 0) wallHit(support(parts, body.wall));
         }
         solver.collide(body, around, shapes, p, toQuat(pose.m), v);
         p = body.position;
@@ -254,15 +259,11 @@ private:
         return low + (high - low) * rate;
     }
 
-    /// rs::calcJumpInertia
+    /// rs::calcJumpInertia. A ground motion below 0.001 has no direction.
     SMO_HD static V2 inertia(V2 u, V2 g) {
-        double rate = .7;
-        const double n = std::hypot(double(u.x), double(u.z)), m = std::hypot(double(g.x), double(g.z));
-        if (n >= 3) {
-            const double along = (double(u.x) * g.x + double(u.z) * g.z) / (n * m);
-            rate *= along > 0 ? along : 0;
-        }
-        return {float(g.x * rate), float(g.z * rate)};
+        float rate = .7f;
+        if (length(u) >= 3) rate = most(0.f, dot(unit(g), unit(u))) * rate;
+        return g * rate;
     }
 
     /// rs::scaleVelocityInertiaWallHit(0.25, 1, 14): only within 60 degrees of head-on.

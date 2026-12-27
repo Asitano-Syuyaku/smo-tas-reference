@@ -16,8 +16,7 @@ def segments():
     data = json.loads((EXAMPLES / 'cloud_sj.json').read_text())
     for name, run in data['runs'].items():
         seed = data['seeds'][run['seed']].copy()
-        # The throw meets the cloud at a time that depends on Mario's path.
-        start = run.get('cloud_start', seed.pop('cloud_start'))
+        start = seed.pop('cloud_start')
         # Explicit scale samples avoid interpolation between rounded endpoints.
         keys = [dict(frame=start+age, center=[10394.4697265625, 600., 3323.401611328125],
                      yaw=-45, scale=f32(max(.2, (age-2)/7))) for age in range(10)]

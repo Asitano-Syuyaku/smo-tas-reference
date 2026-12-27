@@ -4,4 +4,4 @@ override CXXFLAGS += -std=c++17 -ffp-contract=off
 
 .build/libsmo.so: api.cpp $(wildcard *.hpp)
 	@mkdir -p .build
-	$(CXX) $(CXXFLAGS) -fPIC -shared -pthread $< -o $@
+	$(CXX) $(CXXFLAGS) -fPIC -shared -pthread $< -o $@.$$PPID && mv $@.$$PPID $@
