@@ -26,11 +26,11 @@ SMO_HD inline V2 stickAngle(double degrees, double radius = 1) {
 }
 
 /// CapBounce: off Cappy out of a dive. CatchBounce: the normal one, off Cappy out of anything else. Vault: off Cappy out of a roll. Still: start of a ground pound.
-enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall, CapBounce, Vault, GroundPoundJump, Dive, Still, Run, Roll, SpinGround, CatchBounce };
+enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall, CapBounce, Vault, GroundPoundJump, Dive, Still, Run, Roll, SpinGround, CatchBounce, WallSlide, WallJump };
 struct Profile { float gravity; int extend; };
 SMO_HD inline Profile profile(Action a) {
     constexpr Profile table[] = {{1.5f, 10}, {1.5f, 10}, {1.f, 10}, {1.3f, 10}, {.4f, 0}, {.3f, 0}, {1.5f, 0},
-                                 {1.f, 0}, {1.f, 0}, {1.5f, 0}, {2.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {1.f, 0}};
+                                 {1.f, 0}, {1.f, 0}, {1.5f, 0}, {2.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {1.f, 0}, {0.f, 0}, {.95f, 0}};
     return table[int(a)];
 }
 
@@ -379,17 +379,17 @@ struct Player {
             return;
         }
         const V3 v0 = v;
-        const int kind = a == Action::CatchBounce ? 10 : int(a);
+        const int kind = a == Action::CatchBounce ? 10 : a == Action::WallJump ? 11 : int(a);
         if (strength < 0) {
-            constexpr float fixed[] = {0, 0, 0, 22, 20, 6, 0, 22, 32, 40, 25};
+            constexpr float fixed[] = {0, 0, 0, 22, 20, 6, 0, 22, 32, 40, 25, 23};
             strength = a <= Action::TJ ? jumpPower(a, v0, normal) : a == Action::Fall ? v0.y : fixed[kind];
         }
         const float into = dot(V2{normal.x, normal.z}, V2{v0.x, v0.z}) + normal.y * v0.y;
         const V2 h = V2{v0.x, v0.z} - V2{normal.x, normal.z} * into;
         axis = unit(h);
         if (axis.x == 0 && axis.z == 0) axis = ahead;
-        constexpr float base[] = {14, 14, 14, 14, 8, 7, 11, 14, 14, 14, 14}, top[] = {30, 30, 30, 30, 8, 7, 30, 30, 30, 30, 30};
-        constexpr float first[] = {24, 24, 24, 24, 8, 7, 30, 24, 24, 24, 24};
+        constexpr float base[] = {14, 14, 14, 14, 8, 7, 11, 14, 14, 14, 14, 8.6f}, top[] = {30, 30, 30, 30, 8, 7, 30, 30, 30, 30, 30, 8.6f};
+        constexpr float first[] = {24, 24, 24, 24, 8, 7, 30, 24, 24, 24, 24, 8.6f};
         const float before = length(h);
         // Out of a dive, always 20 fast in the records, a bounce starts at 16.
         const float speed = a == Action::CapBounce && before >= .001f ? 16.f : least(first[kind], before);
@@ -415,6 +415,7 @@ struct Player {
     /// joint's rotation, turned to the throw, and moves so that the joint stays where it was.
     SMO_HD void lean(V3 aim) {
         const M34& actor = before;
+        const Joint joint = this->joint;
         const float c = joint.c, s = joint.s;
         const V3 u{actor.m[0][1], actor.m[1][1], actor.m[2][1]},
             f{actor.m[0][2], actor.m[1][2], actor.m[2][2]};
@@ -426,6 +427,7 @@ struct Player {
         const V3 top = Pose{toMatrix(turned)}.up(), ahead = Pose{toMatrix(turned)}.front();
         leaning = true;
         this->aim = aim;
+        this->joint = {};  // for this throw only
         V3 goalUp = top, goalFront = ahead;
         const float side = dot(top, aim);
         if (std::fabs(side) <= std::fabs(dot(ahead, aim))) {
@@ -473,6 +475,7 @@ struct Player {
         const bool onGround = body.onGround(v);
         V3 inertia;  // PlayerExternalVelocity: the last ground motion, for a run off the edge
         if (onGround) {
+            left = jumped = false;
             groundMove = {};
             if (body.ground.part >= 0 && parts[body.ground.part].moving) {
                 groundMove = parts[body.ground.part].carry(body.groundPoint);
@@ -510,13 +513,23 @@ struct Player {
             }
             begin(nextAction, control);
         } else if (action == Action::CT && age == 24) start(Action::Fall);
-        if (body.wall.depth >= 0) wallHit(support(parts, body.wall));
-        if (body.ceiling.depth >= 0) v.y = 0, extending = false;
+        if (action != Action::WallSlide) {
+            if (body.wall.depth >= 0) wallHit(support(parts, body.wall));
+            if (body.ceiling.depth >= 0) v.y = 0, extending = false;
+        }
         if (action == Action::CT && age < 10) {
             if (age == 0) p = p + skew;
             p = p - skew * .1f;
         }
-        accelerate(pad);
+        if (action == Action::WallSlide && !change) {
+            if (slideJump) jumped = true, jumpedAt = p, jumpedWall = body.wall.normal, wallJump(), slideJump = false;
+            else if (slideFollow()) slideMove(pad.control), slideJump = buffered > 0;
+            else left = true, leftAt = p, start(Action::Fall), fresh = true;
+        }
+        if (action != Action::WallSlide && !fresh) accelerate(pad);
+        fresh = false;
+        if (slides && action != Action::WallSlide && action <= Action::WallJump && action != Action::Dive && action != Action::Still
+            && !takeoff && wallKeep(pad, around, solver)) slideStart();
         const float h = length(V2{v.x, v.z});
         if (takeoff) {
             if (h > cap) v.x *= cap / h, v.z *= cap / h;
@@ -536,6 +549,123 @@ struct Player {
     }
 
     SMO_HD float speed() const { return length(V2{v.x, v.z}); }
+
+    // Wall slide: the wall's normal, the one the speed is split by, the speed along the wall.
+    bool slides = false;  // slide by itself where the game does
+    int lock = 0;         // PlayerActionAirMoveControl: frames that ignore the stick
+    V3 slideWall, slideKeep;
+    float slideSide = 0;
+    bool slideJump = false, fresh = false;
+    // PlayerWallActionHistory: where the last slide was left without a wall jump, and the last wall jump.
+    bool left = false, jumped = false;
+    V3 leftAt, jumpedAt, jumpedWall;
+
+    /// rs::judgeEnableWallKeepHistory
+    SMO_HD bool wallAgain() const {
+        if (left && p.y - leftAt.y > -160) return false;
+        if (!jumped) return true;
+        const V3 d = p - jumpedAt;
+        const float away = length(V2{d.x, d.z}), c = dot(body.wall.normal, jumpedWall);
+        if (c <= -.34202015f) return !(away > 1500 && d.y > 1500 - away);
+        const bool square = c <= .087155744f;
+        const float t = least(1.f, most(-1.f, ((square ? 1000.f : 750.f) - away) / (square ? 500.f : 750.f)));
+        return !(d.y > (t - 1) * 750);
+    }
+
+    /// The rotation whose front is front and whose up is nearest to up.
+    SMO_HD static Quat facing(V3 front, V3 up) {
+        front = unit(front);
+        const V3 r = unit(cross(up, front)), u = cross(front, r);
+        return toQuat({{{r.x, u.x, front.x, 0}, {r.y, u.y, front.y, 0}, {r.z, u.z, front.z, 0}}});
+    }
+
+    /// PlayerJudgeWallKeep::update
+    SMO_HD bool wallKeep(const Pad& pad, Surroundings around, const Collider& solver) const {
+        if (body.ground.depth >= 0 || body.wall.depth < 0 || !(v.y < 0) || !wallAgain()) return false;
+        const V3 n = body.wall.normal;
+        V3 floor;
+        if (solver.arrow(around, p, {0, -120, 0}, floor)) return false;
+        if (-dot(pose.front(), n) < .5f) return false;
+        const float away = n.x * pad.control.x + n.z * pad.control.z;
+        if (away > 0 && away < .5f) return false;
+        if (nearZero(V3{v.x, 0, v.z})) return false;
+        V3 hit;
+        if (!solver.arrow(around, p + pose.up() * 120.f, n * -77.f, hit)) return false;
+        if (body.wallFace) return true;
+        const V3 side = unit(cross(n, {0, -1, 0})) * 50.f, at = body.wallPoint - n * 5.f;
+        return !(solver.arrow(around, at + side, side * -1.f, hit) && bent(n, hit))
+            && !(solver.arrow(around, at - side, side, hit) && bent(n, hit));
+    }
+
+    /// WallFollowAngleH 20 and WallFollowAngleV 30 degrees.
+    SMO_HD static bool bent(V3 a, V3 b) {
+        const V2 ha = unit(V2{a.x, a.z}), hb = unit(V2{b.x, b.z});
+        if (dot(ha, hb) < .9396926f) return true;
+        const float d = acosf_(least(1.f, most(-1.f, a.y))) - acosf_(least(1.f, most(-1.f, b.y)));
+        return std::fabs(d) > 30.f * kRad;
+    }
+
+    /// PlayerStateNormalWallSlide::appear.
+    SMO_HD void slideStart() {
+        const V3 n = body.wall.normal, down{0, -1, 0};
+        action = Action::WallSlide;
+        age = -1;
+        slideWall = slideKeep = n;
+        slideSide = 0;
+        turn = Turn();
+        pose.m = toMatrix(facing(n * -1.f, {0, 1, 0}));
+        v = {};
+        addLimited(v, n * -15.f, 15);
+        body.position = p;
+        body.size = 20;  // the collider is reset with small shapes
+        body.pose = toQuat(pose.m);
+        if (!body.wallFace) {
+            const V3 off = verticalize(n, p - body.wallPoint), t = unit(cross(n, down)), u = unit(cross(n, t));
+            p = p - verticalize(u, off);
+        }
+        const float gap = most(0.f, dot(p - body.wallPoint, n) - 55.f);
+        p = p - n * gap;
+    }
+
+    /// PlayerStateNormalWallSlide::followNormal. False: the slide ends and Mario falls.
+    SMO_HD bool slideFollow() {
+        const V3 down{0, -1, 0};
+        if (body.wall.depth >= 0 && !bent(slideWall, body.wall.normal)) {
+            const V3 n = body.wall.normal, side = unit(cross(n, down));
+            slideWall = n;
+            pose.m = toMatrix(slerp(toQuat(pose.m), facing(n * -1.f, {0, 1, 0}), .25f));
+            const V3 axis = unit(cross(n, side)), keep = unit(verticalize(axis, pose.front())) * -1.f;
+            v = along(v, slideKeep, keep);
+            slideKeep = keep;
+            if (!body.onGround(v)) return true;
+        }
+        v = verticalize(slideKeep, v);
+        return false;
+    }
+
+    /// One frame on the wall: 4 frames held still, then sliding down.
+    SMO_HD void slideMove(V2 control) {
+        const V3 push = slideKeep * -15.f, g{0, -1, 0};
+        if (++age <= 3) return addLimited(v, push, 15);
+        const V3 down = unit(verticalize(slideKeep, g));
+        V3 into = slideKeep * dot(slideKeep, v);
+        const V3 rest = v - into, side = unit(cross(slideKeep, down));
+        V3 fall = down * dot(down, rest);
+        const float goal = (control.x * side.x + control.z * side.z) * 3.f;
+        slideSide = slideSide < goal ? least(goal, slideSide + .1f) : most(goal, slideSide - .1f);
+        addLimited(into, push, 15);
+        addLimited(fall, down * .5f, 15);
+        v = side * slideSide + into + fall;
+    }
+
+    /// PlayerStateNormalWallJump::exeJump: straight away from the wall.
+    SMO_HD void wallJump() {
+        const V3 away = pose.front() * -1.f;
+        v = away * 8.6f;
+        pose.m = toMatrix(facing(away, {0, 1, 0}));
+        start(Action::WallJump);
+        lock = 25;
+    }
 
     /// Leave the ground at the start of a jump: PlayerStateJump::appear after this frame's movement.
     SMO_HD void hop() {
@@ -1147,6 +1277,15 @@ private:
         if (!extend) v.y = most(-35.f, v.y - profile(action).gravity);
         axis = unit(axis);
         V2 h{v.x, v.z};
+        if (lock > 0) {
+            --lock, ++age;
+            h = limit(limit(h, axis, cap), side, cap);
+            v.x = h.x, v.z = h.z;
+            turn.update({}, pose.level());
+            pose.approach(turn.direction, .15f);
+            extending = false;
+            return;
+        }
         const float forward = dot(axis, h), amount = dot(axis, pad.control);
         const float gain = amount * forward >= 0 || std::fabs(forward) < .001f ? .5f : 1.f;
         h = h + axis * (amount * gain);

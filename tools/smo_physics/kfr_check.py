@@ -17,7 +17,7 @@ from .vector import f32
 EXAMPLES = Path(__file__).resolve().parent / 'examples'
 RESULTS = EXAMPLES.parents[2] / 'research/kfr-cascade/results'
 RUNS = {'air133': 'air133-rock666-tj668.tsv', 'ab1': 'ab1.tsv', 'ct708': 'ct708.tsv', 'ct710': 'ct710.tsv',
-        'fs295': 'fs-tt-right295.tsv'}
+        'fs295': 'fs-tt-right295.tsv', 'wj738': 'fs-wj738.tsv'}
 OBJECTS = 'WaterfallWorldHomeGround000', 'WaterfallWorldBreakParts006', 'WaterfallWorldBreakParts005'
 SHAKE, SQUAT_ROLL = 100, 112
 

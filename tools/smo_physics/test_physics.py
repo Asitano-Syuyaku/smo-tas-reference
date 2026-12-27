@@ -159,9 +159,11 @@ class CloudTests(unittest.TestCase):
         """A course and inputs the model was not fitted to: Jumpfire, QT Roll, slope and rock."""
         from .kfr_check import errors
 
-        # fs295 goes on through the throw, the Cap Bounce off Cappy and the wall after it.
+        # fs295 goes on through the throw, the Cap Bounce off Cappy and the wall after it,
+        # wj738 through the wall slide and the wall jump.
         for name, frames in (('air133', (413, 700, 285)), ('ab1', (299, 520, 221)), ('ct708', (413, 718, 306)),
-                             ('ct710', (413, 720, 308)), ('fs295', (413, 737, 323))):
+                             ('ct710', (413, 720, 308)), ('fs295', (413, 737, 323)),
+                             ('wj738', (700, 757, 58))):
             with self.subTest(name=name):
                 found = errors(name)
                 self.assertEqual((min(found), max(found), len(found)), frames)

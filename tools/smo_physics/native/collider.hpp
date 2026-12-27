@@ -244,6 +244,7 @@ struct Body {
     Side ground, wall, ceiling;
     V3 groundNormal{0, 1, 0};  // mean of the feet, used by rs::isOnGround
     V3 groundPoint;            // mean of the feet, where a moving part carries Mario
+    V3 wallPoint;              // where the wall was touched
     int grounded = 0;          // frames in a row with ground contact
     bool wallFace = false;     // a sphere touched the inside of a wall triangle
     float size = 0;            // bounding radius of the shapes last used, 0 at first
@@ -301,18 +302,23 @@ public:
         }
         body.grounded = body.ground.depth >= 0 ? body.grounded + 1 : 0;
         body.wallFace = body.wall.depth >= 0 && wall.region == Face;
+        if (body.wall.depth >= 0) body.wallPoint = wall.point;
         body.position = from + (at - from);
         body.pose = end;
     }
 
     /// First triangle under a point, asking the triangles kept by the last collide().
     SMO_HD bool below(Surroundings around, V3 from, float length, V3& normal) const {
-        const V3 down{0, -length, 0};
+        return arrow(around, from, {0, -length, 0}, normal);
+    }
+
+    /// First triangle on the way along a vector. Without the octree only those kept by the last collide().
+    SMO_HD bool arrow(Surroundings around, V3 from, V3 along, V3& normal) const {
         float best = 2;
         for (int i = 0; i < around.count; ++i) {
             const Part& part = around.parts[i];
             if (!part.active) continue;
-            const V3 a = part.inverse.apply(from), d = part.inverse.rotate(down);
+            const V3 a = part.inverse.apply(from), d = part.inverse.rotate(along);
             const auto test = [&](const Prism& t) {
                 float rate;
                 if (hitArrow(t, a, d, rate) && rate < best) best = rate, normal = part.world.rotate(t.n);

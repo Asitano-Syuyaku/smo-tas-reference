@@ -254,6 +254,7 @@ int tree_replay(const World* w, const float* start, int action, int jumps, uint3
 int ground_replay(const World* w, const float* start, int action, const float* pads, int frames, int octree, float* out, const float* joint) {
     Player mario = player(start, action, 0);
     mario.walks = true;
+    mario.slides = true;
     if (joint) mario.joint = {joint[0], joint[1], joint[2], joint[3]};
     Collider solver;
     solver.octree = octree;

@@ -22,7 +22,7 @@ def library():
 
 
 # Order of smo::Action.
-ACTIONS = ('FJ', 'SJ', 'TJ', 'CRJ', 'SpinJump', 'CT', 'Fall', 'CapBounce', 'Vault', 'GroundPoundJump', 'Dive', 'Still', 'Run', 'Roll', 'SpinGround', 'CatchBounce')
+ACTIONS = ('FJ', 'SJ', 'TJ', 'CRJ', 'SpinJump', 'CT', 'Fall', 'CapBounce', 'Vault', 'GroundPoundJump', 'Dive', 'Still', 'Run', 'Roll', 'SpinGround', 'CatchBounce', 'WallSlide', 'WallJump')
 
 
 def floats(*values):
