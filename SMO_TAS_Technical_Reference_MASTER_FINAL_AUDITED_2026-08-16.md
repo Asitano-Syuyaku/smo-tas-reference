@@ -1424,7 +1424,7 @@ LJ前coyote（§3.5）はRun 4 + Squat 4 [Game code 1.0.0]。DirectRollingの全
 
 [Game code 1.3.0] RE裏付け: 一致（`PlayerJudgeWallHitDown` の角度判定）。Diveの激突でも、壁の法線を水平にして、Marioの姿勢を直立に戻したときの前向きの逆と比べる。移動方向と体の前向きが違えば、進入速度だけからは判定できない。1.3.0でもしきい値は `CollisionHitDownAngleH` の既定値55°で、55°ちょうどを含む。[romfs 1.3.0] 手元の通常用データには `PlayerConst.byml` による上書きがない。激突後の速度は§7.6。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/tools/smo_physics/examples/blind/watch.csv)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/1d6fc77d32f9ee471f4127bd636c5a0aa37fcfff/tools/smo_physics/examples/blind/watch.csv)
 
 ### 3.11 Backflip / Sideflip
 
@@ -2425,7 +2425,7 @@ Facing = 入力方向へ最大 ω 度だけ回す（行き過ぎない）
 
 §10.4の1.0.0参考走で「689〜692はyawが毎frame 25°」とあるのはCT前。アニメの骨が逆さでも、この判定に使う体のupまで傾いているとは限らない。通常のQuickturnでも25°/Fになるため、yawだけではどちらが働いたか決められない [要再検証]。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ---
 
@@ -2690,9 +2690,9 @@ GPJとGP Rollを同じframeに入れるとGPJ。これより前に、強制slope
 
 **空中CTからのGP**　[実行log 1.3.0] RE裏付け: 一致（通常重力での停止と落下）。`fsR3` はF711に `HipD` と表示され、F712〜736の25Fは速度が全成分0。F737から接触までvYは−45で一定だった。空中CTのGP受付前にZLを押すと、その入力は無視される。押し続けても新たな押下にならないため、受付後に押し直す必要がある。TT成功例の時刻は§10.4。
 
-**Diveの激突**　[実行log 1.3.0] §3.10の角度判定で激突した `c1` では、F773の水平速度 (−17.70, −9.31) がF774に (1.77, 0.93) となった。直前の水平速度と逆向きに速さ2、上へ12で跳ね返る。無入力では次のFからvYが毎F 0.95減り、F779で7.25。保存された激突後6Fがこの式と合う。入力から再計算した接触角は51.74°で55°以内。壁法線と姿勢の直接計測、F780以降の軌道は [要再検証]。
+**Diveの激突**　[実行log 1.3.0] §3.10の角度判定で激突した `c1` では、F773の水平速度 (−17.70, −9.31) がF774に (1.77, 0.93) となった。直前の水平速度と逆向きに速さ2、上へ12で跳ね返る。無入力では次のFからvYが毎F 0.95減る。記録した激突後の25F（F774〜798）は全てこの式と合う。入力から再計算した接触角は51.74°で55°以内。壁法線と姿勢の直接計測は [要再検証]。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/tools/smo_physics/examples/blind/watch.csv)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/1d6fc77d32f9ee471f4127bd636c5a0aa37fcfff/tools/smo_physics/examples/blind/watch.csv)
 
 ### 7.7 Wall Slide / Wall Jump / Ledge Grab
 
@@ -2946,7 +2946,7 @@ Wiki（§10.3.1）の「landing・poleでreset、ledgeではresetされない、
 
 [Game code 1.3.0] 通常重力の既定値は `WallKeepFrame` 3（step 0〜3の4Fは下へ滑らない）、`WallJumpInvalidateInputFrame` 25（キック後のstick操作を25F無効にする）。[実行log 1.3.0] 途中でCTを始めると入力が再び効く。キックせず離れた場合は離脱点から160 u以上下がるまで再び滑れない条件を使う。早く蹴ってCTする走りだけでは、4F・25Fの終端と160 uの境界は実測で確かめられない。離脱後の落下には水平に最大0.5 u/Fの差が残る [要再検証]。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [壁すべりから着地まで](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/dss-773.csv) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [壁すべりから着地まで](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/dss-773.csv) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ---
 
@@ -3170,7 +3170,7 @@ if (isThrowTypeLeftRight(dirSingle)) {                     // 片手の振りで
 
 [Game code 1.3.0] RE裏付け: 一致（片手投げの横ずれ）。通常の前投げでは距離を `d`、そのFの移動距離を `v` とすると、`S(d) = 40 sin(π min(d/500, 1))`。通常の片手入力では振りの横成分が正なら符号は−1、それ以外は+1。最初のFは距離だけ進め、その次から `S(d+v) − S(d)` に投げ始めに決めた左右の符号を掛け、カーブ角に応じた方向へ加える。壁に沿って向きを変えた後は横ずれを加えない（§8.4）。[要再検証] 発射位置と停止位置を照合した走りはあるが、左右・角度別の全軌道は未照合。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
 
 #### 効果（距離・時間・用途）
 
@@ -3496,7 +3496,7 @@ bool isEnableAppendAttack() {
 
 [Game code 1.3.0] 地形との衝突にはMarioと同じ仕組みの `PlayerColliderHackCap` を使う。球は1個で、中心はCappyの原点から上へ10 u、半径は60 u。発射時に半径20 uで置き直してから通常の大きさに戻す。§10.2の踏みつけや受け取り用のsensorとは中心も用途も異なる。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
 
 ### 8.2 Cap Throw frame table
 
@@ -3579,7 +3579,7 @@ return SpinCapThrowFrame /*地上*/;  // 空中 SpinCapThrowFrameAir / 水中 Sp
 
 [実行log 1.3.0] RE裏付け: 一致（空中のボタン投げとTTの発射step）。受け取りから10F以内に次の投げが始まると連続扱いになる。F707に投げた例では、受け取りが約F703なら3投目で2F後に発射、約F696なら約11F経っていて1投目に戻り、発射まで約8Fかかった。3投目の次は1投目に戻る。[Game code 1.3.0] 空中の発射stepの既定値も表と同じで、ボタン1投目は8、2投目は7、3投目は2。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ### 8.3 Rocket Flower中のCap Throw
 
@@ -3643,7 +3643,7 @@ Wiki の「perpendicular から30°以内で wall stop、通常より早く full
 
 **発射後**　[Game code 1.3.0] RE裏付け: 一致（通常の壁の面と30°の境界）。三角形の面に当たったFだけ、投げ方向と正規化した水平法線の内積の絶対値を比べる。cos 30°以上なら即座に `ThrowStay`、未満なら壁沿いに向きを変える。辺・頂点だけに触れたFは押し出されながら飛び続ける。[実行log 1.3.0] 面の境目では、計算で停止しても実際には滑った例が2本ある [要再検証]。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ### 8.5 Edge CT / Ground Pound timing
 
@@ -3787,7 +3787,7 @@ AirMoveControl.setup(SpinAirSpeedMax 7, 7, 0, CapCatchPopPower 10, CapCatchPopGr
 
 [実行log 1.3.0] RE裏付け: 一致（Cap Catch Popの上昇と終了）。空中で上記の条件を満たし、受け取りから10F以内にAを押した例では、壁すべり中を除いてPopになった。`pop734` はF734に `CapC` と表示され、F735にvYが9.2（10−0.8）、以後毎F 0.8ずつ減り、開始から31F後のF765に `Fall`。[Game code 1.3.0] 初速10・重力0.8は通常の既定値で、終了にはstep 30以上が必要。[実行log 1.3.0] 約31Fの間は投げで中断できなかったとの走行記録があるが、投げを受け付け始める正確なFは [要再検証]。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/tools/smo_physics/examples/blind/watch.csv) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/1d6fc77d32f9ee471f4127bd636c5a0aa37fcfff/tools/smo_physics/examples/blind/watch.csv) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ### 8.9 Cap Return Jump (CRJ)
 
@@ -4560,7 +4560,7 @@ Cappy 側の受け付け（1P）:
 
 [実行log 1.3.0] RE裏付け: 一致（Body → Catchの距離と成否）。滝の国のTTで、GP中のF712にBodyとCatchの中心間距離を求めると、左右の斜め投げは130.98 uで成功、Y投げは155.83 uで失敗した。足からの判定に使う仰角はそれぞれ11.14°と14.65°で、どちらも20°を超えない。したがって成功例は150 u未満で触れるBody経由と考えられる。送信したmessageの種類は直接記録していない [要再検証]。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
 
 ### 10.3 代表vertical / horizontal
 
@@ -4571,7 +4571,7 @@ Cappy 側の受け付け（1P）:
 
 [実行log 1.3.0] RE裏付け: 一致（通常CBのvY 24）。[Game code 1.3.0] 通常CBの初速25と重力1は `TrampleHighJumpPower` と `TrampleHighGravity` の既定値に一致する。最初のFにも重力を引くため、記録は24、23、…となる。GPの停止中から跳ねると直前の水平速度が0なので、体の前向きを基準に0から加速する。右手の斜め投げでは水平の速さがF712〜714に0 → 約0.47 → 約0.94 u/Fとなった。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
 
 ### 10.3.1 Refresh flags
 
@@ -4759,7 +4759,7 @@ GP を入れた frame の処理で vY がちょうど 24 になっているの�
 
 一方、投げ入力をF705に早めた走りではSkewで上に約158 uずれ、GPで戻し切らなかった分だけMarioがCappyより高くなる。足元のYが約1865で静止し、F711にvY 24となった。同じ足場へ向かった別の2走（dss-773、dss-773b）を入力から再計算すると、足の中心はTrampleの中心より約65.25 u上。Footだけが条件を満たし、BodyとHeadは届かない。Foot → Trample経由と考えられるが、実際のmessageは [要再検証]。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 #### 10.4.1 小ジャンプ型の再現（MCCT・2投目・通常ボタン）
 
@@ -6226,7 +6226,7 @@ r = (t − F0) × (1 / (F1 − F0))
 
 高次の項には内側から順に `r` を2回掛ける。先に `r²` を丸めると最下位桁が変わることがある。回転角のsin・cosは1周を256分割した表で線形補間し、行列の軸を正規化する。[推定] 再現計算では90°の倍数以外の節点を真値の約1.0000377倍とすると合う。係数の全点照合は [要再検証]。
 
-元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
+元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ### 17.3 2P Skew
 

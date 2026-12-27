@@ -41,16 +41,16 @@
 
 ## 滝の国KFRでの照合（1.3.0、2026-12-28）
 
-[smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/COMMIT_SHA/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/tools/smo_physics/examples/blind/watch.csv)。以下の完了は1.3.0で照合した範囲に限る。1.0.0の未確認事項は別に扱う。
+[smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md) / [激突・Pop・GPの毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/tools/smo_physics/examples/blind/watch.csv)。以下の完了は1.3.0で照合した範囲に限る。1.0.0の未確認事項は別に扱う。
 
 - [x] §8.0〜8.4　通常の前投げの発射点、同じFの移動、球の縮小と復元、面での停止と滑り、カーブの差分式を確認。Movement DataのHome-ableの数え方は引き続き未解決。
 - [x] §10.2.1〜10.4　TTからGPを経た通常CBを再現。Bodyの距離と成否、Footだけが届く2走の上下差を照合。
 - [x] §6.5・17.2　Jump3の位置補正と使う骨の時刻、傾きによる旋回の切り替え、GPでの直立、3次曲線の計算順を確認。
-- [x] §3.10・7.6・7.7・8.8　張り出しでのWall Slide、開始FのAから2F後のWall Jump、激突のしきい値55°と直後6F、GPの静止25Fと落下、PopからFallまでを照合。
+- [x] §3.10・7.6・7.7・8.8　張り出しでのWall Slide、開始FのAから2F後のWall Jump、激突のしきい値55°と直後25F、GPの静止25Fと落下、PopからFallまでを照合。
 - [ ] §8.0〜8.4　[要再検証] 床・天井で向きを変えて発射する条件、辺・角と面の境目での押し出しと停止、片手の左右・角度別の全軌道を調べる。受け取り後10Fと11Fの投げを同条件で比較する。
 - [ ] §10.2.1・10.4　[未RE] Body / Head → Catch と Foot → Trample のどのmessageが通ったかを1.3.0で直接確認する。
 - [ ] §6.5・17.2　[未RE] 受け取り時刻を変え、骨の5F補間を始める条件を調べる。GP直立のstep 20を計算側のageと対応させ、sin/cos表の倍率を全点照合する。別途、1.0.0参考走F689〜692の体のupとstickを照合し、25°/Fの原因を判別する。
-- [ ] §3.10・7.6・8.8　[要再検証] Dive激突時の壁法線・姿勢を直接記録し、無入力で25F分の記録を取る。空中CTで早押ししたGPの長押しと押し直し、Cap Catch Popを投げで中断できる最初のFを比較する。
+- [ ] §3.10・7.6・8.8　[要再検証] Dive激突時の壁法線・姿勢を直接記録する。空中CTで早押ししたGPの長押しと押し直し、Cap Catch Popを投げで中断できる最初のFを比較する。
 - [ ] §7.7　[要再検証] キックを遅らせて静止4F、CTを遅らせて入力無効25Fと解除時刻を確認する。キックせず離れた後の水平誤差（最大0.5 u/F）を調べ、離脱点から160 uの前後で再接触を試す。
 - [ ] §7.7　Ledge Grabは1.3.0の実測待ち。崖の上への着地と区別し、つかまったFの位置、速度、入力と衝突面を記録する。
 
