@@ -42,18 +42,42 @@ class World:
     def __init__(self):
         self.lib = library()
         self.ptr = C.c_void_p(self.lib.world_new())
+        self.meshes = {}
+        self.origins = {}
+        self.indexed = set()
 
     def __del__(self):
         if hasattr(self, 'ptr'):
             self.lib.world_free(self.ptr)
 
+    def mesh(self, name):
+        if name not in self.meshes:
+            data = kcl(name)
+            index = self.lib.world_mesh(self.ptr, data, C.c_size_t(len(data)))
+            if index < 0:
+                raise ValueError(f'unsupported KCL {name}')
+            self.meshes[name] = index
+        return self.meshes[name]
+
     def part(self, name, matrix, active=True):
-        data = kcl(name)
-        index = self.lib.world_part(self.ptr, data, C.c_size_t(len(data)), floats(*matrix))
-        if index < 0:
-            raise ValueError(f'unsupported KCL {name}')
+        index = self.lib.world_part(self.ptr, self.mesh(name), floats(*matrix))
         self.lib.part_active(self.ptr, index, int(active))
+        self.origins.setdefault(name, []).append(matrix)
         return index
+
+    def index_region(self, name, lo, hi):
+        """Prepare a fixed, unrotated mesh for the fast path inside a world-space box."""
+        placed = self.origins[name]
+        if len(placed) != 1 or [placed[0][i] for i in (0, 1, 2, 4, 5, 6, 8, 9, 10)] != [1, 0, 0, 0, 1, 0, 0, 0, 1]:
+            raise ValueError(f'{name}: only a single unrotated placement can be indexed')
+        origin = placed[0][3::4]
+        self.indexed.add(name)
+        for other, mesh in self.meshes.items():
+            if other not in self.indexed:
+                self.lib.mesh_grid(self.ptr, mesh, None, None)
+                self.indexed.add(other)
+        return self.lib.mesh_grid(self.ptr, self.meshes[name], floats(*(a-b for a, b in zip(lo, origin))),
+                                  floats(*(a-b for a, b in zip(hi, origin))))
 
     def place(self, index, matrix):
         """Appear here, without motion from an earlier pose."""
@@ -91,13 +115,15 @@ class World:
         """Append the current placement to the timeline used by run()."""
         self.lib.world_frame(self.ptr)
 
-    def run(self, seed, chain, pads, shortcut=True, repeat=1):
+    def run(self, seed, chain, pads, octree=False):
         count = len(pads)
         out = (C.c_float * (12*count))()
         done = self.lib.player_run(
             self.ptr, floats(*seed), 1, int(chain),
             floats(*(x for p in pads for x in (p.control.real, p.control.imag, p.held))),
-            count, int(shortcut), repeat, out)
+            count, int(octree), out)
+        if done < 0:
+            raise ValueError(('', 'left the indexed region', 'too many triangles at once')[-1-done])
         return [tuple(out[12*i:12*i+12]) for i in range(done)]
 
 

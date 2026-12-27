@@ -1,130 +1,21 @@
 #pragma once
 // Mario's terrain response: PlayerCollider over KCL collision parts (SMO 1.3.0).
 // Arrows (feet) and spheres (body, head) for the Normal and Mini shape sets.
-#include <cstdint>
-#include <cstring>
-#include <stdexcept>
-#include <unordered_map>
-#include <vector>
-
+// No allocation: usable in CUDA kernels. Meshes and grids are plain views.
 #include "math.hpp"
 
 namespace smo {
 struct Prism {
     V3 base, n, e1, e2, e3;
     float height, thickness;
-    V3 vertex[3], lo, hi;
+    V3 vertex[3];
     uint32_t face;
-};
-
-/// One KCL file: inner models, each an octree over its triangles.
-class Kcl {
-    struct Model {
-        V3 origin;
-        uint32_t limit[3], shift, yShift, zShift;
-        uint32_t tree, first;  // byte offset of the cells, index of prism 0
-    };
-    std::vector<uint32_t> words_;
-    std::vector<Prism> prisms_;
-    std::vector<Model> models_;
-    float reach_ = 0;
-
-    uint32_t u32(size_t at) const { return words_.at(at / 4); }
-    uint16_t u16(size_t at) const { return uint16_t(u32(at) >> (at & 2) * 8); }
-    float f32(size_t at) const { const uint32_t v = u32(at); float f; std::memcpy(&f, &v, 4); return f; }
-    V3 vec(size_t at) const { return {f32(at), f32(at + 4), f32(at + 8)}; }
-    static V3 corner(const Prism& t, V3 a, V3 b) {
-        const V3 c = cross(a, b);
-        return t.base + c * (t.height / std::max(dot(c, t.e3), 1.1920929e-07f));
-    }
-
-public:
-    Kcl(const uint8_t* data, size_t size) : words_((size + 3) / 4) {
-        std::memcpy(words_.data(), data, size);
-        if (u32(0) != 0x202) throw std::runtime_error("not a KCL 2.02 file");
-        for (uint32_t k = 0, table = u32(8); k < u32(12); ++k) {
-            const size_t at = u32(table + 4 * k);
-            const size_t points = at + u32(at), normals = at + u32(at + 4), prisms = at + u32(at + 8);
-            models_.push_back({vec(at + 20), {~u32(at + 32), ~u32(at + 36), ~u32(at + 40)}, u32(at + 44),
-                               u32(at + 48), u32(at + 52), uint32_t(at + u32(at + 12)),
-                               uint32_t(prisms_.size())});
-            for (size_t p = prisms; p < at + u32(at + 12); p += 20) {
-                Prism t{vec(points + 12 * u16(p + 4)), vec(normals + 12 * u16(p + 6)),
-                        vec(normals + 12 * u16(p + 8)), vec(normals + 12 * u16(p + 10)),
-                        vec(normals + 12 * u16(p + 12)), f32(p), f32(at + 16), {}, {}, {}, u32(p + 16)};
-                t.vertex[0] = t.base;
-                t.vertex[1] = corner(t, t.n, t.e2);
-                t.vertex[2] = corner(t, t.e1, t.n);
-                t.lo = t.hi = t.base;
-                for (V3 v : t.vertex) {
-                    reach_ = std::max(reach_, length(v));
-                    for (int i = 0; i < 3; ++i)
-                        t.lo[i] = std::min(t.lo[i], v[i]), t.hi[i] = std::max(t.hi[i], v[i]);
-                }
-                prisms_.push_back(t);
-            }
-        }
-    }
-
-    size_t size() const { return prisms_.size(); }
-
-    const std::vector<Prism>& prisms() const { return prisms_; }
-    float reach() const { return reach_; }
-
-    /// KCollisionServer::searchPrism: triangles listed by the cells the box touches.
-    template <class F> void search(V3 lo, V3 hi, F&& visit) const {
-        for (const Model& m : models_) {
-            uint32_t a[3], b[3];
-            bool outside = false;
-            for (int i = 0; i < 3; ++i) {
-                const float l = lo[i] - m.origin[i], h = hi[i] - m.origin[i];
-                outside |= h <= -1 || l >= 2147483648.f;
-                a[i] = l > 0 && !outside ? uint32_t(l) : 0;
-                b[i] = std::min(h > 0 && h < 2147483648.f ? uint32_t(h) : h > 0 ? ~0u : 0, m.limit[i]);
-                outside |= a[i] > b[i];
-            }
-            if (outside) continue;
-            uint32_t seen[64], count = 0;
-            for (uint32_t z = a[2], dz; z <= b[2]; z += dz) {
-                dz = 1u << 30;
-                for (uint32_t y = a[1], dy; y <= b[1]; y += dy) {
-                    dy = 1u << 30;
-                    for (uint32_t x = a[0]; x <= b[0];) {
-                        uint32_t shift = m.shift, base = m.tree, cell = 0;
-                        if ((m.yShift & m.zShift) != ~0u)
-                            cell = z >> shift << m.zShift | y >> shift << m.yShift | x >> shift;
-                        cell = u32(base + 4 * cell);
-                        while (!(cell >> 31)) {
-                            --shift;
-                            base += cell;
-                            cell = u32(base + 4 * ((z >> shift & 1) << 2 | (y >> shift & 1) << 1 | (x >> shift & 1)));
-                        }
-                        base += cell & 0x7fffffff;
-                        const uint32_t width = 1u << shift, mask = width - 1;
-                        dy = std::min(dy, width - (y & mask));
-                        dz = std::min(dz, width - (z & mask));
-                        x += width - (x & mask);
-                        for (size_t at = base + 2;; at += 2) {
-                            const uint32_t id = u16(at);
-                            if (id == 0xffff) break;
-                            bool old = false;
-                            for (uint32_t i = 0; i < std::min(count, 64u); ++i) old |= seen[i] == id;
-                            if (old) continue;
-                            seen[count++ % 64] = id;
-                            const Prism& t = prisms_[m.first + id];
-                            if (t.height > 0) visit(t);
-                        }
-                    }
-                }
-            }
-        }
-    }
 };
 
 enum Region : uint8_t { None, Face, Edge1, Edge2, Edge3, Corner0, Corner1, Corner2 };
 
 /// KCollisionServer::KCHitSphereForPlayer. Depth is along the face normal.
-inline Region hitSphere(const Prism& t, V3 center, float r, float scale, float& depth) {
+SMO_HD inline Region hitSphere(const Prism& t, V3 center, float r, float scale, float& depth) {
     const V3 u = center - t.base;
     const float a = dot(u, t.e1);
     if (r <= a) return None;
@@ -171,7 +62,7 @@ inline Region hitSphere(const Prism& t, V3 center, float r, float scale, float& 
     return depth >= 0 ? region : None;
 }
 
-inline V3 contactPoint(const Prism& t, V3 center, Region region) {
+SMO_HD inline V3 contactPoint(const Prism& t, V3 center, Region region) {
     if (region >= Corner0) return t.vertex[region - Corner0];
     V3 p = center - t.n * dot(center - t.base, t.n);
     if (region != Face) {
@@ -182,7 +73,7 @@ inline V3 contactPoint(const Prism& t, V3 center, Region region) {
 }
 
 /// KCollisionServer arrow test. One-sided, with 0.01 tolerance at the edges.
-inline bool hitArrow(const Prism& t, V3 start, V3 d, float& rate) {
+SMO_HD inline bool hitArrow(const Prism& t, V3 start, V3 d, float& rate) {
     const V3 u = start - t.base;
     const float above = dot(u, t.n);
     if (!(above > 0)) return false;
@@ -193,15 +84,67 @@ inline bool hitArrow(const Prism& t, V3 start, V3 d, float& rate) {
     return dot(p, t.e1) <= .01f && dot(p, t.e2) <= .01f && dot(p, t.e3) <= t.height + .01f;
 }
 
-/// One placed KCL. `move` once per frame, before the player.
+class Kcl;  // kcl.hpp
+
+/// An octree cell of the KCL file. A query box finds the cell's triangles if it touches it.
+struct Leaf {
+    V3 origin, lo, hi;  // of the inner model; bounds relative to it
+    SMO_HD bool touches(V3 a, V3 b) const {
+        return a.x - origin.x < hi.x && b.x - origin.x >= lo.x && a.y - origin.y < hi.y && b.y - origin.y >= lo.y &&
+               a.z - origin.z < hi.z && b.z - origin.z >= lo.z;
+    }
+};
+struct Entry { uint32_t prism, leaf; };
+
+/// Can a sphere centre or an arrow inside the box touch the triangle? Spheres also hit the
+/// extension of an edge past its ends, so the triangle's bounding box would be too small.
+SMO_HD inline bool reachable(const Prism& t, V3 middle, V3 half, float r = 55) {
+    const V3 u = middle - t.base;
+    const auto range = [&](V3 n) { return std::fabs(n.x) * half.x + std::fabs(n.y) * half.y + std::fabs(n.z) * half.z + .1f; };
+    if (std::fabs(dot(u, t.n)) > range(t.n)) return false;
+    return dot(u, t.e1) < r + range(t.e1) && dot(u, t.e2) < r + range(t.e2) && dot(u, t.e3) - t.height < r + range(t.e3);
+}
+
+/// Triangles near each cell of a region, in the mesh's own space. Entries of one triangle
+/// are adjacent. Size 0 means a single list for the whole mesh.
+struct Grid {
+    static constexpr float cell = 64, wide = 130, tall = 150;  // half sizes of the listed box
+    V3 origin;
+    int size[3] = {0, 0, 0};
+    const uint32_t* start = nullptr;
+    const Entry* items = nullptr;
+    const Leaf* leaves = nullptr;
+
+    /// Index of the list valid for a box, or -1.
+    SMO_HD int find(V3 lo, V3 hi) const {
+        int at[3];
+        for (int i = 0; i < 3; ++i) {
+            const float middle = (lo[i] + hi[i]) * .5f, reach = i == 1 ? tall : wide;
+            at[i] = int(std::floor((middle - origin[i]) / cell));
+            if (at[i] < 0 || at[i] >= size[i]) return -1;
+            const float low = origin[i] + float(at[i]) * cell;
+            if (lo[i] < low - reach || hi[i] > low + cell + reach) return -1;
+        }
+        return (at[2] * size[1] + at[1]) * size[0] + at[0];
+    }
+};
+
+struct Mesh {
+    const Prism* prisms = nullptr;
+    float reach = 0;  // farthest vertex from the origin
+    const Grid* grid = nullptr;
+    const Kcl* kcl = nullptr;    // the game's octree, host only
+};
+
+/// One placed mesh. `move` once per frame, before the player.
 struct Part {
-    const Kcl* kcl = nullptr;
+    int mesh = 0;
     M34 world, inverse, before;  // before: inverse of the previous frame's matrix
     float shrink = 1, grow = 1;  // world to part length ratio and its reciprocal
     bool moving = false, active = true;
 
-    void place(const Kcl* mesh, const M34& matrix) {
-        kcl = mesh;
+    void place(int index, const M34& matrix) {
+        mesh = index;
         set(matrix);
         before = inverse;
         moving = false;
@@ -212,7 +155,7 @@ struct Part {
         if (moving) set(matrix);
     }
     /// al::CollisionParts::calcForceMovePower
-    V3 carry(V3 p) const { return world.apply(before.apply(p)) - p; }
+    SMO_HD V3 carry(V3 p) const { return world.apply(before.apply(p)) - p; }
 
 private:
     void set(const M34& matrix) {
@@ -222,6 +165,13 @@ private:
         shrink = (s.x + s.y + s.z) / 3.f;
         grow = 1.f / shrink;
     }
+};
+
+/// Everything Mario can touch on one frame.
+struct Surroundings {
+    const Mesh* meshes = nullptr;
+    const Part* parts = nullptr;
+    int count = 0;
 };
 
 struct Hit {
@@ -235,8 +185,9 @@ struct Hit {
 struct Shapes {
     struct Arrow { V3 start, vector; float margin; };
     struct Sphere { V3 center; float radius; bool support; float supportRadius; };
-    std::vector<Arrow> arrows;
-    std::vector<Sphere> spheres;
+    Arrow arrows[3];
+    Sphere spheres[2];
+    int sphereCount = 0;
     float supportHeight = 25;
     float boundRadius = 0;
     float step = 30;
@@ -244,12 +195,12 @@ struct Shapes {
     static Shapes make(bool mini) {
         Shapes s;
         for (int i = 0; i < 3; ++i) {
-            const float half = float(i) * 120.f * kRad * .5f, c = std::cos(half), k = std::sin(half);
+            const float half = float(i) * 120.f * kRad * .5f, c = cosf_(half), k = sinf_(half);
             const float x = k * 30.f, z = c * 30.f;
-            s.arrows.push_back({{k * z + c * x, 40.f, c * z - k * x}, {0, -60, 0}, 20});
+            s.arrows[i] = {{k * z + c * x, 40.f, c * z - k * x}, {0, -60, 0}, 20};
         }
-        s.spheres.push_back({{0, mini ? 55.f : 65.f, 0}, 55, true, 14.5f});
-        if (!mini) s.spheres.push_back({{0, 105, 0}, 55, false, 0});
+        s.spheres[s.sphereCount++] = {{0, mini ? 55.f : 65.f, 0}, 55, true, 14.5f};
+        if (!mini) s.spheres[s.sphereCount++] = {{0, 105, 0}, 55, false, 0};
         s.bound();
         return s;
     }
@@ -262,16 +213,15 @@ private:
             if (first) { at = c; boundRadius = r; return; }
             V3 off = c - at;
             const float d = length(off);
-            if (nearZero(d)) { boundRadius = std::max(boundRadius, r); return; }
+            if (nearZero(d)) { boundRadius = most(boundRadius, r); return; }
             if (!(r + d > boundRadius)) return;
             normalize(off);
             const V3 back = at - off * boundRadius, full = off * r + c - back;
             at = back + full * .5f;
             boundRadius = length(full) * .5f;
         };
-        bool first = true;
-        for (const auto& a : arrows) add(a.start + a.vector * .5f, length(a.vector) * .5f, first), first = false;
-        for (const auto& b : spheres) add(b.center, b.radius, first), first = false;
+        for (int i = 0; i < 3; ++i) add(arrows[i].start + arrows[i].vector * .5f, length(arrows[i].vector) * .5f, i == 0);
+        for (int i = 0; i < sphereCount; ++i) add(spheres[i].center, spheres[i].radius, false);
     }
 };
 
@@ -283,7 +233,7 @@ struct Body {
     Side ground, wall, ceiling;
     V3 groundNormal{0, 1, 0};  // mean of the feet, used by rs::isOnGround
 
-    bool onGround(V3 velocity) const {
+    SMO_HD bool onGround(V3 velocity) const {
         if (ground.depth < 0) return false;
         tryNormalize(velocity);
         const float d = dot(velocity, groundNormal);
@@ -291,38 +241,39 @@ struct Body {
     }
 };
 
-/// Scratch space for collide(). Use one per thread.
+enum class Status : uint8_t { Fine, Outside, Full };
+
+/// Scratch space for collide(). One per thread.
 class Collider {
 public:
     int sweeps = 0;
-    bool shortcut = true;  // skip frames that cannot touch anything; same result
+    Status status = Status::Fine;  // sticky: anything else invalidates the trajectory
+    bool octree = false;           // host only: ask the game's octree on every step instead
 
     /// PlayerCollider::collide. Moves body.position. Velocity is the caller's.
-    void collide(Body& body, const std::vector<Part>& parts, const Shapes& shapes, V3 from, Quat end, V3 move) {
-        parts_ = &parts;
+    SMO_HD void collide(Body& body, Surroundings around, const Shapes& shapes, V3 from, Quat end, V3 move) {
+        around_ = around;
         shapes_ = &shapes;
         flags_ = 0;
         sweeps = 0;
         V3 at = body.position;
         Quat q = body.pose;
         V3 carried;
-        if (body.ground.depth >= 0 && body.ground.part >= 0 && parts[body.ground.part].moving) {
-            carried = parts[body.ground.part].carry(from);
+        if (body.ground.depth >= 0 && body.ground.part >= 0 && around.parts[body.ground.part].moving) {
+            carried = around.parts[body.ground.part].carry(from);
             if (dot(body.ground.normal, carried) > 0) carried = verticalize(body.ground.normal, carried);
         }
         const V3 target = from + carried, first = target - body.position;
         const bool shifted = !nearZero(first);
         ground = wall = ceiling = Hit();
-        body.ground = body.wall = body.ceiling = {};
-        empty_ = false;
-        listed_ = shortcut && !shifted && gather(at, at + move, q, end);
-        if (empty_) {
-            // Same rounding as an uninterrupted sweep.
+        body.ground = body.wall = body.ceiling = Body::Side();
+        if (!octree && !gather(at, shifted ? target : at, move, q, end) && !shifted) {
+            // Nothing in reach: the result of an uninterrupted sweep.
             at = (at + move - at) + at;
         } else {
             for (Leg& leg : legs_) leg = Leg();
-            if (shifted) sweep(at, q, target, end, first, std::min(35.f, shapes.step * .99f), false);
-            sweep(at, q, at + move, end, move, std::min(35.f, shapes.step), shifted);
+            if (shifted) sweep(at, q, target, end, first, least(35.f, shapes.step * .99f), false);
+            sweep(at, q, at + move, end, move, least(35.f, shapes.step), shifted);
             body.ground = {ground.part, ground.depth, ground.normal};
             body.wall = {wall.part, wall.depth, wall.normal};
             body.ceiling = {ceiling.part, ceiling.depth, ceiling.normal};
@@ -333,114 +284,117 @@ public:
     }
 
 private:
+    static constexpr int kNear = 80, kArrows = 8, kSupports = 12, kSpheres = 16;
+    template <class T, int N> struct List {
+        T data[N];
+        int count = 0;
+        SMO_HD const T* begin() const { return data; }
+        SMO_HD const T* end() const { return data + count; }
+        SMO_HD bool push(const T& v) { return count < N ? data[count++] = v, true : false; }
+    };
+
     Hit ground, wall, ceiling;
     V3 groundPoint, groundNormal;
 
-    /// Triangles near this frame's path, one list per part. The game asks the octree
-    /// again for every shape and step; only the cost differs.
-    struct Key {
-        const Kcl* kcl;
-        int x, y, z;
-        bool operator==(const Key& o) const { return kcl == o.kcl && x == o.x && y == o.y && z == o.z; }
-    };
-    struct Mix {
-        size_t operator()(const Key& k) const {
-            return ((uint64_t(k.x) * 73856093) ^ (uint64_t(k.y) * 19349663) ^ (uint64_t(k.z) * 83492791)) + uintptr_t(k.kcl);
+    /// Triangles that a shape could reach this frame. The game asks the octree again for
+    /// every shape and step; only the cost differs.
+    struct Near {
+        const Prism* prism;
+        const Leaf* leaves;
+        const Entry* cells;  // where the octree lists the triangle
+        int count, part;
+        SMO_HD bool listed(V3 lo, V3 hi) const {
+            for (int i = 0; i < count; ++i) if (leaves[cells[i].leaf].touches(lo, hi)) return true;
+            return false;
         }
     };
-    std::unordered_map<Key, std::vector<const Prism*>, Mix> cells_;
-    std::vector<std::vector<const Prism*>> near_;
-    bool listed_ = false;
+    List<Near, kNear> near_;
 
-    static bool apart(const Prism& t, V3 lo, V3 hi) {
-        return t.lo.x > hi.x || t.hi.x < lo.x || t.lo.y > hi.y || t.hi.y < lo.y || t.lo.z > hi.z || t.hi.z < lo.z;
-    }
-
-    const std::vector<const Prism*>& cell(const Kcl& kcl, V3 at) {
-        constexpr float size = 100, margin = 200;
-        const Key key{&kcl, int(std::floor(at.x / size)), int(std::floor(at.y / size)), int(std::floor(at.z / size))};
-        const auto [it, fresh] = cells_.try_emplace(key);
-        if (fresh) {
-            const V3 lo{key.x * size - margin, key.y * size - margin, key.z * size - margin};
-            const V3 hi = lo + V3{1, 1, 1} * (size + 2 * margin);
-            for (const Prism& t : kcl.prisms())
-                if (t.height > 0 && !apart(t, lo, hi)) it->second.push_back(&t);
-        }
-        return it->second;
-    }
-
-    /// Fill near_. False if the path is too long for the cells.
-    bool gather(V3 a, V3 b, Quat q0, Quat q1) {
+    SMO_HD bool gather(V3 a, V3 carried, V3 move, Quat q0, Quat q1) {
         const auto lean = [](Quat q) {  // horizontal size of the up axis, rounded up
-            return std::sqrt((q.x * q.x + q.z * q.z) * (1 - q.x * q.x - q.z * q.z)) * 2 + .01f;
+            const float h = q.x * q.x + q.z * q.z;
+            return std::sqrt(most(0.f, h * (1 - h))) * 2 + .01f;
         };
-        const float tilt = std::max(lean(q0), lean(q1));
+        const float tilt = most(lean(q0), lean(q1));
         const float wide = 56 + 105 * tilt, low = 21 + 30 * tilt;
-        if (length(b - a) + wide > 190) return false;
+        const V3 b = carried + move;
         V3 lo, hi;
-        for (int i = 0; i < 3; ++i) lo[i] = std::min(a[i], b[i]) - wide, hi[i] = std::max(a[i], b[i]) + wide;
-        lo.y = std::min(a.y, b.y) - low, hi.y = std::max(a.y, b.y) + 161;
-        near_.resize(parts_->size());
-        bool any = false;
-        for (size_t i = 0; i < near_.size(); ++i) {
-            const Part& part = (*parts_)[i];
-            near_[i].clear();
+        for (int i = 0; i < 3; ++i)
+            lo[i] = least(least(a[i], carried[i]), b[i]) - wide, hi[i] = most(most(a[i], carried[i]), b[i]) + wide;
+        lo.y += wide - low, hi.y += 161 - wide;
+        const V3 middle = (lo + hi) * .5f, half = (hi - lo) * .5f;
+        near_.count = 0;
+        for (int i = 0; i < around_.count; ++i) {
+            const Part& part = around_.parts[i];
             if (!part.active) continue;
-            if (part.moving || part.shrink < .999f || part.shrink > 1.001f || part.kcl->prisms().size() < 64) {
-                // Small or scaled objects: accept or reject as a whole.
-                const V3 middle{part.world.m[0][3], part.world.m[1][3], part.world.m[2][3]};
-                const V3 s = part.world.scale();
-                const float size = part.kcl->reach() * std::max({1.f, s.x, s.y, s.z}) + 200;
-                if (middle.x + size < lo.x || middle.x - size > hi.x || middle.y + size < lo.y ||
-                    middle.y - size > hi.y || middle.z + size < lo.z || middle.z - size > hi.z) continue;
-                for (const Prism& t : part.kcl->prisms()) if (t.height > 0) near_[i].push_back(&t);
-            } else {
-                V3 l, h;  // the box in the part's axes
-                const V3 center = part.inverse.apply((lo + hi) * .5f), half = (hi - lo) * .5f;
-                for (int k = 0; k < 3; ++k) {
-                    const auto& m = part.inverse.m[k];
-                    const float r = std::fabs(m[0]) * half.x + std::fabs(m[1]) * half.y + std::fabs(m[2]) * half.z + .1f;
-                    l[k] = center[k] - r, h[k] = center[k] + r;
-                }
-                for (const Prism* t : cell(*part.kcl, center))
-                    if (!apart(*t, l, h)) near_[i].push_back(t);
+            const Mesh& mesh = around_.meshes[part.mesh];
+            const Grid& grid = *mesh.grid;
+            int cell = 0;
+            if (!grid.size[0]) {
+                const float size = mesh.reach * most(1.f, 1.8f / part.shrink) + 50;
+                const V3 d = middle - V3{part.world.m[0][3], part.world.m[1][3], part.world.m[2][3]};
+                if (std::fabs(d.x) > half.x + size || std::fabs(d.y) > half.y + size || std::fabs(d.z) > half.z + size) continue;
             }
-            any |= !near_[i].empty();
+            V3 l, h;
+            const auto cover = [&](const M34& inverse, bool more) {
+                const V3 c = inverse.apply(middle);
+                for (int k = 0; k < 3; ++k) {
+                    const auto& m = inverse.m[k];
+                    const float r = std::fabs(m[0]) * half.x + std::fabs(m[1]) * half.y + std::fabs(m[2]) * half.z + .1f;
+                    l[k] = more ? least(l[k], c[k] - r) : c[k] - r;
+                    h[k] = more ? most(h[k], c[k] + r) : c[k] + r;
+                }
+            };
+            cover(part.inverse, false);
+            if (part.moving) cover(part.before, true);
+            const V3 center = (l + h) * .5f, reach = (h - l) * .5f;
+            if (grid.size[0] && (cell = grid.find(l, h)) < 0) {
+                status = Status::Outside;
+                continue;
+            }
+            for (uint32_t k = grid.start[cell], last = grid.start[cell + 1], next; k < last; k = next) {
+                const Entry* first = grid.items + k;
+                for (next = k + 1; next < last && grid.items[next].prism == first->prism;) ++next;
+                const Near item{mesh.prisms + first->prism, grid.leaves, first, int(next - k), i};
+                if (!reachable(*item.prism, center, reach, 55 * part.shrink) || !item.listed(l, h)) continue;
+                if (!near_.push(item)) status = Status::Full;
+            }
         }
-        return any || !(empty_ = true);
+        return near_.count > 0;
     }
-    bool empty_ = false;
 
     enum : uint32_t { FaceGround = 1, FaceWall = 2, FaceCeiling = 4, ArrowGround = 0x40 };
     struct Leg { float depth = -99999, margin = 0; V3 point, normal; };
     struct Range {
         V3 lo, hi;
-        void add(V3 v) {
-            for (int i = 0; i < 3; ++i) lo[i] = std::min(lo[i], v[i]), hi[i] = std::max(hi[i], v[i]);
+        SMO_HD void add(V3 v) {
+            for (int i = 0; i < 3; ++i) lo[i] = least(lo[i], v[i]), hi[i] = most(hi[i], v[i]);
         }
     };
     enum Kind { Ground, Wall, Ceiling };
 
-    const std::vector<Part>* parts_ = nullptr;
+    Surroundings around_;
     const Shapes* shapes_ = nullptr;
     uint32_t flags_ = 0;
     Leg legs_[3];
-    std::vector<Hit> arrows_, supports_, spheres_;
+    List<Hit, kArrows> arrows_;
+    List<Hit, kSupports> supports_;
+    List<Hit, kSpheres> spheres_;
 
     struct Walk {  // al::SpherePoseInterpolator / al::SphereInterpolator
         V3 start, move;
         Quat q0, q1;
         float step, at = 0, last = 0;
-        Walk(V3 a, V3 b, float radius, float stride, Quat qa = {}, Quat qb = {})
+        SMO_HD Walk(V3 a, V3 b, float radius, float stride, Quat qa = {}, Quat qb = {})
             : start(a), move(b - a), q0(qa), q1(qb) {
             const float n = length(move) + radius - radius;
             step = n <= 0 ? 1.f : stride / n;
         }
-        void next() { last = at; at = std::min(1.f, step + at); }
-        bool done() const { return last == 1.f && at == 1.f; }
-        V3 point() const { return move * at + start; }
-        V3 left() const { return move * (1.f - at); }
-        Quat pose() const {
+        SMO_HD void next() { last = at; at = least(1.f, step + at); }
+        SMO_HD bool done() const { return last == 1.f && at == 1.f; }
+        SMO_HD V3 point() const { return move * at + start; }
+        SMO_HD V3 left() const { return move * (1.f - at); }
+        SMO_HD Quat pose() const {
             Quat q = slerp(q0, q1, at);
             const float n = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
             if (n > 0) {
@@ -451,23 +405,22 @@ private:
         }
     };
 
-    static Kind classify(V3 n) {
-        static const float limit = std::cos(70.f * kRad);
+    SMO_HD static Kind classify(V3 n) {
+        constexpr float limit = 0.342020153f;  // cosf(70 degrees)
         const float c = -n.y;
         if (c < 0 && std::fabs(c) >= limit) return Ground;
         return std::fabs(c) < limit ? Wall : Ceiling;
     }
 
     /// CollisionMultiShape::check
-    bool check(const M34& pose, V3 left) {
-        for (size_t i = 0; i < shapes_->arrows.size(); ++i) vectors_[i] = pose.rotate(shapes_->arrows[i].vector);
+    SMO_HD bool check(const M34& pose, V3 left) {
+        for (int i = 0; i < 3; ++i) vectors_[i] = pose.rotate(shapes_->arrows[i].vector);
         up_ = pose.rotate({0, 1, 0});
         ++sweeps;
-        arrows_.clear();
-        supports_.clear();
-        spheres_.clear();
-        const int legs = int(shapes_->arrows.size()), all = legs + int(shapes_->spheres.size());
-        for (const Part& part : *parts_) {
+        arrows_.count = supports_.count = spheres_.count = 0;
+        const int legs = 3, all = legs + shapes_->sphereCount;
+        for (int index = 0; index < around_.count; ++index) {
+            const Part& part = around_.parts[index];
             if (!part.active) continue;
             for (int i = 0; i < all; ++i) {
                 const bool arrow = i < legs;
@@ -485,29 +438,31 @@ private:
                     radius = s.radius;
                 }
                 if (!part.moving) {
-                    shape(part, i, arrow, center, start, vector, radius, {}, {});
+                    shape(index, i, arrow, center, start, vector, radius, {}, {});
                     continue;
                 }
                 // The part's motion is applied to the shape, seen from the part.
                 const V3 a = part.before.apply(center), b = part.inverse.apply(center);
                 const V3 approach = part.world.rotate(b - a) + left;
-                Walk walk(a, b, radius, std::min(35.f, radius * .99f));
+                Walk walk(a, b, radius, least(35.f, radius * .99f));
                 for (; !walk.done(); walk.next())
-                    shape(part, i, arrow, center, start, vector, radius, walk.left() * -1.f,
+                    shape(index, i, arrow, center, start, vector, radius, walk.left() * -1.f,
                           walk.at >= 1.f ? V3{} : approach);
             }
         }
-        return !arrows_.empty() || !spheres_.empty();
+        return arrows_.count || spheres_.count;
     }
 
-    void shape(const Part& part, int index, bool arrow, V3 center, V3 start, V3 vector, float radius,
+    SMO_HD void shape(int owner, int index, bool arrow, V3 center, V3 start, V3 vector, float radius,
                V3 shift, V3 approach) {
+        const Part& part = around_.parts[owner];
         const float r = radius * part.shrink;
         const V3 local = part.inverse.apply(center) + shift;
         const V3 reach{r, r, r};
         const V3 from = arrow ? part.inverse.apply(start) + shift : V3{};
         const V3 along = arrow ? part.inverse.rotate(vector) : V3{};
-        const auto test = [&](const Prism& t) {
+        const V3 lo = local - reach, hi = local + reach;
+        const auto test = [&](const Prism& t, const Near* near) {
             Hit hit;
             float depth = 0;
             if (arrow) {
@@ -516,34 +471,34 @@ private:
                 hit.region = hitSphere(t, local, r, part.shrink, depth);
                 if (!hit.region) return;
             }
+            if (near && !near->listed(lo, hi)) return;
             hit.normal = part.world.rotate(t.n);
             normalize(hit.normal);
             if (part.moving) {
                 if (!nearZero(approach) && dot(hit.normal, approach) > 0) return;
                 hit.reaction = parallelize(hit.normal, part.world.rotate(shift));
             }
-            hit.part = int(&part - parts_->data());
+            hit.part = owner;
             hit.shape = index;
             if (arrow) {
                 hit.point = part.world.apply(from + along * depth);
                 hit.depth = (1.f - depth) * length(vector);
-                (hit.depth < shapes_->arrows[index].margin ? supports_ : arrows_).push_back(hit);
+                if (!(hit.depth < shapes_->arrows[index].margin ? supports_.push(hit) : arrows_.push(hit)))
+                    status = Status::Full;
             } else {
                 hit.point = part.world.apply(contactPoint(t, local, hit.region));
                 hit.center = part.world.apply(local);
                 hit.depth = part.grow * depth;
-                spheres_.push_back(hit);
+                if (!spheres_.push(hit)) status = Status::Full;
             }
         };
-        const V3 lo = local - reach, hi = local + reach;
-        if (listed_) {
-            for (const Prism* t : near_[&part - parts_->data()]) if (!apart(*t, lo, hi)) test(*t);
-        } else {
-            part.kcl->search(lo, hi, test);
-        }
+#ifndef SMO_NO_OCTREE
+        if (octree) return search(part, lo, hi, [&](const Prism& t) { test(t, nullptr); });
+#endif
+        for (const Near& n : near_) if (n.part == owner) test(*n.prism, &n);
     }
 
-    bool find(Walk& walk, V3 (&held)[2]) {
+    SMO_HD bool find(Walk& walk, V3 (&held)[2]) {
         for (; !walk.done(); walk.next()) {
             held[0] = walk.point();
             if (check(toMatrix(walk.pose(), held[0]), walk.left())) return true;
@@ -552,7 +507,7 @@ private:
     }
 
     /// PlayerCollider::moveCollide
-    void sweep(V3& at, Quat& q, V3 target, Quat end, V3 request, float stride, bool skip) {
+    SMO_HD void sweep(V3& at, Quat& q, V3 target, Quat end, V3 request, float stride, bool skip) {
         const float radius = shapes_->boundRadius;
         Walk walk(at, target, radius, stride, q, end);
         if (skip) walk.next();
@@ -571,7 +526,7 @@ private:
                 const float n = length(push);
                 axis = push * (1.f / n);
                 const float along = dot(axis, left);
-                left = left - axis * (along >= 0 ? std::min(n, along) : along);
+                left = left - axis * (along >= 0 ? least(n, along) : along);
             }
             const float forward = dot(request, left);
             if (forward < 0 && !nearZero(forward)) return;
@@ -584,7 +539,7 @@ private:
         }
     }
 
-    void note(V3 push, V3 normal) {  // directions in which fixed terrain pushes
+    SMO_HD void note(V3 push, V3 normal) {  // directions in which fixed terrain pushes
         V3 v = push;
         if (nearZero(v)) {
             v = normal;
@@ -598,14 +553,14 @@ private:
             if (!nearZero(v[i])) flags_ |= (v[i] > 0 ? 0x80u : 0x100u) << 2 * i;
     }
 
-    static void addMoving(Range& range, V3 push, V3 reaction) {
+    SMO_HD static void addMoving(Range& range, V3 push, V3 reaction) {
         const float n = length(push);
         V3 axis = push;
         if (!nearZero(push)) {
             normalize(axis);
             const float along = dot(axis, reaction);
             if (along < 0) {
-                range.add(axis * std::max(0.f, along + n));
+                range.add(axis * most(0.f, along + n));
                 return;
             }
         }
@@ -613,15 +568,16 @@ private:
         range.add(reaction);
     }
 
-    static void keep(Hit& best, const Hit& hit) { if (best.depth < hit.depth) best = hit; }
+    SMO_HD static void keep(Hit& best, const Hit& hit) { if (best.depth < hit.depth) best = hit; }
 
-    void average() {  // calcGroundArrowAverage
-        for (const auto* list : {&arrows_, &supports_})
-            for (const Hit& hit : *list) {
-                Leg& leg = legs_[hit.shape];
-                if (classify(hit.normal) == Ground && leg.depth < hit.depth)
-                    leg = {hit.depth, shapes_->arrows[hit.shape].margin, hit.point, hit.normal};
-            }
+    SMO_HD void average() {  // calcGroundArrowAverage
+        const auto note = [&](const Hit& hit) {
+            Leg& leg = legs_[hit.shape];
+            if (classify(hit.normal) == Ground && leg.depth < hit.depth)
+                leg = {hit.depth, shapes_->arrows[hit.shape].margin, hit.point, hit.normal};
+        };
+        for (const Hit& hit : arrows_) note(hit);
+        for (const Hit& hit : supports_) note(hit);
         const auto same = [](V3 a, V3 b) {
             const V3 c = cross(a, b);
             return dot(a, b) >= 0 && std::fabs(c.x) <= .01f && std::fabs(c.y) <= .01f && std::fabs(c.z) <= .01f;
@@ -644,15 +600,15 @@ private:
     }
     bool hasPoint_ = false, hasNormal_ = false;
 
-    void resolveArrow(const Hit& hit, Range& fixed, Range& moving) {
+    SMO_HD void resolveArrow(const Hit& hit, Range& fixed, Range& moving) {
         if (!(flags_ & ArrowGround) || classify(hit.normal) != Ground) return;
         const auto& arrow = shapes_->arrows[hit.shape];
         V3 d = vectors_[hit.shape];
         tryNormalize(d);
-        const float depth = std::max(0.f, hit.depth - arrow.margin);
+        const float depth = most(0.f, hit.depth - arrow.margin);
         const V3 n = groundNormal;
         const V3 push = n * (d.x * -depth * n.x - d.y * depth * n.y - d.z * depth * n.z);
-        if ((*parts_)[hit.part].moving) {
+        if (around_.parts[hit.part].moving) {
             addMoving(moving, push, hit.reaction);
         } else {
             fixed.add(push);
@@ -661,8 +617,8 @@ private:
         keep(ground, hit);
     }
 
-    void resolveSphere(const Hit& hit, Range& fixed, Range& moving) {
-        const auto& sphere = shapes_->spheres[hit.shape - int(shapes_->arrows.size())];
+    SMO_HD void resolveSphere(const Hit& hit, Range& fixed, Range& moving) {
+        const auto& sphere = shapes_->spheres[hit.shape - 3];
         const Kind kind = classify(hit.normal);
         const bool face = hit.region == Face;
         V3 push = hit.normal * hit.depth, normal = hit.normal;
@@ -699,7 +655,7 @@ private:
                 }
             }
         }
-        if ((*parts_)[hit.part].moving) {
+        if (around_.parts[hit.part].moving) {
             addMoving(moving, push, hit.reaction);
         } else {
             fixed.add(push);
@@ -708,20 +664,33 @@ private:
         if (!rim) keep(kind == Ground ? ground : kind == Wall ? wall : ceiling, hit);
     }
 
+#ifndef SMO_NO_OCTREE
+    template <class F> void search(const Part& part, V3 lo, V3 hi, F&& visit) const;  // kcl.hpp
+#endif
+
     /// An edge covered by a flush, opposite face is not a wall.
-    bool backed(const Hit& hit) const {
+    SMO_HD bool backed(const Hit& hit) const {
         const V3 start = hit.point - hit.normal, d = hit.normal + hit.normal;
         float best = 2;
         V3 normal;
-        for (const Part& part : *parts_) {
+        for (int i = 0; i < around_.count; ++i) {
+            const Part& part = around_.parts[i];
             if (!part.active) continue;
             const V3 a = part.inverse.apply(start), v = part.inverse.rotate(d), b = a + v;
             V3 lo, hi;
-            for (int i = 0; i < 3; ++i) lo[i] = std::min(a[i], b[i]) , hi[i] = std::max(a[i], b[i]);
-            part.kcl->search(lo, hi, [&](const Prism& t) {
+            for (int k = 0; k < 3; ++k) lo[k] = least(a[k], b[k]), hi[k] = most(a[k], b[k]);
+            const auto test = [&](const Prism& t, const Near* near) {
                 float rate;
-                if (hitArrow(t, a, v, rate) && rate < best) best = rate, normal = part.world.rotate(t.n);
-            });
+                if (hitArrow(t, a, v, rate) && rate < best && (!near || near->listed(lo, hi)))
+                    best = rate, normal = part.world.rotate(t.n);
+            };
+#ifndef SMO_NO_OCTREE
+            if (octree) {
+                search(part, lo, hi, [&](const Prism& t) { test(t, nullptr); });
+                continue;
+            }
+#endif
+            for (const Near& n : near_) if (n.part == i) test(*n.prism, &n);
         }
         if (best > 1) return false;
         normalize(normal);
@@ -730,7 +699,7 @@ private:
     }
 
     /// PlayerCollider::calcResultVec
-    void resolve(V3& push, V3& fixedSum, V3 budget) {
+    SMO_HD void resolve(V3& push, V3& fixedSum, V3 budget) {
         const uint32_t before = flags_;
         flags_ = 0;
         for (const Hit& hit : arrows_)
@@ -748,7 +717,7 @@ private:
         fixedSum = fixed.lo + fixed.hi;
         for (int i = 0; i < 3; ++i) {
             const uint32_t plus = 0x80u << 2 * i, minus = 0x100u << 2 * i;
-            float v = std::min(fixed.lo[i], moving.lo[i]) + std::max(fixed.hi[i], moving.hi[i]);
+            float v = least(fixed.lo[i], moving.lo[i]) + most(fixed.hi[i], moving.hi[i]);
             // Fixed terrain wins when a moving part pushes Mario back into it.
             if ((v > 0 && flags_ & minus) || (v < 0 && flags_ & plus)) v = fixedSum[i];
             const float cap = budget[i];

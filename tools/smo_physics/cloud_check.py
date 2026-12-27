@@ -9,6 +9,7 @@ from .vector import f32
 EXAMPLES = Path(__file__).resolve().parent / 'examples'
 
 TERRAIN = dict(stage='WaterfallWorldHomeStageMap', scenario=5, objects=['WaterfallWorldHomeGround000'])
+REGION = (9200., 100., 2300.), (11200., 1500., 4100.)  # around the cloud and the stump
 
 
 def segments():

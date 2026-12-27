@@ -1,16 +1,23 @@
 // C ABI for tools/smo_physics/native.py.
+#include <fstream>
 #include <memory>
+#include <thread>
 
-#include "player.hpp"
+#include "batch.hpp"
+#include "kcl.hpp"
 
 using namespace smo;
 
 struct World {
-    std::vector<std::unique_ptr<Kcl>> meshes;
+    std::vector<std::unique_ptr<Kcl>> files;
+    std::vector<std::unique_ptr<GridStore>> grids;
+    std::vector<Mesh> meshes;
     std::vector<Part> parts;
-    std::vector<std::vector<Part>> frames;  // timeline for player_run
+    std::vector<Part> timeline;  // every kept frame, parts.size() each
     Body body;
     Collider solver;
+    Surroundings around() const { return {meshes.data(), parts.data(), int(parts.size())}; }
+    int frames() const { return parts.empty() ? 0 : int(timeline.size() / parts.size()); }
 };
 
 static M34 matrix(const float* v) {
@@ -23,18 +30,61 @@ static const Shapes& shapes(int mini) {
     return mini ? small : normal;
 }
 
+/// seed: position, velocity, pose (3x3), ground normal, last landing (2).
+static Player player(const float* seed, int action, int chain) {
+    Player m;
+    m.p = {seed[0], seed[1], seed[2]};
+    m.v = {seed[3], seed[4], seed[5]};
+    for (int i = 0; i < 9; ++i) m.pose.m.m[i / 3][i % 3] = seed[6 + i];
+    m.lastLanding = {seed[18], seed[19]};
+    m.chain = chain;
+    m.body.position = m.p;
+    m.body.pose = toQuat(m.pose.m);
+    m.start(Action(action), {seed[15], seed[16], seed[17]});
+    return m;
+}
+
+static std::vector<Player> seeded(const float* seeds, const int* actions, int count) {
+    std::vector<Player> players;
+    for (int i = 0; i < count; ++i) players.push_back(player(seeds + 20 * i, actions[i], 1));
+    return players;
+}
+
+template <class T> static void record(std::ostream& out, const T* data, uint64_t count) {
+    const uint32_t size = sizeof(T);
+    out.write(reinterpret_cast<const char*>(&count), 8).write(reinterpret_cast<const char*>(&size), 4);
+    out.write(reinterpret_cast<const char*>(data), std::streamsize(count * size));
+}
+
 extern "C" {
-World* world_new() { return new World; }
+World* world_new() {
+    World* w = new World;
+    w->solver.octree = true;
+    return w;
+}
 void world_free(World* w) { delete w; }
-int world_part(World* w, const uint8_t* kcl, size_t size, const float* m) try {
-    w->meshes.push_back(std::make_unique<Kcl>(kcl, size));
-    w->parts.emplace_back();
-    w->parts.back().place(w->meshes.back().get(), matrix(m));
-    return int(w->parts.size()) - 1;
+int world_mesh(World* w, const uint8_t* data, size_t size) try {
+    w->files.push_back(std::make_unique<Kcl>(data, size));
+    const Kcl& kcl = *w->files.back();
+    w->meshes.push_back({kcl.prisms().data(), kcl.reach(), nullptr, &kcl});
+    return int(w->meshes.size()) - 1;
 } catch (const std::exception&) {
     return -1;
 }
-void part_place(World* w, int i, const float* m) { w->parts[i].place(w->parts[i].kcl, matrix(m)); }
+/// Index one mesh for the fast path, over a box in its own space or (null) as a small object.
+/// Returns the list entries.
+int mesh_grid(World* w, int mesh, const float* lo, const float* hi) {
+    const V3 *a = reinterpret_cast<const V3*>(lo), *b = reinterpret_cast<const V3*>(hi);
+    w->grids.push_back(std::make_unique<GridStore>(*w->files[mesh], a, b));
+    w->meshes[mesh].grid = &w->grids.back()->view;
+    return int(w->grids.back()->items.size());
+}
+int world_part(World* w, int mesh, const float* m) {
+    w->parts.emplace_back();
+    w->parts.back().place(mesh, matrix(m));
+    return int(w->parts.size()) - 1;
+}
+void part_place(World* w, int i, const float* m) { w->parts[i].place(w->parts[i].mesh, matrix(m)); }
 void part_move(World* w, int i, const float* m) { w->parts[i].move(matrix(m)); }
 void part_active(World* w, int i, int on) { w->parts[i].active = on; }
 void part_carry(World* w, int i, float* p) {
@@ -43,8 +93,7 @@ void part_carry(World* w, int i, float* p) {
     p[0] = d.x, p[1] = d.y, p[2] = d.z;
 }
 /// Keep a copy of the current placement as the next frame of the timeline.
-void world_frame(World* w) { w->frames.push_back(w->parts); }
-void world_shortcut(World* w, int on) { w->solver.shortcut = on; }
+void world_frame(World* w) { w->timeline.insert(w->timeline.end(), w->parts.begin(), w->parts.end()); }
 int body_ground(World* w, const float* v) { return w->body.onGround({v[0], v[1], v[2]}); }
 void body_reset(World* w, const float* p, const float* m) {
     w->body = {};
@@ -56,48 +105,98 @@ void body_support(World* w, int part, const float* n) {
     w->body.groundNormal = {n[0], n[1], n[2]};
     w->body.ground = {part, 0, w->body.groundNormal};
 }
-/// A null matrix takes the final orientation from quat.
+/// A null matrix takes the final orientation from quat. Uses the game's octree.
 /// out: position, ground depth, wall depth, ceiling depth, ground normal, wall normal, parts, sweeps.
 void body_collide(World* w, const float* from, const float* m, const float* quat,
                   const float* v, int mini, float* out) {
     Body& b = w->body;
-    w->solver.collide(b, w->parts, shapes(mini), {from[0], from[1], from[2]},
+    w->solver.collide(b, w->around(), shapes(mini), {from[0], from[1], from[2]},
                       m ? toQuat(matrix(m)) : Quat{quat[0], quat[1], quat[2], quat[3]}, {v[0], v[1], v[2]});
     const V3 p = b.position, n = b.groundNormal, o = b.wall.normal;
     const float r[] = {p.x, p.y, p.z, b.ground.depth, b.wall.depth, b.ceiling.depth, n.x, n.y, n.z,
                        o.x, o.y, o.z, float(b.ground.part), float(b.wall.part), float(w->solver.sweeps)};
     std::memcpy(out, r, sizeof r);
 }
+int body_status(World* w) { return int(w->solver.status); }
 
-/// Replay one segment over the timeline. seed: position, velocity, pose (3x3), ground normal,
-/// last landing (2). pads: stick x, z, jump. out: position, velocity, front, state flags.
-/// Returns the number of frames before the segment ended.
+/// Replay one segment over the timeline. pads: stick x, z, jump.
+/// out: position, velocity, front, landed, action, cap. Returns the frames before it ended,
+/// or -1 - status when the fast path could not decide.
 int player_run(const World* w, const float* seed, int action, int chain, const float* pads, int frames,
-               int shortcut, int repeat, float* out) {
-    Player first;
-    first.p = {seed[0], seed[1], seed[2]};
-    first.v = {seed[3], seed[4], seed[5]};
-    for (int i = 0; i < 9; ++i) first.pose.m.m[i / 3][i % 3] = seed[6 + i];
-    first.lastLanding = {seed[18], seed[19]};
-    first.chain = chain;
-    first.body.position = first.p;
-    first.body.pose = toQuat(first.pose.m);
-    first.start(Action(action), {seed[15], seed[16], seed[17]});
+               int octree, float* out) {
+    Player mario = player(seed, action, chain);
     Collider solver;
-    solver.shortcut = shortcut;
+    solver.octree = octree;
     int done = 0;
-    for (int k = 0; k < repeat; ++k) {
-        Player mario = first;
-        for (done = 0; done < frames && done < int(w->frames.size()); ++done) {
-            const float* pad = pads + 3 * done;
-            if (!mario.step({{pad[0], pad[1]}, pad[2] != 0}, w->frames[done], solver)) break;
-            if (k) continue;
-            const V3 f = mario.pose.front();
-            const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z,
-                               f.x, f.y, f.z, float(mario.landed), float(int(mario.action)), mario.cap};
-            std::memcpy(out + 12 * done, r, sizeof r);
-        }
+    for (; done < frames && done < w->frames(); ++done) {
+        const float* pad = pads + 3 * done;
+        const Surroundings around{w->meshes.data(), w->timeline.data() + done * w->parts.size(), int(w->parts.size())};
+        if (!mario.step({{pad[0], pad[1]}, pad[2] != 0}, around, shapes(0), solver)) break;
+        if (solver.status != Status::Fine) return -1 - int(solver.status);
+        const V3 f = mario.pose.front();
+        const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z,
+                           f.x, f.y, f.z, float(mario.landed), float(int(mario.action)), mario.cap};
+        std::memcpy(out + 12 * done, r, sizeof r);
     }
     return done;
 }
+
+/// Simulate programs on the CPU. seeds: 20 floats each, actions/offsets: one int each.
+void batch_run(const World* w, const float* seeds, const int* actions, const int* offsets, int seedCount,
+               const float* sticks, const Program* programs, long count, int octree, int threads, Outcome* out) {
+    const auto players = seeded(seeds, actions, seedCount);
+    const Scene scene{w->meshes.data(), w->timeline.data(), int(w->parts.size()), w->frames(),
+                      players.data(), offsets, reinterpret_cast<const V2*>(sticks), shapes(0)};
+    std::vector<std::thread> pool;
+    for (int t = 0; t < threads; ++t)
+        pool.emplace_back([&, t] {
+            Collider solver;
+            solver.octree = octree;
+            for (long i = t; i < count; i += threads) out[i] = simulate(scene, programs[i], solver);
+        });
+    for (auto& t : pool) t.join();
+}
+/// Write the scene for cuda.cu, which reads the same records in the same order.
+int batch_export(const World* w, const char* path, const float* seeds, const int* actions, const int* offsets,
+                 int seedCount, const float* sticks, int stickCount) {
+    struct MeshRecord { uint32_t first, grid; float reach; };
+    struct GridRecord { V3 origin; int size[3]; uint32_t start, items, leaves; };
+    std::vector<MeshRecord> meshes;
+    std::vector<GridRecord> grids;
+    std::vector<Prism> prisms;
+    std::vector<uint32_t> starts;
+    std::vector<Entry> items;
+    std::vector<Leaf> leaves;
+    for (size_t i = 0; i < w->meshes.size(); ++i) {
+        const Grid* view = w->meshes[i].grid;
+        if (!view) return -1;
+        meshes.push_back({uint32_t(prisms.size()), uint32_t(grids.size()), w->meshes[i].reach});
+        const auto& all = w->files[i]->prisms();
+        prisms.insert(prisms.end(), all.begin(), all.end());
+        for (const auto& g : w->grids) {
+            if (&g->view != view) continue;
+            grids.push_back({view->origin, {view->size[0], view->size[1], view->size[2]}, uint32_t(starts.size()),
+                             uint32_t(items.size()), uint32_t(leaves.size())});
+            starts.insert(starts.end(), g->start.begin(), g->start.end());
+            items.insert(items.end(), g->items.begin(), g->items.end());
+            leaves.insert(leaves.end(), g->leaves.begin(), g->leaves.end());
+        }
+    }
+    const auto players = seeded(seeds, actions, seedCount);
+    const int counts[] = {int(w->parts.size()), w->frames()};
+    std::ofstream out(path, std::ios::binary);
+    record(out, meshes.data(), meshes.size());
+    record(out, prisms.data(), prisms.size());
+    record(out, grids.data(), grids.size());
+    record(out, starts.data(), starts.size());
+    record(out, items.data(), items.size());
+    record(out, leaves.data(), leaves.size());
+    record(out, w->timeline.data(), w->timeline.size());
+    record(out, players.data(), players.size());
+    record(out, offsets, seedCount);
+    record(out, reinterpret_cast<const V2*>(sticks), stickCount);
+    record(out, counts, 2);
+    return out.good() ? 0 : -1;
+}
+int sizes(int which) { return which ? int(sizeof(Outcome)) : int(sizeof(Program)); }
 }

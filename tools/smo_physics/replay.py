@@ -222,13 +222,19 @@ def write_csv(samples, stream):
                       a.cap,s.hit.support,int(s.hit.landed),int(s.hit.touch.wall is not None),int(s.hit.ceiling)))
 
 
-def run_native(config, lines, *, shortcut=True, repeat=1):
-    """Replay an SJ segment entirely in C++. Yields (x, y, z, vx, vy, vz, front, landed, action, cap)."""
+def run_native(config, lines, *, region=None):
+    """Replay an SJ segment entirely in C++: (x, y, z, vx, vy, vz, front, landed, action, cap) rows.
+
+    With region = (lo, hi), use the fast path of the batch search instead of the game's octree.
+    """
     tracks = tuple(track(spec) for spec in config.get('platforms', ()))
     first, end = config['frame'], config['end']
     if config['action'] != 'SJ' or config.get('events') or 'support' in config:
         raise ValueError('the native replay starts from an SJ on fixed ground, without events')
     terrain = Terrain(tracks, **config.get('terrain', {}))
+    if region:
+        for name in config['terrain']['objects']:
+            terrain.world.index_region(name, *region)
     terrain.step(first)
     for frame in range(first+1, end+1):
         terrain.step(frame)
@@ -238,4 +244,4 @@ def run_native(config, lines, *, shortcut=True, repeat=1):
     initial = config['initial']
     return terrain.world.run((*initial['position'], *initial['velocity'], *config['pose'],
                               *config.get('normal', (0., 1., 0.)), *config.get('last_landing', (0., 0.))),
-                             'last_landing' in config, tuple(pads), shortcut, repeat)
+                             'last_landing' in config, tuple(pads), octree=not region)

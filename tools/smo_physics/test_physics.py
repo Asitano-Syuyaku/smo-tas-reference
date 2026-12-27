@@ -62,17 +62,40 @@ class CloudTests(unittest.TestCase):
         self.assertEqual((runs, frames, yaw_frames), (25, 1053, 1017))
 
     def test_native_matches(self):
-        """The C++ replay, with and without its shortcuts, equals the checked one."""
-        from .cloud_check import segments
+        """The C++ replay, with the octree and with the search grid, equals the checked one."""
+        from .cloud_check import REGION, segments
 
         for name, config, lines in segments():
             if config['events']:
                 continue
             expected = [(*s.values(), *s.air.matrix[2::3]) for s in replay(config, lines)]
-            for shortcut in (True, False):
-                with self.subTest(run=name, shortcut=shortcut):
-                    actual = run_native(config, lines, shortcut=shortcut)
+            for region in (None, REGION):
+                with self.subTest(run=name, region=region):
+                    actual = run_native(config, lines, region=region)
                     self.assertEqual([row[:9] for row in actual], expected)
+
+    def test_random_batch(self):
+        """Unusual contacts: the search grid must agree with the game's octree on all of them."""
+        import numpy as np
+        from .cloud_check import REGION, segments
+        from .search import PROGRAM, Batch
+
+        configs = {name: config for name, config, _ in segments()}
+        batch = Batch([configs[name] for name in ('m417', 'm418', 'p154', 'p157')], 530, REGION)
+        rng = np.random.default_rng(20261227)
+        programs = np.zeros(800, PROGRAM)
+        programs['seed'] = rng.integers(0, 4, 800)
+        inputs = programs['inputs']
+        inputs['frames'] = rng.integers(1, 14, (800, 8))
+        inputs['angle'] = rng.integers(0, 360, (800, 8))
+        inputs['jump'] = rng.random((800, 8)) < .6
+        inputs['jump'][:, 1:3], inputs['jump'][:, 3] = 0, 1
+        fast, exact = batch.run(programs), batch.run(programs, octree=True)
+        decided = fast['status'] == 0
+        self.assertGreater(decided.mean(), .97)
+        self.assertGreater((fast['wall'] > 0).sum(), 300)
+        self.assertGreater((fast['launch'] > 0).sum(), 80)
+        self.assertEqual(fast[decided].tobytes(), exact[decided].tobytes())
 
     def test_recorded_collider(self):
         from .collider_check import results
