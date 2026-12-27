@@ -413,6 +413,29 @@ struct Player {
         buffered = 0;
     }
 
+    /// Air movement when the caller handles moving-floor contact separately.
+    SMO_HD void switchAir(Pad pad, bool landing = false) {
+        accelerate(pad);
+        if (landing) {
+            const float h = speed();
+            if (h > cap) v.x *= cap / h, v.z *= cap / h;
+            v.y = 0;
+            action = Action::Run;
+        }
+        p = p + v;
+    }
+
+    /// PlayerStateGroundSpin::exeGroundSpin on the level switch, before SpinJump.
+    SMO_HD void groundSpin(V2 stick) {
+        V2 h = V2{v.x, v.z} * .95f;
+        const float maximum = most(8.f, length(h));
+        h = h + stick * .5f;
+        const float speed = length(h);
+        if (speed > maximum) h = h * (maximum / speed);
+        v = {h.x, -7, h.z};
+        p.x += v.x, p.z += v.z;
+    }
+
 private:
     /// The frame on which a jump lands: its last air update, then a jump or the first running frame.
     SMO_HD bool touchDown(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, const Shapes* small) {
@@ -422,6 +445,8 @@ private:
         if (was == Action::Dive && small) {  // a dive with ZL held goes on as a roll that has been boosted once
             shaken = pad.shake;
             accelerate(pad);
+            // DirectRolling starts with at least 20 along the facing direction, even after braking.
+            push({0, 1, 0}, 20.f);
             action = Action::Roll;
             plane = body.groundNormal;
             rollAge = 15, boost = 1, swung = 0;

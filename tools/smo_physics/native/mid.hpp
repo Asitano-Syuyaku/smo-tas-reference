@@ -173,7 +173,7 @@ private:
     template <class Log> SMO_HD void upper(const MidCourse& c, const MidGene& g, MidResult& r, Log&& log) {
         constexpr float sx = -4450, sz = 3900;
         MidPoint s = point[3];
-        const Player& m = s.mario;
+        Player& m = s.mario;
         const auto cost = [&](float base) { r.cost = base + .1f * away(m.p, sx, sz); };
         for (int k = 1; k <= g.up[1]; ++k) {
             float a = g.top[k <= g.up[0] + 9 ? 0 : 1];
@@ -196,34 +196,59 @@ private:
         }
         if (!m.relaunch) return cost(1150);
         r.leave = uint16_t(s.frame);
-        constexpr float top = 3266.63f;
-        for (int k = 0;; ++k) {
+        // The stick cycle continues through contact, GroundSpin and both SpinJump frames.
+        const auto angle = [&]() {
             constexpr int swing[3] = {0, 1, -1};
-            if (k > 40 || !step(c, s, g.top[3] + float(swing[k % 3] * 90), {}, 0, log) || airborneHit(m) || m.p.y < 3150) return cost(1000);
+            return g.top[3] + float(swing[(s.frame - r.leave) % 3] * 90);
+        };
+        constexpr float top = 3266.62598f;
+        for (int k = 0;; ++k) {
+            if (k > 40 || !step(c, s, angle(), {}, 0, log) || airborneHit(m) || m.p.y < 3150) return cost(1000);
             if (away(m.p, sx, sz) <= 178 && m.p.y < top) break;
         }
         if (m.p.y < 3240) return cost(950 + .3f * (3240 - m.p.y));
-        // On the switch: measured heights while it sinks. Then two frames to the spin jump, two to the pound, two down.
         r.touch = uint16_t(s.frame);
-        V3 p{m.p.x, top, m.p.z}, v = m.v;
-        const V2 d = unit(V2{v.x, v.z});
-        bool hit = v.y <= 0;
-        constexpr float floor[7] = {3266.63f, 3266.63f, 3260.75f, 3256.67f, 3254.11f, 3252.73f, 3252.24f};
-        int f = s.frame;
+        const auto input = [&](bool jump = false) {
+            const float a = angle();
+            Pad pad{aim(a), jump};
+            ++s.frame, ++frames;
+            log(Trace{s.frame, pad, a, 0, &m});
+            return pad;
+        };
+        // The vertical trajectory of the moving platform is still an empirical approximation.
+        // Contact +5, +6 and +7 are measured for the five-frame descent (tt_goal_1683.csv).
+        constexpr float floor[] = {top, top, 3260.75195f, 3256.67f, 3254.11f, 3252.72632f, 3252.20142f, 3252.79468f};
+        V3& p = m.p;
+        p.y = top;
+        bool hit = m.v.y <= 0;
         for (int k = 1; k < 30 && !hit; ++k) {
-            v.y -= 1.5f;
-            p = p + v;
-            if (k == 2) p.y -= 5.8f;
-            ++f;
+            m.switchAir(input());
+            if (k == 2) p.y -= top - floor[2];
             const float low = floor[k < 6 ? k : 6];
             if (away(p, sx, sz) > 175) { r.cost = 800 + .1f * away(p, sx, sz); return; }
-            hit = v.y <= 0 && p.y <= low;
+            hit = m.v.y <= 0 && p.y <= low;
+            if (hit) p.y = low;
         }
-        p.x += d.x * 62.6f, p.z += d.z * 62.6f;
+        const int descent = s.frame - r.touch;
+        m.switchAir(input(), true);
+        if (descent == 5) p.y = floor[6];
+        if (descent <= 2) {
+            // Early contact requires one extra frame before the spin. Approximate it by coasting.
+            input();
+            p = p + m.v;
+        }
+        m.groundSpin(input(true).control);
+        if (descent == 5) p.y = floor[7];
+        const Pad launch = input();
+        m.start(Action::SpinJump);
+        m.switchAir(launch);
+        m.switchAir(input());
+        // Trace the input on the first pound frame so states includes the second SpinJump frame.
+        log(Trace{s.frame + 1, {}, angle(), 0, &m});
         r.at = p;
         const float out = away(p, sx, sz) - 150;
         if (!hit || out > 0) { r.cost = 700 + (out > 0 ? out : 0); return; }
-        r.press = uint16_t(f + 6 + (f + 2 - int(r.touch) <= 4));
+        r.press = uint16_t(s.frame + 2);
         float add = 1e9f;
         for (int i = 0; i < c.valueCount; ++i) {
             const Value& u = c.values[i];

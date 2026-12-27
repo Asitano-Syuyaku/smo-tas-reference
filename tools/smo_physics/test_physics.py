@@ -82,6 +82,16 @@ class CloudTests(unittest.TestCase):
         self.assertLess(found['landing381'][1], .5)
         self.assertLess(found['landing375'][1], .05)
 
+    def test_goal_1683_approach(self):
+        from .route_check import goal_errors
+
+        errors = {f: (p, v) for f, p, v in goal_errors()}
+        self.assertEqual(len(errors), 613)
+        self.assertEqual(errors[573][1], 0)
+        self.assertEqual(errors[574][1], 0)
+        self.assertLess(max(p for p, v in errors.values()), .015)
+        self.assertLess(max(v for p, v in errors.values()), .00026)
+
     def test_native_matches(self):
         """The C++ replay, with the octree and with the search grid, equals the checked one."""
         from .cloud_check import REGION, segments
