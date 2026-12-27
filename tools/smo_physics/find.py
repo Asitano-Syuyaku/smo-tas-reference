@@ -12,7 +12,8 @@ from .dss_scene import library
 from .sim import REASONS, control, joint_table
 
 
-def segments(text, first, last):
+def segments(text, first, last, longest):
+    """Runs of equal inputs, none longer than `longest`, so that a search can bend the middle of a long one."""
     rows, lead, tail = [], [], []
     n = 0
     for line in text.splitlines():
@@ -34,10 +35,25 @@ def segments(text, first, last):
         n += count
     if len(rows) != last-first:
         raise ValueError('input ends early')
-    return lead, [(sum(1 for _ in group), row) for row, group in groupby(rows)], tail
+    runs = []
+    for row, group in groupby(rows):
+        n = sum(1 for _ in group)
+        runs.extend((min(longest, n-i), row) for i in range(0, n, longest))
+    return lead, runs, tail
 
 
-def prepare(config, source, path, start='default', end=None):
+def dial(row):
+    """Degrees and radius of ls(radius; degrees). Radius 0 is neutral, -1 anything else."""
+    stick = [v for v in row if v.lower().startswith('ls')]
+    if not stick:
+        return 0, 0
+    if stick[0].lower().startswith('lsx'):
+        return 0, -1
+    values = [float(v) for v in stick[0][3:-1].split(';')]
+    return values[-1], values[0] if len(values) == 2 else 1
+
+
+def prepare(config, source, path, start='default', end=None, longest=8):
     with patch.object(native, 'library', library):
         c = Course(config, start)
     end = end or c.end
@@ -53,7 +69,9 @@ def prepare(config, source, path, start='default', end=None):
         raise RuntimeError('scene export failed')
     first, last = c.frame+c.offset, end+c.offset
     text = source.read_text(encoding='utf-8-sig')
-    _, runs, _ = segments(text, first, last)
+    _, runs, _ = segments(text, first, last, longest)
+    lines = text.splitlines()
+    absolute = '/absStick on' in lines or spec.get('camera_yaw') == 180
     targets = [*spec.get('milestones', []), spec['goal']]
     joints = joint_table()
     with open(str(path)+'.txt', 'w') as out:
@@ -64,10 +82,10 @@ def prepare(config, source, path, start='default', end=None):
         for obj in targets:
             print(*target(obj), file=out)
         i = 0
-        for duration, _ in runs:
-            print(duration, *control(pads[i]), file=out)
+        for duration, row in runs:
+            print(duration, *control(pads[i]), *(dial(row) if absolute else (0, -1)), file=out)
             i += duration
-    Path(str(path)+'.tsv').write_text(f'{first} {last}\n'+text)
+    Path(str(path)+'.tsv').write_text(f'{first} {last} {longest}\n'+text)
     print(f'{len(runs)} segments, {path.stat().st_size} bytes')
 
 
@@ -79,9 +97,13 @@ def tsv(path, result):
     if len(words) != len(runs):
         raise ValueError('result has the wrong number of segments')
     for word in words:
-        n, stick, keys = map(int, word.split(','))
+        n, stick, keys, angle = map(int, word.split(','))
         fields = [v for v in runs[keys][1] if v and not v.lower().startswith('ls')]
-        fields.extend(v for v in runs[stick][1] if v.lower().startswith('ls'))
+        if angle >= 0:
+            radius = dial(runs[stick][1])[1]
+            fields.append(f'ls({angle/10:g})' if radius in (0, 1) else f'ls({radius:g};{angle/10:g})')
+        else:
+            fields.extend(v for v in runs[stick][1] if v.lower().startswith('ls'))
         rows.append('\t'.join([str(n), *fields]))
     return '\n'.join([*rows, *tail])+'\n'
 
@@ -90,7 +112,7 @@ def verify(exe, config, source, scene, start):
     """Compare every reported update with an independent octree replay."""
     course = Course(config, start)
     bounds, _ = Path(str(scene)+'.tsv').read_text().split('\n', 1)
-    _, last = map(int, bounds.split())
+    _, last, _ = map(int, bounds.split())
     states, reason = course.replay(course.pads(source, last-course.offset))
     result = subprocess.run([exe, scene, 'trace'], capture_output=True, text=True)
     rows = result.stdout.splitlines()
@@ -120,6 +142,7 @@ def main():
     export.add_argument('scene', type=Path)
     export.add_argument('--start', default='default')
     export.add_argument('--end', type=int)
+    export.add_argument('--longest', type=int, default=8)
     render = commands.add_parser('tsv')
     render.add_argument('scene', type=Path)
     render.add_argument('result', type=Path)
@@ -133,15 +156,17 @@ def main():
     search.add_argument('chains', type=int)
     search.add_argument('rounds', type=int)
     search.add_argument('seed', type=int)
+    search.add_argument('waves', type=int, nargs='?', default=1)
     args = parser.parse_args()
     if args.command == 'prepare':
-        prepare(args.course, args.source, args.scene, args.start, args.end)
+        prepare(args.course, args.source, args.scene, args.start, args.end, args.longest)
     elif args.command == 'search':
-        run = subprocess.run([args.exe, args.scene, 'search', str(args.chains), str(args.rounds), str(args.seed)],
+        run = subprocess.run([args.exe, args.scene, 'search', str(args.chains), str(args.rounds), str(args.seed),
+                              str(args.waves)],
                              stdout=subprocess.PIPE, text=True)
         if run.returncode:
             raise SystemExit(run.returncode)
-        print(tsv(args.scene, run.stdout), end='')
+        print(tsv(args.scene, run.stdout.splitlines()[0]), end='')
     elif args.command == 'verify':
         raise SystemExit(verify(args.exe, args.course, args.source, args.scene, args.start))
     else:
