@@ -34,7 +34,7 @@ SMO 1.3.0、yuzu。計算を終えてから比較CSVを読む。数字は float3
 |---|---:|---:|---:|---|
 | `python3 -m tools.smo_physics.cloud_check` | 1,718 / 1,718 | 1,718 / 1,718 | 1,682 / 1,682 | 滝の国シナリオ5、SJから雲に入る41入力。throw のCT以降36Fは向きの比較対象外 |
 | `python3 -m tools.smo_physics.tree_check` | 348 / 348 | 348 / 348 | 348 / 348 | 失われた国の[16.97秒の走り](../../research/tree-triple/tt_goal_1697.tsv)のF242〜853のうち空中9区間。葉の上のFJ・SJ・TJ、Dive、Cap Bounce、Vault、Ground Pound Jump、CT、最後のCap Bounceで壁に触れるまで |
-| `python3 -m tools.smo_physics.route_check` | 最大のずれ 0.0019 u / 0.34 u / 0.0028 u | — | — | 失われた国の崖上の着地まで、**入力と風のseedだけ**で通した3本（F156からの382F着地・381F着地、最初のRollのF2からの375F着地）。葉が動き出すFだけは実測。葉の上のRun、葉の揺れと沈み込みも計算する。どちらも式の調整に使っていない |
+| `python3 -m tools.smo_physics.route_check` | 最大のずれ 0.0004 u / 0.0001 u未満 / 0.0001 u未満 | — | — | 失われた国の崖上の着地まで、**入力と風のseedだけ**で通した3本（F156からの382F着地・381F着地、最初のRollのF2からの375F着地）。葉が動き出すFだけは実測。葉の上のRun、葉の揺れと沈み込みも計算する。どちらも式の調整に使っていない |
 | 同上（壁登り〜ゴール） | 1565/1565 | 1565/1565 | — | 後半の6走（別々の台本5本と、16.81秒の再実測1本）。F845（1689だけF846）の位置とTSV入力から、壁キック、CT、Dive、Roll Boost、ゴールで止まるFまで計算する。ゴールFは6走とも一致 |
 
 - 雲の[25入力](examples/cloud_sj.json)と、入力を混ぜた[16入力](examples/cloud_mixed.json)は計算式の修正にも使った。作成後に、修正に使っていない別の16入力でも485Fが全て一致した（このデータは収録していない）。

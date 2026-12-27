@@ -831,8 +831,7 @@ private:
             if (tryNormalize(side)) {
                 const float keep = .3f * (1.f - change) + change * .9f, slip = dot(heading, side);
                 const V3 mixed = f * most(3.f, speed * dot(f, heading)) + side * (keep * speed) * slip;
-                // Order taken from Ghidra's C, which omits brackets; not checked against the instructions.
-                const float len = std::sqrt(mixed.z * mixed.z + mixed.x * mixed.x + mixed.y * mixed.y);
+                const float len = length(mixed);
                 u = len > 0 ? mixed * (speed / len) : mixed;
             }
         } else {

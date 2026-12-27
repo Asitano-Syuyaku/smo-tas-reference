@@ -93,9 +93,9 @@ class CloudTests(unittest.TestCase):
 
         found = {name: (last, worst) for name, last, _, worst in results()}
         self.assertEqual({n: last for n, (last, _) in found.items()}, dict(unseen=382, landing381=381, landing375=375))
-        self.assertLess(found['unseen'][1], .01)
-        self.assertLess(found['landing381'][1], .5)
-        self.assertLess(found['landing375'][1], .05)
+        self.assertLess(found['unseen'][1], .001)
+        self.assertLess(found['landing381'][1], .0001)
+        self.assertLess(found['landing375'][1], .0001)
 
     def test_goal_1683_approach(self):
         from .route_check import goal_errors
@@ -104,10 +104,10 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(len(errors), 613)
         self.assertEqual(errors[573][1], 0)
         self.assertEqual(errors[574][1], 0)
-        self.assertTrue(all(p == 0 for f, (p, _) in errors.items() if f < 232))
-        self.assertTrue(all(v == 0 for f, (_, v) in errors.items() if f < 236))
-        self.assertLess(max(p for p, v in errors.values()), .0028)
-        self.assertLess(max(v for p, v in errors.values()), .00005)
+        self.assertTrue(all(p == 0 for f, (p, _) in errors.items() if f < 541))
+        self.assertTrue(all(v == 0 for f, (_, v) in errors.items() if f < 521))
+        self.assertLess(max(p for p, v in errors.values()), .0007)
+        self.assertLess(max(v for p, v in errors.values()), .00003)
 
     def test_wall_finishes(self):
         from .route_check import wall_finishes

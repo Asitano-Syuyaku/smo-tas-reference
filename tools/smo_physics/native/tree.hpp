@@ -29,19 +29,20 @@ struct Leaf1 {
         angle = .92f * angle + speed;
     }
     /// Joint turned about its own Z axis, then through PartsModel's pose in degrees, as in 1.3.0.
-    /// The last digits of the joint matrices were fitted to measured leaves: 87% of all elements
-    /// match those exactly, and the others differ in the last binary digit.
+    /// The joint matrices were read from the game at angle 0. JointLocalAxisRotator uses fused
+    /// multiply-adds, and the skeleton then scales the second column.
     SMO_HD static M34 matrix(int index, float degrees) {
         constexpr float joint[3][9] = {
-            {0.456048191f, -0.21495153f, -0.86360544f, 0.519342303f, 0.852306008f, 0.0621121824f, 0.722705722f, -0.476833493f, 0.500325561f},
-            {-0.763899326f, 0.639266431f, 0.0883351043f, 0.642799199f, 0.765864074f, 0.0163424946f, -0.0572068319f, 0.0692673996f, -0.995960832f},
-            {0.395079762f, -0.172261149f, 0.902351499f, 0.559441507f, 0.824228048f, -0.0875951499f, -0.728654325f, 0.53941977f, 0.4220061f}};
+            {0.456048191f, -0.21495156f, -0.863606274f, 0.519342303f, 0.852306008f, 0.0621123239f, 0.722705722f, -0.476833493f, 0.500326037f},
+            {-0.763897121f, 0.639263332f, 0.0883370638f, 0.64279741f, 0.765861809f, 0.0163428448f, -0.057206668f, 0.0692671239f, -0.9959566f},
+            {0.395079762f, -0.172261089f, 0.902351379f, 0.559441507f, 0.824228227f, -0.0875951126f, -0.728654325f, 0.539419889f, 0.422006041f}};
+        constexpr float scale[] = {1, .99999994f, .99999994f};
         const float half = degrees * kRad * .5f, c = cosf_(half), s = sinf_(half);
         const float c2 = c + c, a = 1.f - s * (s + s), b = c2 * s;
         float m[3][3];
         for (int i = 0; i < 3; ++i) {
             const float* j = joint[index] + 3 * i;
-            m[i][0] = a * j[0] + b * j[1], m[i][1] = -b * j[0] + a * j[1], m[i][2] = j[2];
+            m[i][0] = std::fma(j[1], b, j[0] * a), m[i][1] = std::fma(j[1], a, j[0] * -b) * scale[index], m[i][2] = j[2];
         }
         for (int k = 0; k < 3; ++k) {
             const float n = 1.f / std::sqrt(m[0][k] * m[0][k] + m[1][k] * m[1][k] + m[2][k] * m[2][k]);
@@ -51,8 +52,8 @@ struct Leaf1 {
         const float x = atan2Game(m[2][1], m[2][2]) * deg * kRad, y = asinGame(-m[2][0]) * deg * kRad;
         const float z = atan2Game(m[1][0], m[0][0]) * deg * kRad;
         const float p = sinf_(x), q = sinf_(y), r = sinf_(z), u = cosf_(x), v = cosf_(y), w = cosf_(z);
-        return {{{v * w, p * q * w - r * u, p * r + q * u * w, 2908.99536f},
-                 {r * v, p * q * r + u * w, q * r * u - p * w, 1077.27502f},
+        return {{{v * w, p * q * w - r * u, p * r + q * (u * w), 2908.99536f},
+                 {r * v, p * q * r + u * w, q * (r * u) - p * w, 1077.27502f},
                  {-q, p * v, u * v, 8166.51025f}}};
     }
 
