@@ -53,7 +53,7 @@ def order(row):
 
 def run(mesh, out, top):
     opts = SimpleNamespace(max_sj=3, max_delay=1, reference=False, free_sj=True,
-                           spiral=True, step=1, radius=220, lag=5, duration=8,
+                           spiral=True, step=1, radius=220, lag=2, duration=8,
                            half=200, margin=20, appear=None, keep_hits=False,
                            collider=Stump(mesh))
     stream = candidates(traces(), opts)

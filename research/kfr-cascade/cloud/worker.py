@@ -22,7 +22,7 @@ def sweep(task):
     name, angles, step, maximum = task
     opts = SimpleNamespace(free_sj=True, reference=False, step=step, angles=angles,
                            max_sj=maximum, max_delay=1, spiral=True, radius=220,
-                           lag=5, duration=8, half=200, margin=20, collider=None,
+                           lag=2, duration=8, half=200, margin=20, collider=None,
                            appear=None)
     count = 0
     kept = []

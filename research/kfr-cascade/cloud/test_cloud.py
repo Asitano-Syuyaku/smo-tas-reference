@@ -109,3 +109,49 @@ class CloudTests(unittest.TestCase):
             data = dict(zip(HEADER, row), turn_input=row[6]+8, end_angle=angles[i,1])
             script = build(row[3], data)
             self.assertIn(f'8\tb\tls({row[9]})\n64\tb\tls({row[9]+30})', script)
+
+
+class MotionTests(unittest.TestCase):
+    def test_other_platform(self):
+        from math import pi
+        from platform_motion import Top, step
+        old = Top(0j, 30, 10, 20)
+        new = Top(100j, 34, 20, 10, pi/2)
+        p, y, supported, edge = step(old, new, True, 5+4j, 30, 2j, 10, 1)
+        self.assertAlmostEqual(p, -2+112j)
+        self.assertEqual((y, supported, edge), (40, False, False))
+        self.assertEqual(step(None, old, False, 0j, 33, 0j, -4, 1),
+                         (0j, 30, True, False))
+        self.assertTrue(old.supports(-35, 1))
+        self.assertFalse(old.supports(-35, -1))
+
+    def test_vertical_carry(self):
+        from platform_motion import Top, step
+        old = Top(0j, 30, 20, 20)
+        new = Top(5j, 25, 20, 20)
+        self.assertEqual(step(old, new, True, 0j, 30, 1, 2, 1),
+                         (1+5j, 27, True, False))
+        self.assertEqual(step(old, new, False, 0j, 30, 1, 2, 1),
+                         (1, 32, False, False))
+
+    def test_dynamic_sj(self):
+        import csv
+        from search import HERE, moving_sj
+        args = SimpleNamespace(half=200, lag=2, duration=8, radius=220)
+        runs = traces()
+        for name, angle, landing in [('m417',151,471), ('p154',154,471),
+                                     ('p157',157,471), ('p147',147,469)]:
+            rows = runs[name]
+            seed = {f:r for f,r in rows.items() if f <= 451}
+            arc = list(moving_sj(name, seed, 451, angle, 1, args))
+            self.assertTrue(arc[-1][-1])
+            self.assertEqual(arc[-1][0], landing)
+            for f, p, y, *_ in arc:
+                self.assertLess(abs(p-rows[f][0]), .1)
+                self.assertLess(abs(y-rows[f][1]), .5)
+        with (HERE/'results/turn-watch.csv').open() as source:
+            row = next(r for r in csv.DictReader(source)
+                       if r['run']=='turnBest' and r['frame']=='469')
+        arc = list(moving_sj('m417', runs['m417'], 451, 65, 1, args))
+        self.assertFalse(arc[-1][-1])
+        self.assertLess(abs(arc[18][1]-complex(float(row['x']), float(row['z']))), 3)

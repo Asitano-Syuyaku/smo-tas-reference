@@ -7,6 +7,7 @@ import heapq
 from pathlib import Path
 
 from spiral import trigger
+from platform_motion import Top, inertia, step
 
 HERE = Path(__file__).resolve().parent
 CLOUD = complex(10394.47, 3323.40)
@@ -25,13 +26,6 @@ def traces():
 
 def stick(angle):
     return cmath.rect(1, -math.radians(angle))
-
-
-def inertia(v, ground):
-    rate = .7
-    if abs(v) >= 3 and ground:
-        rate *= max(0, (ground / v).real / abs(ground / v))
-    return ground * rate
 
 
 def scale(age, duration):
@@ -94,6 +88,73 @@ def spin_timing(name, rows, start, path, hold, radius):
     return trigger(history, rc, angle, start+len(path), CLOUD, radius)
 
 
+def jump_ticks(p, v, original, angle):
+    # Recover the fixed axis from a measured first tick with lateral acceleration.
+    axis = v/abs(v)
+    for _ in range(5):
+        forward = v - axis*.3j*(stick(original)/axis).imag
+        axis = forward/abs(forward)
+    speed = abs(forward)
+    u = complex(speed)
+    a = stick(angle)/axis
+    for _ in range(99):
+        rate = .5 if u.real*a.real >= 0 else 1.
+        u = complex(max(-speed, min(speed, u.real+rate*a.real)),
+                    max(-speed, min(speed, u.imag+.3*a.imag)))
+        p += axis*u
+        yield p, axis*u
+
+
+def moving_sj(name, rows, sj, angle, hold, args):
+    original = int(name[1:]) if name.startswith('p') else 151
+    p, y, v, power = rows[sj]
+    p -= v
+    y -= power
+    n = crossing(y, power, 1.5, hold, 600)
+    ticks = list(jump_ticks(p, v, original, angle))
+    history = {f: row for f, row in rows.items() if f < sj}
+    free_y = y
+    for i, (point, _) in enumerate(ticks[:n+3]):
+        free_y += power - 1.5*max(0, i+1-hold)
+        history[sj+i] = point, free_y
+    rc = 395 if name.startswith('v') else int(name[1:]) if name.startswith('m') else 417
+    timing = trigger(history, rc, original, sj+n+2, CLOUD, args.radius)
+    if timing is None:
+        return
+    hit, sensor = timing
+    previous, supported = None, False
+    heading = math.degrees(cmath.phase(v))
+    axis = v/abs(v)
+    a = stick(angle)/axis
+    rebound = None
+    for i, (_, vel) in enumerate(ticks):
+        f = sj+i
+        vy = max(-35., power-1.5*max(0, i+1-hold))
+        if rebound is not None:
+            rate = .5 if rebound.real*a.real >= 0 else 1.
+            rebound = complex(max(-abs(v), min(abs(v), rebound.real+rate*a.real)),
+                               rebound.imag+.3*a.imag)
+            vel = axis*rebound
+        old_y = y
+        if f >= hit:
+            half = args.half*scale(f-hit-args.lag, args.duration)
+            top = Top(CLOUD, 600, half, half, math.pi/4)
+            # Approximate yaw acceleration for the leg rays only.
+            delta = (-angle-heading+180)%360-180
+            facing = stick(-heading-max(-.15*(i+1)*(i+2), min(.15*(i+1)*(i+2), delta)))
+            p, y, supported, edge = step(previous, top, supported, p, y, vel, vy, facing)
+            if edge:
+                # Empirical speed loss on a deep edge, not a confirmed game constant.
+                rebound = .25*vel/axis
+            previous = top
+        else:
+            p, y = p+vel, y+vy
+        landed = vy < 0 and y == 600 and supported and (old_y + vy < 600)
+        yield f, p, y, vel, hit, sensor, landed
+        if landed or (vy < 0 and y < 580):
+            return
+
+
 def candidates(runs, args):
     # Retain observed FJ and first SJ tick. Use only measured 1F FJ starts
     # unless the longer reference is explicitly requested.
@@ -117,16 +178,23 @@ def candidates(runs, args):
                 start = sj
                 n -= 1
             for angle in getattr(args, 'angles', range(30, 271, args.step)):
-                # The first SJ tick is already in the measurement.
-                approach = list(flight(pos, velocity, 0j, angle, n))
-                p, v = approach[-1]
-                hit, sensor = -1, -1
-                if args.spiral:
-                    timing = spin_timing(name, rows, start, approach,
-                                         hold if args.free_sj else 1, args.radius)
-                    if timing is None:
+                if args.free_sj and args.spiral:
+                    arc = list(moving_sj(name, rows, sj, angle, hold, args))
+                    if not arc or not arc[-1][-1]:
                         continue
-                    hit, sensor = timing
+                    landing, p, _, v, hit, sensor, _ = arc[-1]
+                    n = landing-start
+                else:
+                    # The first SJ tick is already in the measurement.
+                    approach = list(flight(pos, velocity, 0j, angle, n))
+                    p, v = approach[-1]
+                    hit, sensor = -1, -1
+                    if args.spiral:
+                        timing = spin_timing(name, rows, start, approach,
+                                             hold if args.free_sj else 1, args.radius)
+                        if timing is None:
+                            continue
+                        hit, sensor = timing
                 for delay in range(1, args.max_delay + 1):
                     foot = p + delay * v
                     takeoff = start + n + delay
@@ -176,7 +244,7 @@ def main():
     timing = parser.add_mutually_exclusive_group(required=True)
     timing.add_argument('--spiral', action='store_true')
     parser.add_argument('--radius', type=float, default=220)
-    parser.add_argument('--lag', type=int, default=5)
+    parser.add_argument('--lag', type=int)
     parser.add_argument('--margin', type=float, default=0.)
     parser.add_argument('--mesh', type=Path)
     parser.add_argument('--keep-hits', action='store_true')
@@ -191,6 +259,8 @@ def main():
     parser.add_argument('--top', type=int, default=0)
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
+    if args.lag is None:
+        args.lag = 2 if args.free_sj else 5
     if args.radius <= 0 or args.lag < 0 or args.margin < 0:
         parser.error('invalid contact parameters')
     args.collider = None
