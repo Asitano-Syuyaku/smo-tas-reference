@@ -56,13 +56,13 @@ int main(int argc, char **argv) {
             if (k + 14 < sw) continue;
             auto s2 = run(s1, sw, k + 14, b, j, k, 0);
             for (int l = k + 15; l <= k + 22; l++) {
+                if (smoke && n >= 16) goto done;
                 auto t = run(s2, k + 15, 614, b, j, k, l); n++;
                 auto p = t.s.p; const double hv = std::hypot(t.s.v.x, t.s.v.z);
                 if (!(t.nearObs >= 150 && p.y > 990 && p.y < 1080 && hv > 1)) continue;
                 valid++;
                 const double ex = p.x + 10 * 0.994 * t.s.v.x, ez = p.z + 10 * 0.994 * t.s.v.z;
                 keep({std::hypot(ex - 6190, ez + 755), a, b, sw, j, k, l, t.lo, t.hi, p.x, p.y, p.z, ex, ez});
-                if (smoke && n >= 16) goto done;
             }
         }
     }

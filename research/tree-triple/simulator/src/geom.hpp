@@ -16,6 +16,9 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#ifdef SMO_OPENCL
+#include "../../../../tools/collision_grid.hpp"
+#endif
 
 namespace kfrgeo {
 struct Vec3 { double x=0,y=0,z=0; };
@@ -102,6 +105,9 @@ class Mesh {
     std::vector<detail::Box> bounds_;
     std::vector<uint32_t> order_;
     std::vector<detail::Node> nodes_;
+#ifdef SMO_OPENCL
+    CollisionGrid grid_;
+#endif
     static Vec3 plane_pair(Vec3 n,Vec3 a,double ar,Vec3 b,double br){
         const double det=dot(n,cross(a,b));
         if(std::abs(det)<1e-12)throw std::runtime_error("degenerate KCL prism");
@@ -190,7 +196,11 @@ public:
         }
         if(in.peek()!=std::char_traits<char>::eof())throw std::runtime_error("trailing KFRKCL data");
         m.order_.resize(m.prisms_.size());std::iota(m.order_.begin(),m.order_.end(),0u);
-        m.build(0,static_cast<uint32_t>(m.order_.size()));return m;
+        m.build(0,static_cast<uint32_t>(m.order_.size()));
+#ifdef SMO_OPENCL
+        m.grid_.build(m.nodes_, {0,-4,32}, 186);
+#endif
+        return m;
     }
     std::size_t size()const{return triangles_.size();}
     std::size_t objects()const{return transforms_.size();}
@@ -220,6 +230,12 @@ public:
         out.clear();if(nodes_.empty())return;
         auto accept=[&](const detail::Box& b){return b.lo.x<=hi.x&&b.hi.x>=lo.x&&b.lo.y<=hi.y&&b.hi.y>=lo.y&&b.lo.z<=hi.z&&b.hi.z>=lo.z;};
         auto visit=[&](auto i){out.push_back(i);};
+#ifdef SMO_OPENCL
+        const Vec3 mid = (lo+hi)*.5;
+        auto inside = [](double a, double b, double c){return a<=b && c-a<=186 && b-c<=186;};
+        if (inside(lo.x,hi.x,mid.x) && inside(lo.y,hi.y,mid.y) && inside(lo.z,hi.z,mid.z)
+            && grid_.query(mid, [&](auto i){walk(i,accept,visit);})) return;
+#endif
         walk(0,accept,visit);
     }
     const detail::Prism& prism(uint32_t i)const{return prisms_[i];}

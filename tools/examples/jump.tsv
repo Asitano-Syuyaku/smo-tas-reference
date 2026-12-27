@@ -1,0 +1,5 @@
+$independent_gyro = true
+/absStick on
+{{run}}	zl	ls({{angle}})
+1	{{button}}	ls({{angle}})
+8	ls(115)
