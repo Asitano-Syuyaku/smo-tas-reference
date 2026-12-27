@@ -156,7 +156,7 @@ def main():
     search.add_argument('chains', type=int)
     search.add_argument('rounds', type=int)
     search.add_argument('seed', type=int)
-    search.add_argument('waves', type=int, nargs='?', default=1)
+    search.add_argument('waves', nargs='?', default='1', help='how many, or seconds as 60s')
     args = parser.parse_args()
     if args.command == 'prepare':
         prepare(args.course, args.source, args.scene, args.start, args.end, args.longest)

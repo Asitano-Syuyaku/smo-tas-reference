@@ -50,9 +50,13 @@ int main(int argc, char** argv) {
     const std::string mode = argv[2];
     const bool sample = mode == "sample", search = mode == "search" || sample, same = mode == "same", trace = mode == "trace";
     if (!search && !same && !trace && mode != "check") return 2;
-    // search CHAINS ROUNDS SEED [WAVES]; sample COUNT CHANGES SEED
-    if (search && argc != 6 && (sample || argc != 7)) return 2;
-    const int waves = argc == 7 ? std::atoi(argv[6]) : 1;
+    // search CHAINS ROUNDS SEED [WAVES | SECONDSs [FILE]]; sample COUNT CHANGES SEED
+    // FILE holds the best candidates after every wave.
+    if (search && argc != 6 && (sample || argc > 8)) return 2;
+    const std::string length_ = argc >= 7 ? argv[6] : "1";
+    const double limit = length_.back() == 's' ? std::atof(length_.c_str()) : 0;
+    const int waves = limit > 0 ? 1 << 30 : std::atoi(length_.c_str());
+    const char* keep = argc == 8 ? argv[7] : nullptr;
     const int count = search ? std::atoi(argv[3]) : 1;
     const int rounds = search ? std::atoi(argv[4]) : 0;
     const unsigned seed = search ? unsigned(std::strtoul(argv[5],nullptr,10)) : 1;
@@ -115,6 +119,10 @@ int main(int argc, char** argv) {
     std::vector<Elite> elites;
     std::vector<Segment> bases = original;
     long long played = 0;
+    const auto began = std::chrono::steady_clock::now();
+    const auto more = [&](int wave) {
+        return wave < waves && (!wave || limit <= 0 || std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count() < limit);
+    };
     const auto gather = [&](int wave) {
         std::vector<int> order(count);
         for (int i = 0; i < count; ++i) order[i] = i, played += out[i].frames;
@@ -131,7 +139,17 @@ int main(int argc, char** argv) {
         if (elites.empty()) return;
         bases.clear();
         for (const auto& e : elites) bases.insert(bases.end(),e.gene.begin(),e.gene.end());
-        std::fprintf(stderr,"wave %d: %.4f .. %.4f, %zu starts\n",wave,elites[0].score.cost,elites.back().score.cost,elites.size());
+        std::fprintf(stderr,"wave %d: F%d %.4f .. %.4f, %zu starts\n",wave,elites[0].score.frame,elites[0].score.cost,elites.back().score.cost,elites.size());
+        if (!keep) return;
+        const std::string name = std::string(keep)+".tmp";
+        std::FILE* file = std::fopen(name.c_str(),"w");
+        if (!file) return;
+        for (const auto& e : elites) {
+            std::fprintf(file,"%.9g |",e.score.cost);
+            for (const auto& s : e.gene) std::fprintf(file," %d,%d,%d,%d",s.duration,s.stick,s.buttons,s.angle);
+            std::fputc('\n',file);
+        }
+        if (!std::fclose(file)) std::rename(name.c_str(),keep);
     };
     int length = 0;
     for (auto s : original) length += s.duration;
@@ -150,7 +168,7 @@ int main(int argc, char** argv) {
         Score* log = same ? allocate<Score>(length) : nullptr;
         auto* scratch = allocate<Experiment>(count);
         auto* from = allocate<Segment>(size_t(64)*size);
-        for (int wave = 0; wave < waves; ++wave) {
+        for (int wave = 0; more(wave); ++wave) {
         require(cudaMemcpy(from,bases.data(),bases.size()*sizeof(Segment),cudaMemcpyHostToDevice));
         for (bool fresh = true, running = true; running; fresh = false) {
             launch<<<(count+63)/64,64>>>(gpu,from,int(bases.size()/size),scratch,d,g,count,rounds,seed+unsigned(wave)*count,log,sample,fresh);
@@ -168,7 +186,7 @@ int main(int argc, char** argv) {
 #endif
     {
         const Task t = host();
-        for (int wave = 0; wave < waves; ++wave) {
+        for (int wave = 0; more(wave); ++wave) {
         std::vector<std::thread> threads;
         const unsigned first = seed+unsigned(wave)*count;
         const int starts = int(bases.size()/size);
