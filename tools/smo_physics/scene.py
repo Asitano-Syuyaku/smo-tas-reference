@@ -74,11 +74,11 @@ class Terrain:
                 # A part that appears is found by collision searches one frame later.
                 self.world.activate(index)
 
-    def reset(self, state, support=None):
+    def reset(self, state, support=None, normal=(0., 1., 0.)):
         index = None
         if support is not None:
             index = self.index(support)
-        self.world.reset(xyz(state.p, state.y), orientation(state), index)
+        self.world.reset(xyz(state.p, state.y), orientation(state), index, normal)
 
     def index(self, support):
         return self.first + [t.name for t in self.tracks].index(support)

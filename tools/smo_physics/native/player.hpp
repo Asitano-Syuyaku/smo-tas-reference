@@ -166,6 +166,7 @@ struct Player {
     Action next = Action::FJ;
 
     /// Start an accepted action at the transition frame. power < 0 selects the jump's own.
+    /// normal: of the ground, or for a jump without contact, Mario's own up direction.
     SMO_HD void start(Action a, V3 normal = {0, 1, 0}, V3 ground = {}, float strength = -1) {
         const V3 v0 = v;
         if (strength < 0) {
@@ -205,7 +206,7 @@ struct Player {
         buffered = pad.jump && !jumpHeld ? 5 : buffered ? buffered - 1 : 0;
         jumpHeld = pad.jump;
         if (relaunch) {
-            start(next, body.ground.depth >= 0 ? body.groundNormal : V3{0, 1, 0}, support(parts, body.ground, true));
+            start(next, body.ground.depth >= 0 ? body.groundNormal : pose.up(), support(parts, body.ground, true));
             relaunch = false;
         }
         const bool takeoff = landed;

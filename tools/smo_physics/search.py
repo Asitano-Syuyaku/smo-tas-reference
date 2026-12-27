@@ -42,7 +42,7 @@ class Batch:
         self.sticks = floats(*(x for c in table for x in (c.real, c.imag)))
         self.seeds = floats(*(x for c in configs for x in (
             *c['initial']['position'], *c['initial']['velocity'], *c['pose'],
-            *c.get('normal', (0., 1., 0.)), *c.get('last_landing', (0., 0.)))))
+            *c.get('normal', c['pose'][1::3]), *c.get('last_landing', (0., 0.)))))
         self.actions = (C.c_int*len(configs))(*[1]*len(configs))
         self.offsets = (C.c_int*len(configs))(*(c['frame']-first for c in configs))
         if (self.world.lib.sizes(0), self.world.lib.sizes(1)) != (PROGRAM.itemsize, OUTCOME.itemsize):

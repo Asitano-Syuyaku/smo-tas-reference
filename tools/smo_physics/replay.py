@@ -146,11 +146,13 @@ def replay(config, lines, base=Path('.')):
         if support:
             terrain.step(first+1)
             ground = terrain.ground(terrain.index(support), p, y)
-        state = start(action,p,y,v,vy,facing=facing,normal=config.get('normal',(0.,1.,0.)),
+        # Without ground contact the game projects the launch along Mario's own up direction.
+        up = matrix[1::3] if matrix and action in ('FJ', 'SJ', 'TJ', 'CRJ') else (0., 1., 0.)
+        state = start(action,p,y,v,vy,facing=facing,normal=config.get('normal', up),
                       ground=ground,power=config.get('power'),matrix=matrix)
     if terrain:
         terrain.step(first+resume)
-        terrain.reset(state, support)
+        terrain.reset(state, support, config.get('normal', (0., 1., 0.)))
     skew = None
     upright = True
     launch_power = state.vy
@@ -168,7 +170,7 @@ def replay(config, lines, base=Path('.')):
                 ground = terrain.ground(hit.touch.ground, state.p, state.y)
             state = start(pending, state.p, state.y, state.v, state.vy,
                           facing=state.turn.yaw, matrix=state.matrix, ground=ground,
-                          normal=hit.touch.normal if hit.support else (0., 1., 0.))
+                          normal=hit.touch.normal if hit.support else state.matrix[1::3])
             pending = None
         takeoff = hit.landed
         if takeoff and (not buffered or event):
@@ -263,5 +265,5 @@ def run_native(config, lines, *, region=None):
     pads = window(lines, first+offset+1, end+offset, config.get('camera_yaw'))
     initial = config['initial']
     return terrain.world.run((*initial['position'], *initial['velocity'], *config['pose'],
-                              *config.get('normal', (0., 1., 0.)), *config.get('last_landing', (0., 0.))),
+                              *config.get('normal', config['pose'][1::3]), *config.get('last_landing', (0., 0.))),
                              'last_landing' in config, tuple(pads), octree=not region)

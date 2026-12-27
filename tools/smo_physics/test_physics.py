@@ -61,6 +61,16 @@ class CloudTests(unittest.TestCase):
                 self.assertEqual(result['yaw_exact'], result['yaw_compared'], result)
         self.assertEqual((runs, frames, yaw_frames), (41, 1718, 1682))
 
+    def test_tree_triple(self):
+        from .tree_check import results
+
+        counts = {}
+        for name, r in results():
+            counts[name] = r['compared']
+            with self.subTest(jump=name):
+                self.assertEqual((r['position_exact'], r['velocity_exact'], r['yaw_exact']), (r['compared'],)*3, r)
+        self.assertEqual(counts, dict(FJ=3, SJ=14, TJ=45))
+
     def test_native_matches(self):
         """The C++ replay, with the octree and with the search grid, equals the checked one."""
         from .cloud_check import REGION, segments
