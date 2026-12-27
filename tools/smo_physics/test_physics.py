@@ -29,6 +29,23 @@ class GoalTests(unittest.TestCase):
         self.assertIsNone(roll_goal(state(280, action='Dive')))
 
 
+class SkewTests(unittest.TestCase):
+    @unittest.skipUnless(root(), 'needs a local RomFS')
+    def test_triple_jump(self):
+        """Three air Cap Throws after one Triple Jump, frames counted from its first rising frame."""
+        import math
+        from .skew import displacement, root_joint
+
+        def way(degrees):
+            return [math.sin(math.radians(degrees)), 0, math.cos(math.radians(degrees))]
+
+        for frame, measured in ((39, (58.163, 156.795, -21.292)), (40, (-66.881, 115.28, -31.148)),
+                                (41, (-65.698, 61.742, -28.004))):
+            moved = displacement(root_joint(frame), way(113.53), way(250.4))
+            for a, b in zip(moved, measured):
+                self.assertAlmostEqual(a, b, delta=.005)
+
+
 class ReplayTests(unittest.TestCase):
     def check_segment(self, config, tsv):
         with tsv.open(encoding='utf-8-sig') as stream:

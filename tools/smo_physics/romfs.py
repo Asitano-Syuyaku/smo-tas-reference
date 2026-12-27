@@ -45,8 +45,13 @@ def kcl(name):
     return _cached(f'{folder}.{part}.kcl', lambda: _archive('ObjectData', folder)[part + '.kcl'])
 
 
-def joint_heights(name, animation, joint):
-    """Local Y of a joint on every whole frame of a skeletal animation in the object's BFRES (version 0.8)."""
+@lru_cache(maxsize=None)
+def joint_curves(name, animation, joint):
+    """(base values, {target offset: curve}) of a joint in a skeletal animation of the object's BFRES (version 0.8).
+
+    base is scale xyz, rotation xyzw, translation xyz; target offsets are0x14 translation Y, 0x18 translation Z, 0x20 rotation X. curve(frame) gives the value and
+    curve.last is its last frame.
+    """
     import struct
 
     from .vector import f32
@@ -60,6 +65,25 @@ def joint_heights(name, animation, joint):
         size, = read(offset, 'H')
         return data[offset + 2:offset + 2 + size].decode()
 
+    def cubic(offset):
+        frames, keys, kind, total, target, _, stop, scale, shift = read(offset, '2QHHIffff')
+        if kind & 0x7f != 6:  # u8 frames, s16 keys, cubic
+            raise ValueError('only cubic curves with u8 frames and s16 keys are supported')
+        frames = read(frames, f'{total}B')
+        keys = [read(keys + 8 * k, '4h') for k in range(total)]
+
+        def curve(frame):
+            frame = min(max(frame, frames[0]), frames[-1])
+            k = max(i for i in range(total - 1) if frames[i] <= frame)
+            t = f32((frame - frames[k]) / (frames[k + 1] - frames[k]))
+            value = 0.
+            for c in reversed(keys[k]):
+                value = f32(f32(value * t) + c)
+            return f32(f32(value * scale) + shift)
+
+        curve.last = int(stop)
+        return target, curve
+
     at = -1
     while (at := data.find(b'FSKA', at + 1)) >= 0:
         if text(read(at + 0x10, 'Q')[0]) == animation:
@@ -70,25 +94,18 @@ def joint_heights(name, animation, joint):
     for bone in range(*read(at + 0x58, 'i')):
         label, curves, base, _, _, _, used, _ = read(bones + 0x28 * bone, '3QIBBBB')
         if text(label) == joint:
-            break
-    else:
-        raise ValueError(f'{animation} does not hold {joint}')
-    if not used:
-        return [read(base, '10f')[8]]
-    frames, keys, kind, total, target, start, stop, scale, offset = read(curves, '2QHHIffff')
-    if used != 1 or target != 0x14 or kind & 0x7f != 6:  # u8 frames, s16 keys, cubic
-        raise ValueError('only one cubic Y curve is supported')
-    frames = read(frames, f'{total}B')
-    keys = [read(keys + 8 * k, '4h') for k in range(total)]
-    result = []
-    for frame in range(int(stop) + 1):
-        k = max(i for i in range(total - 1) if frames[i] <= frame)
-        t = f32((frame - frames[k]) / (frames[k + 1] - frames[k]))
-        value = 0.
-        for c in reversed(keys[k]):
-            value = f32(f32(value * t) + c)
-        result.append(f32(f32(value * scale) + offset))
-    return result
+            return read(base, '10f'), dict(cubic(curves + 0x30 * k) for k in range(used))
+    raise ValueError(f'{animation} does not hold {joint}')
+
+
+def joint_heights(name, animation, joint):
+    """Local Y of a joint on every whole frame of an animation; the joint may only move along Y."""
+    base, curves = joint_curves(name, animation, joint)
+    if not curves:
+        return [base[8]]
+    if set(curves) != {0x14}:
+        raise ValueError('only a Y curve is supported')
+    return [curves[0x14](frame) for frame in range(curves[0x14].last + 1)]
 
 
 @lru_cache(maxsize=None)
