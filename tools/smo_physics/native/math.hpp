@@ -6,9 +6,15 @@
 
 #ifdef __CUDACC__
 #define SMO_HD __host__ __device__
+#define SMO_INLINE __forceinline__
 #define SMO_NO_OCTREE
 #else
 #define SMO_HD
+#ifdef __GNUC__
+#define SMO_INLINE __attribute__((always_inline)) inline
+#else
+#define SMO_INLINE inline
+#endif
 #endif
 
 namespace smo {

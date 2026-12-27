@@ -12,18 +12,97 @@ struct CapTerrain {
 
     SMO_HD bool test(V3 from, V3 along, bool corner, V3& normal) const {
         float best = 2;
+        uint64_t bestKey = ~uint64_t(0);
         for (int i = 0; i < around.count; ++i) {
-            const Part& p = around.parts[i];
+            const Part& p = around.part(i);
             if (!p.active || (part >= 0 && i != part)) continue;
-            const Prism* tris = around.meshes[p.mesh].prisms;
+            const int meshIdx = around.meshOf(i, p);
+            const Mesh& mesh = around.meshes[meshIdx];
+            const Prism* tris = mesh.prisms;
             const V3 a = p.inverse.apply(from), d = p.inverse.rotate(along);
-            const int n = part >= 0 ? count : int(counts[p.mesh]);
+            const int n = part >= 0 ? count : int(counts[meshIdx]);
+            const CapBvh& bvh = mesh.capBvh;
+            if (part < 0 && !list && bvh.count == uint32_t(n)) {
+                const PrismHot* hot = mesh.hot;
+                if (corner) {
+                    const float r = edgeRadius * p.shrink;
+                    if (r <= bvh.sphMaxR) {
+                        if (bvh.sphNodeCount) {
+                            uint32_t stack[40];
+                            int top = 0;
+                            stack[top++] = 0;
+                            while (top > 0) {
+                                const BvhNode& nd = bvh.sphNodes[stack[--top]];
+                                if (a.x < nd.lo.x || a.x > nd.hi.x || a.y < nd.lo.y || a.y > nd.hi.y || a.z < nd.lo.z || a.z > nd.hi.z)
+                                    continue;
+                                if (nd.left & 0x80000000u) {
+                                    const uint32_t start = nd.left & 0x7fffffffu, end = start + nd.right;
+                                    for (uint32_t k = start; k < end; ++k)
+                                        if (hitSphereEdgeOrCorner(hot[bvh.sphTris[k]], a, r)) return true;
+                                } else {
+                                    stack[top++] = nd.right;
+                                    stack[top++] = nd.left;
+                                }
+                            }
+                        }
+                        for (uint32_t k = 0; k < bvh.sphFallbackCount; ++k)
+                            if (hitSphereEdgeOrCorner(hot[bvh.sphTris[bvh.sphFallbackStart + k]], a, r)) return true;
+                        continue;
+                    }
+                } else {
+                    const V3 b = a + d;
+                    const V3 qlo{least(a.x, b.x), least(a.y, b.y), least(a.z, b.z)};
+                    const V3 qhi{most(a.x, b.x), most(a.y, b.y), most(a.z, b.z)};
+                    const uint64_t partHi = uint64_t(i) << 32;
+                    float depth;
+                    if (bvh.rayNodeCount) {
+                        uint32_t stack[40];
+                        int top = 0;
+                        stack[top++] = 0;
+                        while (top > 0) {
+                            const BvhNode& nd = bvh.rayNodes[stack[--top]];
+                            if (qhi.x < nd.lo.x || qlo.x > nd.hi.x || qhi.y < nd.lo.y || qlo.y > nd.hi.y || qhi.z < nd.lo.z || qlo.z > nd.hi.z)
+                                continue;
+                            if (nd.left & 0x80000000u) {
+                                const uint32_t start = nd.left & 0x7fffffffu, end = start + nd.right;
+                                for (uint32_t k = start; k < end; ++k) {
+                                    const uint32_t idx = bvh.rayTris[k];
+                                    const PrismHot& t = hot[idx];
+                                    if (hitArrow(t, a, d, depth)) {
+                                        const uint64_t key = partHi | idx;
+                                        if (depth < best || (depth == best && key < bestKey))
+                                            best = depth, bestKey = key, normal = p.world.rotate(t.n);
+                                    }
+                                }
+                            } else {
+                                stack[top++] = nd.right;
+                                stack[top++] = nd.left;
+                            }
+                        }
+                    }
+                    for (uint32_t k = 0; k < bvh.rayFallbackCount; ++k) {
+                        const uint32_t idx = bvh.rayTris[bvh.rayFallbackStart + k];
+                        const PrismHot& t = hot[idx];
+                        if (hitArrow(t, a, d, depth)) {
+                            const uint64_t key = partHi | idx;
+                            if (depth < best || (depth == best && key < bestKey))
+                                best = depth, bestKey = key, normal = p.world.rotate(t.n);
+                        }
+                    }
+                    continue;
+                }
+            }
+            const uint64_t partHi = uint64_t(i) << 32;
             for (int j = 0; j < n; ++j) {
                 const Prism& t = tris[list ? list[j] : j];
                 float depth;
                 if (corner) {
                     if (hitSphere(t, a, edgeRadius*p.shrink, p.shrink, depth) > Face) return true;
-                } else if (hitArrow(t, a, d, depth) && depth < best) best = depth, normal = p.world.rotate(t.n);
+                } else if (hitArrow(t, a, d, depth)) {
+                    const uint64_t key = partHi | uint32_t(j);
+                    if (depth < best || (depth == best && key < bestKey))
+                        best = depth, bestKey = key, normal = p.world.rotate(t.n);
+                }
             }
         }
         return best <= 1;

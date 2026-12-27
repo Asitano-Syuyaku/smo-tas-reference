@@ -9,19 +9,30 @@ struct Controller {
 };
 struct SpinInput {
     V2 record[70]{};
-    int count = 0, cursor = 0, timer = 0;
+    int count = 0, cursor = 0, timer = 0, active = 0;
     SMO_HD void update(V2 v) {
+        if (count > 0) {
+            const int prev = cursor ? cursor-1 : 69;
+            const float e = (record[prev].x*v.z - record[prev].z*v.x)*.5f;
+            if (!(e == 0.f)) active = 70;
+            else if (active > 0) --active;
+        } else {
+            active = 0;
+        }
         record[cursor] = v;
         if (count < 70) ++count;
-        float area = 0;
-        for (int i = 0, j = cursor; i < count; ++i) {
-            const int k = j ? j-1 : 69;
-            if (i >= 30 && std::fabs(area) >= 5 && dot(unit(record[j]),unit(v)) > .7f) {
-                timer = 31, count = 0;
-                break;
+        if (count > 30 && active > 0 && length(v) >= .001f) {
+            const V2 uv = unit(v);
+            float area = 0;
+            for (int i = 0, j = cursor; i < count; ++i) {
+                const int k = j ? j-1 : 69;
+                if (i >= 30 && std::fabs(area) >= 5 && dot(unit(record[j]), uv) > .7f) {
+                    timer = 31, count = 0, active = 0;
+                    break;
+                }
+                area += (record[k].x*record[j].z - record[k].z*record[j].x)*.5f;
+                j = k;
             }
-            area += (record[k].x*record[j].z - record[k].z*record[j].x)*.5f;
-            j = k;
         }
         cursor = (cursor+1)%70;
         if (timer) --timer;
@@ -37,20 +48,43 @@ struct Physics {
     const Box* boxes = nullptr;
     int ground = 0, meshes = 0, regions = 0;
     // Mario and the cap can occupy different grids of the same mesh.
-    SMO_HD bool select(V3 p, Part* parts, int count) const {
-        if (!boxes) return true;
+    SMO_HD int selectRegion(V3 p) const {
+        if (!boxes) return 0;
         float margin = -1;
         int region = -1;
         for (int i = 0; i < regions; ++i) {
             const Box& b = boxes[i];
-            float inside = 1.e9f;
-            for (int k = 0; k < 3; ++k) inside = least(inside,least(p[k]-b.lo[k],b.hi[k]-p[k]));
-            if (inside >= 0 && inside > margin) margin = inside, region = i;
+            const float x0 = p.x - b.lo.x, x1 = b.hi.x - p.x;
+            if (!(x0 >= 0 && x1 >= 0)) continue;
+            float inside = least(1.e9f, least(x0, x1));
+            if (!(inside > margin)) continue;
+            const float y0 = p.y - b.lo.y, y1 = b.hi.y - p.y;
+            if (!(y0 >= 0 && y1 >= 0)) continue;
+            inside = least(inside, least(y0, y1));
+            if (!(inside > margin)) continue;
+            const float z0 = p.z - b.lo.z, z1 = b.hi.z - p.z;
+            if (!(z0 >= 0 && z1 >= 0)) continue;
+            inside = least(inside, least(z0, z1));
+            if (inside > margin) margin = inside, region = i;
         }
+        return region;
+    }
+    SMO_HD bool select(V3 p, Part* parts, int count) const {
+        if (!boxes) return true;
+        const int region = selectRegion(p);
         if (region < 0) return false;
         for (int i = 0; i < count; ++i)
             if (parts[i].mesh == ground || parts[i].mesh >= meshes)
                 parts[i].mesh = region ? meshes + region - 1 : ground;
+        return true;
+    }
+    SMO_HD bool select(V3 p, Surroundings& env) const {
+        if (!boxes) return true;
+        const int region = selectRegion(p);
+        if (region < 0) return false;
+        env.groundBase = ground;
+        env.groundLimit = meshes;
+        env.groundMesh = region ? meshes + region - 1 : ground;
         return true;
     }
 };
@@ -116,10 +150,13 @@ struct Sim {
 
     // Action requests are private to this frame update. The caller supplies only the pad.
     SMO_HD bool step(const Physics& c, const Mesh* meshes, Part* parts, int count, Controller in, Collider& solver, Collider& capSolver, bool frozen = false, bool cutscene = false) {
+        Surroundings env{meshes,parts,count};
+        return step(c,env,in,solver,capSolver,frozen,cutscene);
+    }
+    SMO_HD bool step(const Physics& c, Surroundings env, Controller in, Collider& solver, Collider& capSolver, bool frozen = false, bool cutscene = false) {
         if (reason != Ok) return false;
         if (in.motion < 0) return fail(Gesture);
-        const Surroundings env{meshes,parts,count};
-        if (!c.select(m.p,parts,count)) return fail(Outside);
+        if (!c.select(m.p,env)) return fail(Outside);
         const int edge = in.keys & ~keys;
         const bool jump = (in.keys & Controller::Jump), down = (in.keys & Controller::Squat);
         const bool held = in.keys & Controller::Throw, press = edge & Controller::Throw;
@@ -275,7 +312,6 @@ struct Sim {
             throwAge = 0;
         }
         if (m.action == Action::Run) ability = true;
-        const CapTerrain terrain{env,c.counts};
         const bool rolling = m.action == Action::Roll || move == Player::RollStart;
         const V3 head = m.p + m.pose.up()*(rolling ? 50.f : 110.f);
         if (move == Player::RollStart && cap.state != Cappy::ThrowStay) return fail(Vault);
@@ -289,15 +325,17 @@ struct Sim {
             if (throwAge++ == frame) {
                 if (!air) aim = unit(verticalize(top,aim));
                 const V3 rest = air ? Cappy::remaining(m.skew,frame) : V3{};
-                if (!c.select(m.p-rest+top*70+aim*150,parts,count)) return fail(Outside);
-                cap.launch(terrain,c.cap,capSolver,m.p,rest,
+                if (!c.select(m.p-rest+top*70+aim*150,env)) return fail(Outside);
+                const CapTerrain capEnv{env,c.counts};
+                cap.launch(capEnv,c.cap,capSolver,m.p,rest,
                            aim,order,false,false,vertical,top);
                 cap.swing(swing);
                 throwAge = -1;
             }
         } else if (cap.state != Cappy::Catch) {
-            if (!c.select(cap.body.position,parts,count)) return fail(Outside);
-            cap.advance(terrain,c.cap,capSolver,held,head);
+            if (!c.select(cap.body.position,env)) return fail(Outside);
+            const CapTerrain capEnv{env,c.counts};
+            cap.advance(capEnv,c.cap,capSolver,held,head);
             if (cap.state == Cappy::Catch) caught = 0;
         }
         if (capSolver.status != Status::Fine) return fail(capSolver.status == Status::Full ? Full : Outside);
@@ -318,8 +356,11 @@ struct Sim {
             const auto hit = sensors(m.p,cap.body.position);
             const bool squatBody = length(m.p + m.pose.up()*40.f - cap.body.position) < 140;
             const bool touch = rolling ? squatBody || length(head-cap.body.position)<130 : hit.touch();
-            const bool attack = m.action == Action::CT && m.age <= 23;
-            if (cap.state == Cappy::ThrowStay && held && rolling && squatBody && ability) {
+            // A ground pound chosen on this frame already ends the throw. Cappy answers from the frame after he stopped.
+            const bool attack = m.action == Action::CT && m.age <= 23 && pending != action(Action::Still);
+            const bool stopped = cap.state == Cappy::ThrowStay && !cap.age;
+            if (stopped) {}
+            else if (cap.state == Cappy::ThrowStay && held && rolling && squatBody && ability) {
                 pending = action(Action::Vault);
                 cap.trample();
             } else if (cap.state == Cappy::ThrowStay && !rolling &&
@@ -328,7 +369,8 @@ struct Sim {
                 pending = action(m.action == Action::Dive || pending == action(Action::Dive) ? Action::CapBounce : Action::CatchBounce);
                 cap.trample();
                 ability = false;
-            } else if (move == Player::RollStart) return fail(Vault);
+            }
+            else if (move == Player::RollStart) return fail(Vault);
             else if (touch && !(held && attack) && cap.catchAt(m.p,held,false)) caught = 0;
         }
         // A wall slide takes priority, including a buffered kick on its entry.

@@ -103,4 +103,52 @@ struct Grove {
         for (int i = 0; i < 3; ++i) leaves[i].tick(seed, i, i == leaf ? distance : -1, mario.relaunch, on >= 0);
     }
 };
+
+/// Compact 3-leaf tree state without duplicating fixed parts (used by Live).
+struct TreeLeaves {
+    Part parts[3];
+    int fixed = 0;
+    Leaf1 leaves[3];
+    float prevAngle[3] = {0, 0, 0};
+    uint32_t seed = 1;
+    int last = -1;
+    uint8_t activeMask = 7;
+    bool built = false;
+
+    SMO_HD void wind(int frames) { for (int f = 0; f < frames; ++f) for (int i = 0; i < 3; ++i) leaves[i].tick(seed, i); }
+    SMO_HD void snapshotPrev() {
+        for (int i = 0; i < 3; ++i) prevAngle[i] = leaves[i].angle;
+        built = false;
+    }
+    SMO_HD void skipFrame() {
+        for (int i = 0; i < 3; ++i) {
+            prevAngle[i] = leaves[i].angle;
+            parts[i].active = false;
+        }
+        built = false;
+    }
+    SMO_HD void place(V3 origin = {2908.99536f,1077.27502f,8166.51025f}) {
+        if (!built) {
+            for (int i = 0; i < 3; ++i) {
+                parts[i].active = ((activeMask >> i) & 1) != 0;
+                parts[i].place(parts[i].mesh, Leaf1::matrix(i, prevAngle[i], origin));
+            }
+            built = true;
+        }
+        for (int i = 0; i < 3; ++i) {
+            parts[i].move(Leaf1::matrix(i, leaves[i].angle, origin));
+            prevAngle[i] = leaves[i].angle;
+        }
+    }
+    SMO_HD void weigh(const Player& mario, V3 origin = {2908.99536f,1077.275f,8166.51025f}) {
+        const int on = mario.body.ground.depth >= 0 ? mario.body.ground.part - fixed : -1;
+        int leaf = on >= 0 ? on : -1;
+        if (mario.body.ground.depth >= 0) last = leaf;
+        else if (mario.action != Action::Run) last = -1;
+        if (leaf < 0 && mario.relaunch) leaf = last;
+        float distance = -1;
+        if (leaf >= 0) distance = length(mario.p + mario.pose.up() * 75 - origin);
+        for (int i = 0; i < 3; ++i) leaves[i].tick(seed, i, i == leaf ? distance : -1, mario.relaunch, on >= 0);
+    }
+};
 }  // namespace smo

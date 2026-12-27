@@ -240,24 +240,29 @@ class CloudTests(unittest.TestCase):
                     for x, k in zip(states[f-race.frame-1], ("x", "y", "z", "vx", "vy", "vz")):
                         self.assertAlmostEqual(x, row[k], delta=.0015, msg=f"F{f} {k}")
 
-    def test_search_failure(self):
-        """A candidate of the search that failed in the game: Cappy slides over an edge before he stops, and Mario
-        bounces off him out of a dive that has only just been chosen."""
+    def test_search_failures(self):
+        """Candidates of the search that failed in the game, for reasons the model then learned. find778: Cappy slides
+        over an edge before he stops, and Mario bounces off him out of a dive that has only just been chosen.
+        find2: a bounce out of the rising throw, on the frame the ground pound is chosen, and a bonk at the end."""
         from .course import Course
 
         race = Course(EXAMPLES / "course_cascade.json")
-        lines = (EXAMPLES / "blind/find778.tsv").read_text().splitlines()
-        watch = read_trace(EXAMPLES / "blind/watch.csv", 299, 800, "find778")
-        states, _ = race.replay([*window(lines, 1, max(watch)-race.frame, race.spec.get("camera_yaw"))])
-        self.assertEqual(len(states), max(watch)-race.frame)
-        self.assertGreater(len(watch), 30)
-        for f, row in watch.items():
-            for x, k in zip(states[f-race.frame-1], ("x", "y", "z", "vx", "vy", "vz")):
-                self.assertAlmostEqual(x, row[k], delta=.001, msg=f"F{f} {k}")
-        # One update ahead of the player: over the edge on F708, stopped on F709.
-        for f, cap in ((708, (5388.6719, 1826.4287, -1464.7637)), (709, (5385.3066, 1827.2211, -1492.699))):
-            for x, y in zip(states[f-race.frame-1][10:13], cap):
-                self.assertAlmostEqual(x, y, delta=.001)
+        for name, action in (("find778", "CapBounce"), ("find2", "Damage")):
+            with self.subTest(name=name):
+                lines = (EXAMPLES / f"blind/{name}.tsv").read_text().splitlines()
+                watch = read_trace(EXAMPLES / "blind/watch.csv", 299, 800, name)
+                states, _ = race.replay([*window(lines, 1, max(watch)-race.frame, race.spec.get("camera_yaw"))])
+                self.assertEqual(len(states), max(watch)-race.frame)
+                self.assertGreater(len(watch), 30)
+                self.assertIn(ACTIONS.index(action), [int(m[6]) for m in states])
+                for f, row in watch.items():
+                    for x, k in zip(states[f-race.frame-1], ("x", "y", "z", "vx", "vy", "vz")):
+                        self.assertAlmostEqual(x, row[k], delta=.001, msg=f"F{f} {k}")
+                if name == "find778":
+                    # One update ahead of the player: over the edge on F708, stopped on F709.
+                    for f, cap in ((708, (5388.6719, 1826.4287, -1464.7637)), (709, (5385.3066, 1827.2211, -1492.699))):
+                        for x, y in zip(states[f-race.frame-1][10:13], cap):
+                            self.assertAlmostEqual(x, y, delta=.001)
 
     def test_ledge_stops(self):
         """Falling at a wall whose top is near may end on the ledge. Lower on a cliff Mario slides."""

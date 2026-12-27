@@ -118,8 +118,8 @@ public:
     V3 origin(uint32_t model) const { return models_[model].origin; }
 };
 
-template <class F> void Collider::search(const Part& part, V3 lo, V3 hi, F&& visit) const {
-    around_.meshes[part.mesh].kcl->search(lo, hi, visit);
+template <class F> void Collider::search(int meshIdx, V3 lo, V3 hi, F&& visit) const {
+    around_.meshes[meshIdx].kcl->search(lo, hi, visit);
 }
 
 /// Flattened octree of one mesh: (triangle, octree cell) pairs for a box around each grid

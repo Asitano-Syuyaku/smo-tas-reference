@@ -463,6 +463,10 @@ struct Player {
             before = pose.m;
             capThrow(control.x || control.z ? V3{control.x, 0, control.z} : f);
         } else {
+            if (a == Action::CatchBounce) {  // PlayerStateJump::appear, a high trample: TrampleRisingBrakeVelH while rising
+                if (!control.x && !control.z) v = {};
+                else if (v.y > 0) v.x *= .3f, v.z *= .3f;
+            }
             start(a, a <= Action::CRJ || (a >= Action::CapBounce && a <= Action::GroundPoundJump) || a == Action::CatchBounce ? pose.up() : V3{0, 1, 0});
         }
     }
@@ -479,11 +483,10 @@ struct Player {
     /// small: the shapes of a roll.
     SMO_HD bool step(Pad pad, Surroundings around, const Shapes& shapes, Collider& solver, int change = 0,
                      const Shapes* small = nullptr, WallInput* wall = nullptr) {
-        const Part* parts = around.parts;
         buffered = pad.jump && !jumpHeld ? 5 : buffered ? buffered - 1 : 0;
         jumpHeld = pad.jump;
         if (relaunch) {
-            start(next, body.ground.depth >= 0 ? body.groundNormal : pose.up(), support(parts, body.ground, true), height);
+            start(next, body.ground.depth >= 0 ? body.groundNormal : pose.up(), support(around, body.ground, true), height);
             height = -1;
             relaunch = false;
         }
@@ -492,9 +495,12 @@ struct Player {
         if (onGround) {
             left = jumped = false;
             groundMove = {};
-            if (body.ground.part >= 0 && parts[body.ground.part].moving) {
-                groundMove = parts[body.ground.part].carry(body.groundPoint);
-                if (dot(groundMove, body.groundNormal) > 0) groundMove = verticalize(body.groundNormal, groundMove);
+            if (body.ground.part >= 0) {
+                const Part& gp = around.part(body.ground.part);
+                if (gp.moving) {
+                    groundMove = gp.carry(body.groundPoint);
+                    if (dot(groundMove, body.groundNormal) > 0) groundMove = verticalize(body.groundNormal, groundMove);
+                }
             }
         } else if (carryOn) {
             inertia = groundMove;
@@ -522,7 +528,8 @@ struct Player {
             if (wall && action == Action::CT && nextAction == Action::Still)
                 pose.m = toMatrix(toQuat(pose.m));
             // PlayerStateSpinCap::cancelPoseInterpole: a ground pound out of a leaning CT stands Mario up at once.
-            if (action == Action::CT && nextAction == Action::Still && leaning && age < 20) {
+            // Also when Cappy turns the chosen pound into a bounce before it has moved.
+            if (action == Action::CT && (nextAction == Action::Still || nextAction == Action::CatchBounce) && leaning && age < 20) {
                 pose.m = toMatrix(Pose::upright({0, 1, 0}, aim));
                 pose.m = toMatrix(Pose::upright({0, 1, 0}, pose.front()));  // measured: rebuilt once more on this frame
             }
@@ -530,7 +537,7 @@ struct Player {
         } else if (action == Action::CT && age == 24) start(Action::Fall);
         if (action != Action::WallSlide && action != Action::CapCatchPop && action != Action::Damage) {
             // The locked kick retains its speed on contact until the slide starts.
-            if (body.wall.depth >= 0 && !(action == Action::WallJump && lock)) wallHit(support(parts, body.wall));
+            if (body.wall.depth >= 0 && !(action == Action::WallJump && lock)) wallHit(support(around, body.wall));
             if (body.ceiling.depth >= 0) v.y = 0, extending = false;
         }
         if (action == Action::CT && age < 10) {
@@ -552,7 +559,7 @@ struct Player {
             if (h > cap) v.x *= cap / h, v.z *= cap / h;
             // The next jump's appear(): follow the ground, minus 3, and slow down at walls again.
             v = along(v, {0, 1, 0}, body.groundNormal) - body.groundNormal * 3;
-            if (body.wall.depth >= 0) wallHit(support(parts, body.wall));
+            if (body.wall.depth >= 0) wallHit(support(around, body.wall));
         }
         solver.collide(body, around, shapes, p, toQuat(pose.m), v);
         p = body.position;
@@ -866,7 +873,7 @@ private:
     /// The frame on which a jump lands: its last air update, then a jump or the first running frame.
     SMO_HD bool touchDown(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, const Shapes* small) {
         const Action was = action;
-        if (body.wall.depth >= 0) wallHit(support(around.parts, body.wall));
+        if (body.wall.depth >= 0) wallHit(support(around, body.wall));
         if (body.ceiling.depth >= 0) v.y = 0, extending = false;
         if (was == Action::Dive && small) {  // a dive with ZL held goes on as a roll that has been boosted once
             shaken = pad.shake;
@@ -1263,9 +1270,11 @@ private:
     }
 
     /// Motion this frame of the part Mario touched on the last one.
-    SMO_HD V3 support(const Part* parts, const Body::Side& s, bool flat = false) const {
-        if (s.depth < 0 || s.part < 0 || !parts[s.part].moving) return {};
-        const V3 d = parts[s.part].carry(p);
+    SMO_HD V3 support(const Surroundings& around, const Body::Side& s, bool flat = false) const {
+        if (s.depth < 0 || s.part < 0) return {};
+        const Part& part = around.part(s.part);
+        if (!part.moving) return {};
+        const V3 d = part.carry(p);
         return flat ? V3{d.x, 0, d.z} : d;
     }
 
