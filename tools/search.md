@@ -56,4 +56,28 @@ python3 tools/sim_search.py tree --romfs "/path/to/romfs" --seconds 5 --count 2 
 
 結果はID別の `run-*.txt`、一覧の `ranked.txt`、条件と候補数の `summary.json`。kfr と tree は候補があれば最上位のパラメータを再生して `best.csv` を作る。いずれも近似計算で、ゲームでの成立確認は別途必要。次回は `--mesh` と `--binary` で同じコースの地形と同じモードの実行ファイルを再利用できる。
 
-#
+## GPUを使う
+
+`--gpu` はローカルの OpenCL 1.2 対応 GPU を使う。省略時は従来の CPU 版。どちらも入力の候補数と探索範囲は同じ。
+
+| コマンド | GPU の担当 | 追加で必要なもの |
+|---|---|---|
+| `tas_grid.py --gpu` | テンプレートから候補の入力をまとめて生成 | GPU の OpenCL ドライバー、`python3 -m pip install pyopencl numpy` |
+| `sim_search.py <モード> --gpu` | 地形から接触候補の表を作成。kfr、roll、roll2、tree に対応 | GPU の OpenCL ドライバー、C++ ヘッダー `CL/opencl.hpp` とリンク用の OpenCL ライブラリ。Debian/Ubuntu では `opencl-clhpp-headers ocl-icd-opencl-dev` |
+
+```sh
+python3 tools/tas_grid.py tools/examples/jump.tsv tools/examples/jump.json --gpu --out .tas-runs/jump-gpu
+python3 tools/sim_search.py roll2 --gpu --mesh .tas-runs/kfr/course.kclcache --smoke --out .tas-runs/roll2-gpu
+```
+
+入力生成では数値を CPU 版と同じ文字列に変換してから、GPU が整数の候補 ID を使ってバイト列を組み立てる。`--run` で指定する外部の再生器、CSVの採点処理は従来どおり。
+
+専用探索では地形を一辺128 uのセルに区切り、各セルで触れうる地形をGPUが列挙する。セル境界では余裕を取って広めに拾い、元の順序でCPUが接触を判定する。表の範囲外、候補が32個の葉ノードに収まらないセル、大きな問い合わせでは従来の木をたどる。物理演算の精度とコンパイル時の `-ffp-contract=off` は共通。tree は時間制限で反復数が変わるため、同じseedでも探索結果が変わりうる。
+
+表の作成と転送はプロセスごとに発生する。短い試走やファイル書き込みが多い場合はCPU版の方が速いことがある。まず `--jobs 1` で比較する。`--binary` で実行ファイルを再利用する場合はビルド時の方式が使われるので `--gpu` を外す。
+
+手元のGPUで合成地形と入力の一致を調べるには、リポジトリのルートで次を実行する。CPU上のOpenCL処理系で検証する場合は `SMO_TEST_CL=cpu` にする。
+
+```sh
+SMO_TEST_CL=gpu python3 -m unittest discover -s tools -p 'test_*.py' -v
+```

@@ -58,6 +58,7 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--budget", type=int, default=1000, help="全組み合わせ数の上限")
     p.add_argument("--jobs", type=int, default=1)
+    p.add_argument("--gpu", action="store_true", help="OpenCL GPU で入力を一括生成")
     p.add_argument("--top", type=int, default=10, help="採点後に残す入力数")
     scores = p.add_mutually_exclusive_group()
     scores.add_argument("--min", metavar="COLUMN")
@@ -88,8 +89,9 @@ def main():
         return SLOT.sub(lambda match: str(params[match[1]]), template).encode("utf-8")
 
     def evaluate(item):
-        i, values = item
-        data = render(values)
+        i, values, data = item
+        if data is None:
+            data = render(values)
         name = f"{i:06d}{a.template.suffix}"
         if not a.run:
             (a.out / name).write_bytes(data)
@@ -101,7 +103,23 @@ def main():
             subprocess.run([paths.get(arg, arg) for arg in a.run], check=True)
             return score_trace(trace, column, bool(a.min), filters)
 
-    items = enumerate(product(*axes.values()))
+    def candidates():
+        if a.gpu:
+            try:
+                import grid_opencl
+            except ImportError as exc:
+                raise ValueError("--gpu には pyopencl と numpy が必要です") from exc
+            try:
+                rendered = grid_opencl.expand(template, SLOT, axes)
+                for i, (values, data) in enumerate(zip(product(*axes.values()), rendered, strict=True)):
+                    yield i, values, data
+            except grid_opencl.cl.Error as exc:
+                raise ValueError(f"OpenCL で入力を生成できません {exc}") from exc
+        else:
+            for i, values in enumerate(product(*axes.values())):
+                yield i, values, None
+
+    items = candidates()
     top = []
     hits = 0
     with (a.out / "results.csv").open("w", encoding="utf-8", newline="") as file, \
@@ -109,7 +127,7 @@ def main():
         writer = csv.writer(file)
         writer.writerow(["id", "score", *("input." + key for key in axes)])
         while batch := list(islice(items, a.jobs * 4)):
-            for (i, values), score in zip(batch, pool.map(evaluate, batch)):
+            for (i, values, _), score in zip(batch, pool.map(evaluate, batch)):
                 writer.writerow([i, score, *values])
                 if score is not None:
                     hits += 1

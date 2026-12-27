@@ -47,7 +47,9 @@ def arguments():
         p.add_argument("--count", type=int, default=1, help="連続する ID / seed の個数")
         p.add_argument("--jobs", type=int, default=1, help="同時に起動するプロセス数")
         p.add_argument("--cxx", default=os.environ.get("CXX", "c++"), help="GCC / Clang のパス")
-        p.add_argument("--binary", type=Path, help="ビルド済みの探索器を使う")
+        backend = p.add_mutually_exclusive_group()
+        backend.add_argument("--gpu", action="store_true", help="OpenCL GPUで接触候補を事前計算")
+        backend.add_argument("--binary", type=Path, help="ビルド済みの探索器を使う")
     modes.choices["kfr"].add_argument("--base", type=Path, default=AIR133, help="基準 TSV")
     tree = modes.choices["tree"]
     tree.add_argument("--seconds", type=float, default=5, help="各 seed の探索秒数")
@@ -87,9 +89,11 @@ def prepare(a):
     if kfr:
         main = sim / "validation" / SWEEPS.get(a.mode, "tree_search.cpp")
     exe = a.out / (a.mode + "_search" + (".exe" if os.name == "nt" else ""))
-    subprocess.run([a.cxx, "-O3", "-std=c++20", "-ffp-contract=off", "-I", src,
+    flags = ["-DSMO_OPENCL"] if a.gpu else []
+    libs = ["-lOpenCL"] if a.gpu else []
+    subprocess.run([a.cxx, *flags, "-O3", "-std=c++20", "-ffp-contract=off", "-I", src,
                     main, src / "motion.cpp", src / "input.cpp", src / "jumpfire.cpp",
-                    "-o", exe], check=True)
+                    "-o", exe, *libs], check=True)
     return exe.resolve(), mesh
 
 

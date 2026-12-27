@@ -1,5 +1,7 @@
 """TAS 入力の列挙、採点、出力の回帰テスト。"""
 import csv
+from itertools import product
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -50,6 +52,22 @@ class GridTest(unittest.TestCase):
     def test_no_matches(self):
         out = self.grid("--where", "state=skip", "--min", "x", *self.run_args)
         self.assertFalse(list(out.glob("*.tsv")))
+
+    @unittest.skipUnless(os.environ.get("SMO_TEST_CL"), "optional OpenCL test")
+    def test_gpu_bytes(self):
+        import grid_opencl
+        from tas_grid import SLOT
+        device = None
+        if os.environ["SMO_TEST_CL"] == "cpu":
+            cl = grid_opencl.cl
+            device = next(d for p in cl.get_platforms() for d in p.get_devices(cl.device_type.CPU))
+        axes = {"angle": [0, -0.0, 1.0000000000000002, 1e-200],
+                "key": ["", "b", "日本語"], "f": list(range(1, 701))}
+        template = "\ufeff{{f}}\t{{key}}\tls({{angle}})\r\n1\tls({{angle}})\r\n"
+        actual = grid_opencl.expand(template, SLOT, axes, device)
+        for values, data in zip(product(*axes.values()), actual, strict=True):
+            args = dict(zip(axes, values))
+            self.assertEqual(data, SLOT.sub(lambda m: str(args[m[1]]), template).encode())
 
     def test_validation(self):
         self.assertFalse(self.grid("--budget", "7", ok=False).exists())
