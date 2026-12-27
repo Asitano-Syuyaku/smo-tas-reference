@@ -288,8 +288,6 @@ def start(action, p, y, v, vy=0., *, facing=None, normal=(0.,1.,0.), ground=0j,
     # Use the pose itself when known: going through the yaw angle costs a rounding.
     ahead = front(facing) if matrix is None else vec(*matrix[2::6])
     v, vy = vec(v.real, v.imag), f32(vy)
-    if action == 'CapBounce' and length(v) >= .001:  # out of a dive: set to 16, not scaled
-        v = mul(unit(v), 16.)
     if action in ('Dive', 'Still') and matrix is None:
         matrix = pose.basis(pose.align(pose.UP, (ahead.real, 0., ahead.imag)))
     if action == 'Still':
@@ -307,6 +305,8 @@ def start(action, p, y, v, vy=0., *, facing=None, normal=(0.,1.,0.), ground=0j,
     h, _ = tangent(v, vy, normal)
     axis = unit(h) or ahead
     speed = min(profile.initial, length(h))
+    if action == 'CapBounce' and length(h) >= .001:  # out of a dive, always 20 fast in the records
+        speed = 16.
     boost = inertia(mul(axis,speed), ground) if ground and action not in ('CT','Fall') else 0j
     boost = vec(boost.real, boost.imag)
     cap = max(speed, min(profile.maximum, f32(profile.base+length(boost))))

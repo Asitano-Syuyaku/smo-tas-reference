@@ -156,12 +156,29 @@ int player_run(const World* w, const float* seed, int action, int chain, const f
     return done;
 }
 
-/// One route over the tree. The world's last three parts are the leaves. wind: gusts before the first frame;
+/// The race switch (HipDropSwitchTimer): the button's height follows its animations.
+struct Button {
+    const float* land;  // ReactionLand, one height a frame; 0 while waiting to be touched
+    const float* on;
+    int lands, ons;
+    int frame = -1, mode = 0;
+    int stop = 0;  // the pound's hit reaction stops the scene for one frame, two frames later
+    float height() const { return mode == 0 ? 0 : mode == 1 ? land[std::min(frame, lands - 1)] : on[std::min(frame, ons - 1)]; }
+    void tick() { if (mode) ++frame; }
+    void touched(bool pound) {
+        if (pound && mode < 2) mode = 2, frame = -1, stop = 2;
+        else if (!mode) mode = 1, frame = -1;
+    }
+};
+
+/// One route over the tree. After the fixed parts come the three leaves, then `tail` parts: with a button, the
+/// switch's frame, the button, and what the switch makes appear. wind: gusts before the first frame;
 /// 0 or less: they start 1 - wind frames later, and until then only fixed ground is searched.
 /// pads: x, z, jump, change. out: 13 floats a frame, plus actor up when replaying a wall route.
+/// change: an action plus 1, 100 for a shake, Player::Scripted, or 200 to make the last parts appear.
 /// Optional wall history: control x/z and previous contact normal x/z, oldest first.
 int tree_replay(const World* w, const float* start, int action, int jumps, uint32_t seed, int wind, const float* pads,
-             int frames, int octree, float* out, const float* history, int count) {
+             int frames, int octree, float* out, const float* history, int count, int tail, const float* heights, int lands, int ons) {
     WallInput wall;
     for (int i = 0; i < count; ++i) {
         const float* h = history + 4 * i;
@@ -170,11 +187,17 @@ int tree_replay(const World* w, const float* start, int action, int jumps, uint3
     Player mario = player(start, action, 0);
     mario.walks = true;
     mario.jumps = jumps;
-    if (w->parts.size() < 3 || w->parts.size() > Grove::kParts) return -1;
+    const int known = int(w->parts.size()) - tail;
+    if (known < 3 || known > Grove::kParts || tail < 0 || (tail && (tail < 2 || !heights))) return -1;
     Grove grove;
-    grove.fixed = int(w->parts.size()) - 3;
-    for (size_t i = 0; i < w->parts.size(); ++i) grove.parts[i] = w->parts[i];
+    grove.fixed = known - 3;
+    for (int i = 0; i < known; ++i) grove.parts[i] = w->parts[i];
     grove.seed = seed;
+    std::vector<Part> all = w->parts;
+    Button button{heights, heights + lands, lands, ons};
+    const int pressed = known + 1;
+    const M34 rest = tail ? all[pressed].world : M34{};
+    int shown = tail ? known + 2 : known;
     const int still = wind < 1 ? 1 - wind : 0;
     const auto begin = [&] { grove.wind(wind - 1), grove.place(true), grove.wind(1); };
     if (!still) begin();
@@ -185,11 +208,27 @@ int tree_replay(const World* w, const float* start, int action, int jumps, uint3
         const float* pad = pads + 4 * done;
         if (still && done == still) begin();
         if (done >= still) grove.place();
-        const int change = int(pad[3]);
-        if (!mario.step({{pad[0], pad[1]}, pad[2] != 0, change == 100}, {w->meshes.data(), grove.parts, int(w->parts.size()) - (done < still ? 3 : 0)},
-                        shapes(0), solver, change == 100 ? 0 : change, &shapes(1), history ? &wall : nullptr)) break;
+        int change = int(pad[3]);
+        if (change >= 200) change -= 200, shown = int(all.size());
+        const Pad input{{pad[0], pad[1]}, pad[2] != 0, change == 100};
+        const bool leaves = done >= still;
+        for (int i = 0; tail && i < known; ++i) all[i] = grove.parts[i];
+        const bool stopped = button.stop && --button.stop == 0;
+        if (tail && !stopped) {
+            button.tick();
+            M34 m = rest;
+            m.m[1][3] = rest.m[1][3] + button.height();
+            all[pressed].move(m);
+            // HipDropSwitchTimer's On removes the button on its 8th step. Mario then stands on the frame.
+            all[pressed].active = !(button.mode == 2 && button.frame >= 8);
+        }
+        const Surroundings around{w->meshes.data(), tail ? all.data() : grove.parts, !leaves ? known - 3 : tail ? shown : known};
+        if (stopped) {
+        } else if (change > 100) mario.scripted(change, input, around, shapes(0), shapes(1), solver);
+        else if (!mario.step(input, around, shapes(0), solver, change == 100 ? 0 : change, &shapes(1), history ? &wall : nullptr)) break;
         if (solver.status != Status::Fine) return -1 - int(solver.status);
-        if (done >= still) grove.weigh(mario);
+        if (tail && mario.body.ground.depth >= 0 && mario.body.ground.part == pressed) button.touched(change == Player::SpinPound);
+        if (leaves) grove.weigh(mario);
         const V3 f = mario.pose.front();
         const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z, f.x, f.y, f.z,
                            float(int(mario.action)), float(mario.relaunch), float(mario.body.ground.part), grove.leaves[1].angle};
@@ -205,7 +244,7 @@ int tree_replay(const World* w, const float* start, int action, int jumps, uint3
 
 int tree_run(const World* w, const float* start, int action, int jumps, uint32_t seed, int wind, const float* pads,
              int frames, int octree, float* out) {
-    return tree_replay(w, start, action, jumps, seed, wind, pads, frames, octree, out, nullptr, 0);
+    return tree_replay(w, start, action, jumps, seed, wind, pads, frames, octree, out, nullptr, 0, 0, nullptr, 0, 0);
 }
 
 /// Simulate programs on the CPU. seeds: 20 floats each, actions/offsets: one int each.

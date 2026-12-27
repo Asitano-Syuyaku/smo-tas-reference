@@ -88,6 +88,21 @@ struct Pose {
         if (!tryNormalize(f)) return;
         m = toMatrix(align(quatUp(slerp(toQuat(m), align(goal, f), rate)), f));
     }
+    /// The rotation whose up is up and whose front is nearest to front, as the game's makeQuatUpFront.
+    SMO_HD static Quat upright(V3 up, V3 front) {
+        V3 r = cross(up, front);
+        normalize(r);
+        const V3 f = cross(r, up);
+        return toQuat({{{r.x, up.x, f.x, 0}, {r.y, up.y, f.y, 0}, {r.z, up.z, f.z, 0}}});
+    }
+    /// Standing on a part that does not turn: the front goes through its matrices and back.
+    SMO_HD void follow() {
+        V3 f = verticalize(up(), front());
+        tryNormalize(f);
+        m = toMatrix(upright(up(), f));
+    }
+    /// PlayerStateWait on level ground, with PlayerConst's SlerpQuatRateWait.
+    SMO_HD void wait() { m = toMatrix(slerp(toQuat(m), upright({0, 1, 0}, front()), .15f)); }
     /// rs::slerpUpFront toward world up and a horizontal direction.
     SMO_HD Quat approach(V3 direction, float rate) {
         const V3 f = unit(V3{direction.x, 0, direction.z});
@@ -334,10 +349,6 @@ struct Player {
             cap = 20;
             return;
         }
-        if (a == Action::CapBounce && speed() >= .001f) {
-            const V2 h = unit(V2{v.x, v.z}) * 16;
-            v.x = h.x, v.z = h.z;
-        }
         const V3 v0 = v;
         if (strength < 0) {
             constexpr float fixed[] = {0, 0, 0, 22, 20, 6, 0, 22, 32, 40};
@@ -349,7 +360,9 @@ struct Player {
         if (axis.x == 0 && axis.z == 0) axis = ahead;
         constexpr float base[] = {14, 14, 14, 14, 8, 7, 11, 14, 14, 14}, top[] = {30, 30, 30, 30, 8, 7, 30, 30, 30, 30};
         constexpr float first[] = {24, 24, 24, 24, 8, 7, 30, 24, 24, 24};
-        const float speed = least(first[int(a)], length(h));
+        const float before = length(h);
+        // Out of a dive, always 20 fast in the records, a bounce starts at 16.
+        const float speed = a == Action::CapBounce && before >= .001f ? 16.f : least(first[int(a)], before);
         V2 boost;
         if ((ground.x || ground.z) && a != Action::CT && a != Action::Fall) boost = inertia(axis * speed, {ground.x, ground.z});
         cap = most(speed, least(top[int(a)], base[int(a)] + length(boost)));
@@ -483,13 +496,68 @@ struct Player {
 
     /// PlayerStateGroundSpin::exeGroundSpin on the level switch, before SpinJump.
     SMO_HD void groundSpin(V2 stick) {
+        spinVelocity(stick);
+        p.x += v.x, p.z += v.z;
+    }
+    SMO_HD void spinVelocity(V2 stick) {
         V2 h = V2{v.x, v.z} * .95f;
         const float maximum = most(8.f, length(h));
         h = h + stick * .5f;
         const float speed = length(h);
         if (speed > maximum) h = h * (maximum / speed);
         v = {h.x, -7, h.z};
-        p.x += v.x, p.z += v.z;
+        pose.m = toMatrix(Pose::align({0, 1, 0}, unit(V3{h.x, 0, h.z})));
+    }
+
+    /// Moves outside the jumps, on frames the caller knows. The velocity they set is exact; the caller
+    /// chooses the frame from the buttons.
+    enum Scripted { LandToSpin = 101, GroundSpin, SpinJumpOff, SpinPound, WaitFirst, Wait, Rest, DiveLand, Stop, Turn180, RollStart };
+    SMO_HD void scripted(int move, const Pad& pad, Surroundings around, const Shapes& shapes, const Shapes& small, Collider& solver) {
+        const Shapes* used = &shapes;
+        solver.depth = 0;
+        relaunch = landed = false;
+        switch (move) {
+        case LandToSpin: {  // the jump's last air update, before GroundSpin
+            accelerate(pad);
+            const float h = speed();
+            if (h > cap) v.x *= cap / h, v.z *= cap / h;
+            v.y = 0;
+            break;
+        }
+        case GroundSpin: spinVelocity(pad.control); break;
+        case SpinJumpOff:
+            start(Action::SpinJump);
+            accelerate(pad);
+            break;
+        case SpinPound:  // 35 down, then gravity
+            start(Action::Still);
+            v = {0, -36.5f, 0};
+            break;
+        case WaitFirst:  // Jump's last pose update, then Wait's
+            pose.approach(pose.level(), .15f);
+            [[fallthrough]];
+        case Wait:
+            pose.follow();
+            pose.wait();
+            [[fallthrough]];
+        case Rest: v = {0, -3, 0}; break;
+        case DiveLand: v.y = -3; break;
+        case Stop: v = {}; break;
+        case Turn180: {  // on the spot, along the stick
+            const V2 d = unit(pad.control);
+            pose.m = toMatrix(Pose::align({0, 1, 0}, {d.x, 0, d.z}));
+            v = {pad.control.x * .5f, -7, pad.control.z * .5f};
+            break;
+        }
+        case RollStart: {
+            const V2 d = unit(pad.control);
+            v = {d.x * 20, -3, d.z * 20};
+            used = &small;
+            break;
+        }
+        }
+        solver.collide(body, around, *used, p, toQuat(pose.m), v);
+        p = body.position;
     }
 
 private:
@@ -830,7 +898,7 @@ private:
             V3 side = verticalize(f, heading);
             if (tryNormalize(side)) {
                 const float keep = .3f * (1.f - change) + change * .9f, slip = dot(heading, side);
-                const V3 mixed = f * most(3.f, speed * dot(f, heading)) + side * (keep * speed) * slip;
+                const V3 mixed = f * most(3.f, speed * dot(f, heading)) + side * slip * speed * keep;
                 const float len = length(mixed);
                 u = len > 0 ? mixed * (speed / len) : mixed;
             }

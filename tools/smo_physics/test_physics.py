@@ -102,12 +102,7 @@ class CloudTests(unittest.TestCase):
 
         errors = {f: (p, v) for f, p, v in goal_errors()}
         self.assertEqual(len(errors), 613)
-        self.assertEqual(errors[573][1], 0)
-        self.assertEqual(errors[574][1], 0)
-        self.assertTrue(all(p == 0 for f, (p, _) in errors.items() if f < 541))
-        self.assertTrue(all(v == 0 for f, (_, v) in errors.items() if f < 521))
-        self.assertLess(max(p for p, v in errors.values()), .0007)
-        self.assertLess(max(v for p, v in errors.values()), .00003)
+        self.assertEqual(max(max(e) for e in errors.values()), 0)
 
     def test_wall_finishes(self):
         from .route_check import wall_finishes
@@ -123,6 +118,20 @@ class CloudTests(unittest.TestCase):
                     self.assertEqual(correction, 0.12524402141571045)
                 self.assertEqual(max(v for _, v in errors.values()), 0)
         self.assertFalse(counts)
+
+    def test_full_runs(self):
+        """From the first roll to the goal with no measured state in between, the cutscene included."""
+        from .route_check import full_runs
+
+        counts = {'1681': 1049, '1681_repeat': 1100, '1683': 1100, '1683_t3': 1100, '1686': 1099, '1689': 1102}
+        goals = {'1681': 1107, '1681_repeat': 1107, '1683': 1108, '1683_t3': 1108, '1686': 1109, '1689': 1111}
+        for name, goal, correction, errors in full_runs():
+            with self.subTest(name=name):
+                self.assertEqual(goal, goals.pop(name))
+                self.assertEqual(len(errors), counts[name])
+                self.assertIn(goal, errors)
+                self.assertEqual(max(max(e) for e in errors.values()), 0)
+        self.assertFalse(goals)
 
     def test_native_matches(self):
         """The C++ replay, with the octree and with the search grid, equals the checked one."""

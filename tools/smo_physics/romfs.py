@@ -45,6 +45,52 @@ def kcl(name):
     return _cached(f'{folder}.{part}.kcl', lambda: _archive('ObjectData', folder)[part + '.kcl'])
 
 
+def joint_heights(name, animation, joint):
+    """Local Y of a joint on every whole frame of a skeletal animation in the object's BFRES (version 0.8)."""
+    import struct
+
+    from .vector import f32
+
+    data = bytes(_archive('ObjectData', name)[name + '.bfres'])
+
+    def read(offset, form):
+        return struct.unpack_from('<' + form, data, offset)
+
+    def text(offset):
+        size, = read(offset, 'H')
+        return data[offset + 2:offset + 2 + size].decode()
+
+    at = -1
+    while (at := data.find(b'FSKA', at + 1)) >= 0:
+        if text(read(at + 0x10, 'Q')[0]) == animation:
+            break
+    else:
+        raise ValueError(f'{name} has no animation {animation}')
+    bones, = read(at + 0x30, 'Q')
+    for bone in range(*read(at + 0x58, 'i')):
+        label, curves, base, _, _, _, used, _ = read(bones + 0x28 * bone, '3QIBBBB')
+        if text(label) == joint:
+            break
+    else:
+        raise ValueError(f'{animation} does not hold {joint}')
+    if not used:
+        return [read(base, '10f')[8]]
+    frames, keys, kind, total, target, start, stop, scale, offset = read(curves, '2QHHIffff')
+    if used != 1 or target != 0x14 or kind & 0x7f != 6:  # u8 frames, s16 keys, cubic
+        raise ValueError('only one cubic Y curve is supported')
+    frames = read(frames, f'{total}B')
+    keys = [read(keys + 8 * k, '4h') for k in range(total)]
+    result = []
+    for frame in range(int(stop) + 1):
+        k = max(i for i in range(total - 1) if frames[i] <= frame)
+        t = f32((frame - frames[k]) / (frames[k + 1] - frames[k]))
+        value = 0.
+        for c in reversed(keys[k]):
+            value = f32(f32(value * t) + c)
+        result.append(f32(f32(value * scale) + offset))
+    return result
+
+
 @lru_cache(maxsize=None)
 def placements(stage, scenario, names, switched=False):
     """[(object name, row-major 3x4 matrix)] for yaw-only objects of a map file.

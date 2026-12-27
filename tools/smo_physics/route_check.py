@@ -1,4 +1,4 @@
-"""Replay the tree triple to the cliff, the record approach and the wall climb through goal capture separately.
+"""Replay the tree triple to the cliff, the record approach, the wall climb, and whole runs from F2 to the goal.
 
 Nothing measured is fed in after each segment starts: the rolls, the cap throw, running on the leaves, their sway
 under Mario and the wind are all computed. The first two runs start at the takeoff at F156, the third at F2.
@@ -12,8 +12,8 @@ from pathlib import Path
 
 from .air import stick
 from .native import ACTIONS, World, floats
-from .romfs import placements
-from .vector import f32
+from .romfs import joint_heights, placements
+from .vector import f32, vec
 
 EXAMPLES = Path(__file__).resolve().parent / 'examples'
 
@@ -56,7 +56,7 @@ def replay(route, pads, terrain=None, history=None):
         w.ptr, floats(*start), ACTIONS.index(route.get('action', 'FJ')), 0, C.c_uint32(route['seed']),
         route['wind'], floats(*(x for p in pads for x in p)), len(pads), 1, out,
         None if history is None else floats(*(x for h in history for x in h)),
-        len(history) if history else 0)
+        len(history) if history else 0, *getattr(w, 'switch', (0, None, 0, 0)))
     if done < 0:
         raise RuntimeError(f'collision error {-1-done}')
     size = 6 if history is None else stride
@@ -64,6 +64,10 @@ def replay(route, pads, terrain=None, history=None):
 
 
 RECORDS = EXAMPLES.parents[2] / 'research/tree-triple'
+# Frames of the recorded approach on which a roll is boosted (100) or a move begins.
+APPROACH = dict.fromkeys((19, 35, 52, 68, 88, 108, 126, 142, 377, 398, 420, 438, 574, 597), 100)
+APPROACH |= {f: ACTIONS.index(a) + 1 for f, a in [(311, 'CT'), (321, 'Still'), (322, 'Dive'), (348, 'CapBounce'),
+                                                  (361, 'Still'), (362, 'Dive'), (558, 'Still'), (559, 'Dive')]}
 
 
 def roll_goal(state):
@@ -196,6 +200,76 @@ def wall_finishes():
         yield name, first, goal, predicted, correction, errors
 
 
+def course():
+    """world(), then the race switch and the pillars it makes appear. The switch moves by itself in replay()."""
+    result = world()
+    base, = (m for name, m in placements('ClashWorldHomeStageMap', 6, ('HipDropSwitchTimer',)))
+    for part in 'HipDropSwitch', 'HipDropSwitch_Body':
+        result.part('HipDropSwitch/' + part, base, True, part.endswith('Body'))
+    for name, matrix in placements('ClashWorldHomeStageMap', 6, ('ClashWorldHomeTimer000FixParts000',), True):
+        c = f32(math.cos(f32(math.pi / 2)))  # as in world()
+        result.part(name, (c, *matrix[1:10], c, matrix[11]))
+    land, on = (joint_heights('HipDropSwitch', a, 'Move') for a in ('ReactionLand', 'On'))
+    result.switch = 3, floats(*land, *on), len(land), len(on)
+    return result
+
+
+def moves(name):
+    """{frame: change} from F3 to the first frame on the wall, from the buttons and the records' Cappy contacts."""
+    from .inputs import window
+
+    with (RECORDS / f'tt_goal_{name}.tsv').open() as src:
+        pads = dict(enumerate(window(src, 297 + 3, 297 + 1113), 3))
+    late = name == '1689'  # this run holds each cap throw one frame longer
+    first = 846 if late else 845
+    act = {a: i + 1 for i, a in enumerate(ACTIONS)}
+    # On the switch: the landing turns into a spin (B), a spin jump and its pound (ZL), then the cutscene.
+    changes = APPROACH | {623: 101, 624: 102, 625: 103, 627: 104, 628: 105, **dict.fromkeys(range(629, 638), 106),
+                          **dict.fromkeys(range(638, 736), 107), 734: 106, 736: 200 + act['GroundPoundJump']}
+    # ZL and Y take effect one frame later. The dive then lands on the ledge: turn, squat, roll, Vault.
+    pound = next(f for f, p in pads.items() if f > 736 and p.crouch)
+    dive = next(f for f, p in pads.items() if f > pound and p.throw)
+    changes |= {757: act['CT'], pound + 1: act['Still'], dive + 1: act['Dive']}
+    ledge = 785 if late else 784
+    for k, change in enumerate((108, 109, 110, 111, act['Vault'])):
+        changes[ledge + k] = change
+    pound = next(f for f, p in pads.items() if f > ledge + 5 and p.crouch)
+    dive = next(f for f, p in pads.items() if f > pound and p.throw)
+    changes |= {815 + late: act['CT'], pound + 1: act['Still'], dive + 1: act['Dive'], 825 if late else 824: act['CapBounce']}
+    return pads, changes, first
+
+
+def full_run(name, terrain, climbing):
+    """F3 to the goal in one replay up to the wall, from the TSV, the wind seed and moves(). {frame: state}."""
+    route = json.loads((EXAMPLES / 'tree_route.json').read_text())['runs']['landing375']
+    pads, changes, first = moves(name)
+    rows = [(p.control.real, p.control.imag, p.held, changes.get(f, 0)) for f, p in pads.items() if f <= first]
+    states = replay(route, rows, terrain, ())
+    if len(states) != len(rows):
+        raise RuntimeError(f'{name}: replay stopped at F{2 + len(states)}')
+    states = {f: m[:6] for f, m in enumerate(states, 3)}
+    begin = first - 2 if name == '1689' else first - 3
+    tail, goal, correction = wall_run(climbing, states[first][:3], first, {f: p for f, p in pads.items() if f > begin})
+    states |= {f: m[:6] for f, m in enumerate(tail, first + 1)}
+    return states, goal, correction
+
+
+def full_runs():
+    """(name, predicted goal, correction, {frame: (position error, velocity error)}). Every measured frame counts,
+    but for two misread ones in 1681: 1681_repeat and 1683 agree with each other there."""
+    terrain, climbing = course(), world(pillars=True)
+    for name in '1681', '1681_repeat', '1683', '1683_t3', '1686', '1689':
+        states, goal, correction = full_run(name.removesuffix('_repeat'), terrain, climbing)
+        with (RECORDS / f'tt_goal_{name}.csv').open() as src:
+            rows = {int(r['f']): [f32(float(r[k])) for k in ('x', 'y', 'z', 'vx', 'vy', 'vz')] for r in csv.DictReader(src)}
+        errors = {}
+        for f, m in sorted(states.items()):
+            if f in rows and (name, f) not in {('1681', 425), ('1681', 469)}:
+                e = [a - b for a, b in zip(m, rows[f])]
+                errors[f] = math.hypot(*e[:3]), math.hypot(*e[3:])
+        yield name, goal, correction, errors
+
+
 def goal_errors():
     """Replay the record from F2 through the last frame before switch contact.
 
@@ -206,11 +280,8 @@ def goal_errors():
 
     data = json.loads((EXAMPLES / 'tree_route.json').read_text())
     stem = RECORDS / 'tt_goal_1683'
-    changes = dict.fromkeys((19, 35, 52, 68, 88, 108, 126, 142, 377, 398, 420, 438, 574, 597), 100)
-    for action, frames in [('CT', (311,)), ('Still', (321, 361, 558)), ('Dive', (322, 362, 559)), ('CapBounce', (348,))]:
-        changes.update(dict.fromkeys(frames, ACTIONS.index(action) + 1))
     with stem.with_suffix('.tsv').open() as src:
-        pads = [(p.control.real, p.control.imag, p.held, changes.get(f, 0))
+        pads = [(p.control.real, p.control.imag, p.held, APPROACH.get(f, 0))
                 for f, p in enumerate(window(src, 297 + 3, 297 + 616), 3)]
     states = replay(data['runs']['landing375'], pads)
     if len(states) != len(pads):
@@ -256,3 +327,8 @@ if __name__ == '__main__':
             where = f'first difference F{misses[0]}' if misses else 'no difference'
             print(f'  {label}: exact {len(errors)-len(misses)}/{len(errors)}, {where}, '
                   f'max {max(e[i] for e in errors.values()):.9g}')
+    for name, goal, correction, errors in full_runs():
+        misses = [[f for f, e in errors.items() if e[i]] for i in range(2)]
+        print(f'{name} from F2 to the goal at F{goal}, correction {correction}: {len(errors)} frames, '
+              f'position misses {len(misses[0])}, velocity misses {len(misses[1])} {misses[1][:1]}, '
+              f'max {max(e[0] for e in errors.values()):.3g} / {max(e[1] for e in errors.values()):.3g}')
