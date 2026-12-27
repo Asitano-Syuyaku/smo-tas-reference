@@ -2,6 +2,7 @@
 //   build like route.cu
 //   ./mid scene.bin starts.bin values.txt genes.txt check | trace | states | compare
 //   ./mid scene.bin starts.bin values.txt genes.txt search seconds chains rounds random [threads] > best.txt
+// Replace search with balanced to allocate equal chains and retain up to 48 results per landing.
 // starts.bin: route ... ends. values.txt: frames of the finish when the switch is hit on F636 at x z.
 #include <algorithm>
 #include <chrono>
@@ -113,7 +114,7 @@ int main(int argc, char** argv) {
         std::ifstream in(argv[4]);
         MidGene g;
         for (std::string line; std::getline(in, line);)
-            if (parse(line.c_str(), g) && g.start < int(starts.size())) genes.push_back(g);
+            if (parse(line.c_str(), g) && g.start >= 0 && g.start < int(starts.size())) genes.push_back(g);
     }
     if (genes.empty() || values.empty()) return std::fprintf(stderr, "no genes or values\n"), 1;
     const auto here = [](const auto& v) { return v.data(); };
@@ -171,10 +172,14 @@ int main(int argc, char** argv) {
         return n != m || r.cost != h.cost;
     }
 #endif
-    if (mode != "search" || argc < 10) return 1;
+    const bool balanced = mode == "balanced";
+    if ((!balanced && mode != "search") || argc < 10) return 1;
     const double seconds = std::atof(argv[6]);
     const int chains = std::atoi(argv[7]), rounds = std::atoi(argv[8]);
     Random random{uint32_t(std::atoi(argv[9])) * 2654435761u | 1};
+    if (balanced && (chains <= 0 || chains % starts.size() != 0))
+        return std::fprintf(stderr, "balanced: chains must be a positive multiple of starts\n"), 1;
+    std::vector<std::vector<MidGene>> parents(starts.size());
     std::vector<Job> jobs(chains);
     std::vector<Done> done(chains), elite;
 #ifdef __CUDACC__
@@ -187,11 +192,20 @@ int main(int argc, char** argv) {
     double longest = 0;
     for (int wave = 0; elapsed() + longest * .9 < seconds; ++wave) {
         const double start = elapsed();
-        for (Job& j : jobs) {
+        for (int index = 0; index < chains; ++index) {
+            Job& j = jobs[index];
             const float u = random.unit(), v = random.unit();
             const bool old = elite.empty() || u < .15f;
             j = {old ? genes[random.range(0, int(genes.size()) - 1)] : elite[size_t(v * v * float(elite.size()))].gene, random.next(), old ? 200.f : u < .4f ? 60.f : u < .75f ? 6.f : .8f, 0};
-            if (random.unit() < (old ? 1.f : .3f)) j.gene.start = random.range(0, int(starts.size()) - 1);
+            if (balanced) {
+                const int id = index % int(starts.size());
+                const auto& pool = parents[id];
+                if (!old && !pool.empty() && u < .9f) {
+                    j.gene = pool[std::min(pool.size() - 1, size_t(v * v * float(pool.size())))];
+                    if (u > .5f) j.from = random.range(0, 3);
+                }
+                j.gene.start = id;
+            } else if (random.unit() < (old ? 1.f : .3f)) j.gene.start = random.range(0, int(starts.size()) - 1);
             else if (u > .5f) j.from = random.range(0, 3);
             if (old && random.unit() < .5f) {  // another line altogether
                 MidGene& g = j.gene;
@@ -221,11 +235,16 @@ int main(int argc, char** argv) {
         std::sort(elite.begin(), elite.end(), [](const Done& a, const Done& b) { return a.result.cost < b.result.cost; });
         std::vector<Done> kept;
         std::map<uint64_t, int> seen;  // a few of each kind
+        if (balanced)
+            for (auto& pool : parents) pool.clear();
         for (const Done& d : elite) {
             const MidGene& g = d.gene;
             const uint64_t kind = uint64_t(g.start) | uint64_t(g.boost[1] / 2) << 16 | uint64_t(g.boost[2] / 2) << 24 | uint64_t(g.rolls / 3) << 32 | uint64_t(g.dive / 3) << 40;
-            if (kept.size() >= 6000) break;
-            if (seen[kind]++ < 6) kept.push_back(d);
+            if (!balanced && kept.size() >= 6000) break;
+            if (balanced && parents[g.start].size() >= 48) continue;
+            if (seen[kind]++ >= 6) continue;
+            kept.push_back(d);
+            if (balanced) parents[g.start].push_back(g);
         }
         elite = kept;
         longest = std::max(longest, elapsed() - start);

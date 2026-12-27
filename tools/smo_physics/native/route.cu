@@ -5,6 +5,7 @@
 //   ./route scene.bin genes.txt trace                     inputs and positions of the first line
 //   ./route scene.bin genes.txt states                    position and velocity after each frame of the first line
 //   ./route scene.bin genes.txt noise                     share of landings kept under tiny offsets, before each line
+//   ./route scene.bin genes.txt noise trials seed         same sequence of offsets for every line
 //   ./route scene.bin genes.txt ends FILE                 Mario on the frame of each landing, for mid.cu
 //   ./route scene.bin genes.txt compare                   first line on GPU and CPU, frame by frame
 //   ./route scene.bin genes.txt search seconds chains rounds random [threads [share]] > best.txt
@@ -133,13 +134,18 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (mode == "noise") {  // how often a route lands on its frame when it comes to the tree a few thousandths off
-        Random dice{12345};
+        const bool paired = argc == 6;
+        const int trials = paired ? std::atoi(argv[4]) : 32;
+        const uint32_t seed = paired ? uint32_t(std::strtoul(argv[5], nullptr, 10)) : 12345u;
+        if ((!paired && argc != 4) || trials <= 0 || !seed)
+            return std::fprintf(stderr, "noise [positive trials nonzero-seed]\n"), 1;
+        Random dice{seed};
         for (const Gene& g : genes) {
             auto runner = std::make_unique<Runner>();
             const Result r = runner->all(host, g, Silent{});
             const auto tree = runner->tree;
             int same = 0;
-            constexpr int trials = 32;
+            if (paired) dice = Random{seed};
             for (int i = 0; tree.ok && i < trials; ++i) {
                 runner->tree = tree;
                 for (int k = 0; k < 3; ++k) {
