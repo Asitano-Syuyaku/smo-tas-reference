@@ -41,6 +41,15 @@ static Player player(const float* seed, int action, int chain) {
     m.chain = chain;
     m.body.position = m.p;
     m.body.pose = toQuat(m.pose.m);
+    if (Action(action) == Action::Roll) {  // the frame of Y: velocity as measured, about to hop
+        m.action = Action::Roll;
+        m.plane = m.body.groundNormal = {seed[15], seed[16], seed[17]};
+        m.body.ground = {0, 20, m.plane};
+        m.body.grounded = 2;
+        m.body.size = shapes(1).boundRadius;
+        m.hopping = true;
+        return m;
+    }
     m.start(Action(action), {seed[15], seed[16], seed[17]});
     return m;
 }
@@ -147,7 +156,8 @@ int player_run(const World* w, const float* seed, int action, int chain, const f
     return done;
 }
 
-/// One route over the tree. The world's last three parts are the leaves. wind: gusts before the first frame.
+/// One route over the tree. The world's last three parts are the leaves. wind: gusts before the first frame;
+/// 0 or less: they start 1 - wind frames later, and until then only fixed ground is searched.
 /// pads: x, z, jump, change. out: 13 floats a frame.
 int tree_run(const World* w, const float* start, int action, int jumps, uint32_t seed, int wind, const float* pads,
              int frames, int octree, float* out) {
@@ -158,19 +168,21 @@ int tree_run(const World* w, const float* start, int action, int jumps, uint32_t
     grove.fixed = int(w->parts.size()) - 3;
     for (size_t i = 0; i < w->parts.size(); ++i) grove.parts[i] = w->parts[i];
     grove.seed = seed;
-    grove.wind(wind - 1);
-    grove.place(true);
-    grove.wind(1);
+    const int still = wind < 1 ? 1 - wind : 0;
+    const auto begin = [&] { grove.wind(wind - 1), grove.place(true), grove.wind(1); };
+    if (!still) begin();
     Collider solver;
     solver.octree = octree;
     int done = 0;
     for (; done < frames; ++done) {
         const float* pad = pads + 4 * done;
-        grove.place();
-        if (!mario.step({{pad[0], pad[1]}, pad[2] != 0}, {w->meshes.data(), grove.parts, int(w->parts.size())}, shapes(0),
-                        solver, int(pad[3]))) break;
+        if (still && done == still) begin();
+        if (done >= still) grove.place();
+        const int change = int(pad[3]);
+        if (!mario.step({{pad[0], pad[1]}, pad[2] != 0, change == 100}, {w->meshes.data(), grove.parts, int(w->parts.size()) - (done < still ? 3 : 0)},
+                        shapes(0), solver, change == 100 ? 0 : change, &shapes(1))) break;
         if (solver.status != Status::Fine) return -1 - int(solver.status);
-        grove.weigh(mario);
+        if (done >= still) grove.weigh(mario);
         const V3 f = mario.pose.front();
         const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z, f.x, f.y, f.z,
                            float(int(mario.action)), float(mario.relaunch), float(mario.body.ground.part), grove.leaves[1].angle};

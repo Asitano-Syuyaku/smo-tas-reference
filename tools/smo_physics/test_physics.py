@@ -73,13 +73,14 @@ class CloudTests(unittest.TestCase):
                                       poundjump=49, vault=58))
 
     def test_tree_route(self):
-        """F156 to the cliff from inputs and the wind seed only."""
+        """To the cliff from inputs and the wind seed only: twice from F156, once from the rolls at F2."""
         from .route_check import results
 
         found = {name: (last, worst) for name, last, _, worst in results()}
-        self.assertEqual({n: last for n, (last, _) in found.items()}, dict(unseen=382, landing381=381))
+        self.assertEqual({n: last for n, (last, _) in found.items()}, dict(unseen=382, landing381=381, landing375=375))
         self.assertLess(found['unseen'][1], .01)
         self.assertLess(found['landing381'][1], .5)
+        self.assertLess(found['landing375'][1], .05)
 
     def test_native_matches(self):
         """The C++ replay, with the octree and with the search grid, equals the checked one."""

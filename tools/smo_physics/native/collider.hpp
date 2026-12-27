@@ -238,6 +238,7 @@ struct Body {
     V3 groundPoint;            // mean of the feet, where a moving part carries Mario
     int grounded = 0;          // frames in a row with ground contact
     bool wallFace = false;     // a sphere touched the inside of a wall triangle
+    float size = 0;            // bounding radius of the shapes last used, 0 at first
 
     SMO_HD bool onGround(V3 velocity) const {
         if (ground.depth < 0) return false;
@@ -254,6 +255,8 @@ class Collider {
 public:
     int sweeps = 0;
     Status status = Status::Fine;  // sticky: anything else invalidates the trajectory
+    bool settle = false;           // sweep once at the start position first
+    float depth = 0;               // also gather floors this far under the feet, for below()
     bool octree = false;           // host only: ask the game's octree on every step instead
 
     /// PlayerCollider::collide. Moves body.position. Velocity is the caller's.
@@ -270,7 +273,10 @@ public:
             if (dot(body.ground.normal, carried) > 0) carried = verticalize(body.ground.normal, carried);
         }
         const V3 target = from + carried, first = target - body.position;
-        const bool shifted = !nearZero(first);
+        // Rolling uses smaller shapes. They grow or shrink in a sweep of their own.
+        float size = body.size > 0 ? body.size : shapes.boundRadius;
+        const bool shifted = !nearZero(first) || !nearZero(size - shapes.boundRadius) || settle;
+        body.size = shapes.boundRadius;
         ground = wall = ceiling = Hit();
         body.ground = body.wall = body.ceiling = Body::Side();
         if (!octree && !gather(at, shifted ? target : at, move, q, end) && !shifted) {
@@ -278,8 +284,8 @@ public:
             at = (at + move - at) + at;
         } else {
             for (Leg& leg : legs_) leg = Leg();
-            if (shifted) sweep(at, q, target, end, first, least(35.f, shapes.step * .99f), false);
-            sweep(at, q, at + move, end, move, least(35.f, shapes.step), shifted);
+            if (shifted) sweep(at, q, size, target, end, first, least(35.f, shapes.step * .99f), false);
+            sweep(at, q, size, at + move, end, move, least(35.f, shapes.step), shifted);
             body.ground = {ground.part, ground.depth, ground.normal};
             body.wall = {wall.part, wall.depth, wall.normal};
             body.ceiling = {ceiling.part, ceiling.depth, ceiling.normal};
@@ -356,7 +362,7 @@ private:
         V3 lo, hi;
         for (int i = 0; i < 3; ++i)
             lo[i] = least(least(a[i], carried[i]), b[i]) - wide, hi[i] = most(most(a[i], carried[i]), b[i]) + wide;
-        lo.y += wide - low, hi.y += 161 - wide;
+        lo.y += wide - most(low, depth), hi.y += 161 - wide;
         const V3 middle = (lo + hi) * .5f, half = (hi - lo) * .5f;
         near_.count = 0;
         for (int i = 0; i < around_.count; ++i) {
@@ -419,16 +425,18 @@ private:
     struct Walk {  // al::SpherePoseInterpolator / al::SphereInterpolator
         V3 start, move;
         Quat q0, q1;
-        float step, at = 0, last = 0;
-        SMO_HD Walk(V3 a, V3 b, float radius, float stride, Quat qa = {}, Quat qb = {})
-            : start(a), move(b - a), q0(qa), q1(qb) {
-            const float n = length(move) + radius - radius;
+        float step, at = 0, last = 0, r0, r1;
+        SMO_HD Walk(V3 a, V3 b, float from, float to, float stride, Quat qa = {}, Quat qb = {})
+            : start(a), move(b - a), q0(qa), q1(qb), r0(from), r1(to) {
+            const float n = length(move) + to - from;
             step = n <= 0 ? 1.f : stride / n;
         }
         SMO_HD void next() { last = at; at = least(1.f, step + at); }
         SMO_HD bool done() const { return last == 1.f && at == 1.f; }
         SMO_HD V3 point() const { return move * at + start; }
         SMO_HD V3 left() const { return move * (1.f - at); }
+        SMO_HD float size() const { return r0 + (r1 - r0) * at; }
+        SMO_HD float scale() const { return r0 == r1 ? 1.f : most(0.f, least(1.f, size() / r1)); }
         SMO_HD Quat pose() const {
             Quat q = slerp(q0, q1, at);
             const float n = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
@@ -448,8 +456,9 @@ private:
     }
 
     /// CollisionMultiShape::check
-    SMO_HD bool check(const M34& pose, V3 left) {
-        for (int i = 0; i < 3; ++i) vectors_[i] = pose.rotate(shapes_->arrows[i].vector);
+    SMO_HD bool check(const M34& pose, V3 left, float scale) {
+        scale_ = scale;
+        for (int i = 0; i < 3; ++i) vectors_[i] = pose.rotate(shapes_->arrows[i].vector * scale);
         up_ = pose.rotate({0, 1, 0});
         ++sweeps;
         arrows_.count = supports_.count = spheres_.count = 0;
@@ -463,14 +472,14 @@ private:
                 float radius;
                 if (arrow) {
                     const auto& a = shapes_->arrows[i];
-                    start = pose.apply(a.start);
+                    start = pose.apply(a.start * scale);
                     vector = vectors_[i];
-                    center = pose.apply(a.start + a.vector * .5f);
-                    radius = 30;
+                    center = pose.apply((a.start + a.vector * .5f) * scale);
+                    radius = 30 * scale;
                 } else {
                     const auto& s = shapes_->spheres[i - legs];
-                    center = pose.apply(s.center);
-                    radius = s.radius;
+                    center = pose.apply(s.center * scale);
+                    radius = s.radius * scale;
                 }
                 if (!part.moving) {
                     shape(index, i, arrow, center, start, vector, radius, {}, {});
@@ -479,7 +488,7 @@ private:
                 // The part's motion is applied to the shape, seen from the part.
                 const V3 a = part.before.apply(center), b = part.inverse.apply(center);
                 const V3 approach = part.world.rotate(b - a) + left;
-                Walk walk(a, b, radius, least(35.f, radius * .99f));
+                Walk walk(a, b, radius, radius, least(35.f, radius * .99f));
                 for (; !walk.done(); walk.next())
                     shape(index, i, arrow, center, start, vector, radius, walk.left() * -1.f,
                           walk.at >= 1.f ? V3{} : approach);
@@ -536,21 +545,22 @@ private:
     SMO_HD bool find(Walk& walk, V3 (&held)[2]) {
         for (; !walk.done(); walk.next()) {
             held[0] = walk.point();
-            if (check(toMatrix(walk.pose(), held[0]), walk.left())) return true;
+            if (check(toMatrix(walk.pose(), held[0]), walk.left(), walk.scale())) return true;
         }
         return false;
     }
 
     /// PlayerCollider::moveCollide
-    SMO_HD void sweep(V3& at, Quat& q, V3 target, Quat end, V3 request, float stride, bool skip) {
+    SMO_HD void sweep(V3& at, Quat& q, float& size, V3 target, Quat end, V3 request, float stride, bool skip) {
         const float radius = shapes_->boundRadius;
-        Walk walk(at, target, radius, stride, q, end);
+        Walk walk(at, target, size, radius, stride, q, end);
         if (skip) walk.next();
         V3 held[2], last, budget;
         for (int count = 0;; ++count) {
             const bool hit = find(walk, held);
             at = walk.point();
             q = walk.pose();
+            size = walk.size();
             if (!hit || count > 100) return;
             V3 left = walk.left(), push, fixed;
             resolve(push, fixed, budget);
@@ -567,7 +577,7 @@ private:
             if (forward < 0 && !nearZero(forward)) return;
             if (nearZero(left) && dot(last, axis) < 0) return;
             const V3 origin = at - push;
-            walk = Walk(origin, at + left, radius, stride, q, end);
+            walk = Walk(origin, at + left, size, radius, stride, q, end);
             walk.next();
             budget = at - push - walk.point() + fixed;
             last = axis;
@@ -659,7 +669,7 @@ private:
         V3 push = hit.normal * hit.depth, normal = hit.normal;
         bool rim = false;
         if (kind == Ground) {
-            rim = !sphere.support || length(verticalize(up_, hit.point - hit.center)) >= sphere.supportRadius;
+            rim = !sphere.support || length(verticalize(up_, hit.point - hit.center)) >= sphere.supportRadius * scale_;
             if (rim && sphere.support && flags_ & ArrowGround) {
                 // Close enough to the height of the feet to stand on.
                 const V3 d = hit.point - groundPoint;
@@ -760,5 +770,6 @@ private:
     }
 
     V3 vectors_[3], up_;
+    float scale_ = 1;
 };
 }  // namespace smo

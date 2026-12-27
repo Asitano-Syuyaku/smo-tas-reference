@@ -5629,7 +5629,9 @@ alongVectorNormalH(v, n_old, n_new):
 
 [計算] 同じ出発点から各50秒×3回探索すると、Jumpfire有効時のSJ・TJ初速は23.9・24.0、崖上への最速着地は382F。着地時に縦の速さを捨てると22.0・22.4〜23.0で387Fになった。約5Fはこの探索での最速同士の差。7,248種類の風seedで各段の水平初速は最大24.00にとどまり、Runで得た合成速度27.0がそのまま次の水平初速になるわけではない。
 
-元ソース: [16.98秒の実測](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/4117444/research/tree-triple/tt_goal_1698.csv)・[Jumpfireの有無を比較した探索](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/72b823e/research/tree-triple/README.md)
+[実行log 1.3.0] 最初のRollから風seedまで含めて探索した結果、崖上への着地は375F（seed `599224189`、RC入力142F、FJ 236F・SJ 244F・TJ 262F、初速 23.59・24.00・24.00）。上の382Fとの差は、SJ・TJの初速ではなく木への到達が早いことによる。
+
+元ソース: [375F着地の実測](research/tree-triple/tt_375.csv)・[16.98秒の実測](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/4117444/research/tree-triple/tt_goal_1698.csv)・[Jumpfireの有無を比較した探索](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/72b823e/research/tree-triple/README.md)
 
 ### 15.3 variants / Discord shorthand
 
@@ -6126,6 +6128,9 @@ trans -= D * 0.1;
   - したがって、CTの最初のframeに姿勢を一気に置き直したframeは、**前の姿勢から新しい姿勢へのslerpを掃引しない**（新しい姿勢だけで判定する）。
   - 60°以上の空中CTでは、最初のframeの位置のずらし（`D − D/10`）も setTrans で入るが、同じframeの `onInvalidate` で「前回の位置」が新しい位置になるので、**ずらした移動は衝突の前処理の掃引（§20.9）で調べられない**。2〜10 frame目の `−D/10` は trigger が無いので通常どおり掃引される。
   - 同じtriggerを立てる所: 空中CT（接地中、または60°以上の置き換え、または20°以上の傾き）、GPの開始、Jumpの最初のframeの姿勢の置き直し、GP取り消し時の `cancelPoseInterpole`。
+  - **地上のCT（RollからのRCを含む）にも、1.3.0では同じ処理がある** [Game code 1.3.0]。最初のframeで、姿勢を地面の法線に合わせる直前に `dot(up, 地面の法線) <= cos(しきい値)` なら trigger 3 を立てる。1.0.0の `updateSpinGroundNerve` には無い。
+  - RollからのRCでは形がMiniからNormalへ替わるframeなので、triggerが立つと、Miniの大きさから新しい姿勢のまま拡大し直す。立たなければ前の姿勢から通常どおり掃引する。このため、同じ坂でも姿勢と地面の角度の差でRC直後の位置が数u変わる。
+  - 1.3.0のしきい値は 12.9°と15.7°の間 [推定]: 失われた国の坂でのRC4種の実測は、15°と置いた計算と全frame一致した（12.9°では立たず、15.7°では立つ）。1.0.0の `CollisionResetLimit` の既定値は20°で、1.3.0の値は直接読んでいない。
 
   元ソース: [LunaKit Ghidra 1.0.0（`updateSpinAirNerve` の trigger 3）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L9751-L9984) / [LunaKit Ghidra 1.0.0（`isOnCollisionExpandCheck`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L86318-L86328) / [LunaKit Ghidra 1.0.0（`syncSensorAndCollision`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L30081-L30265) / [LunaKit Ghidra 1.0.0（`rs::resetCollisionExpandCheck`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L107649-L107693) / [LunaKit Ghidra 1.0.0（`PlayerCollider::onInvalidate`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L2772-L2827) / [decomp `PlayerStateHipDrop::exeStart`](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp/src/Player/PlayerStateHipDrop.cpp#L102-L122)
 
