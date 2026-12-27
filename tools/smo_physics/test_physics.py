@@ -226,7 +226,7 @@ class CloudTests(unittest.TestCase):
         folder = EXAMPLES / "blind"
         race = Course(EXAMPLES / "course_cascade.json", "roll")
         common = (folder / "common.tsv").read_text()
-        for name, last, expected in (("c1", 779, "ok"), ("wj738", 770, "ok"),
+        for name, last, expected in (("c1", 798, "ok"), ("wj738", 770, "ok"),
                                      ("pop734", 765, "cap catch pop exit"),
                                      ("fsR3", 752, "ground pound landing"),
                                      ("fsYh295", 753, "ground pound landing")):

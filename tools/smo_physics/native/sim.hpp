@@ -232,6 +232,8 @@ struct Sim {
         if (move && move <= 100) hipDrop = move == action(Action::Still);
         if (move == action(Action::Still) && press) pending = action(Action::Dive);
         if (mode == SpinAir && crouch) pending = Player::SpinPound;
+        // cancelPoseInterpole still acts on step 20. Which age that is has not been measured.
+        if (old == Action::CT && move == action(Action::Still) && m.leaning && (m.age == 20 || m.age == 21)) return fail(Skew);
         if (move == action(Action::CT)) {
             if (unobserved != Cappy::Known) return fail(Return);
             if (old == Action::TJ) {

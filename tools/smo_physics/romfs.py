@@ -7,7 +7,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / 'native' / '.build'
-DEFAULT = './romfs'
+DEFAULT = 'romfs'
 sys.path.append(str(HERE.parent / 'romfs'))
 
 
@@ -75,10 +75,10 @@ def joint_curves(name, animation, joint):
         def curve(frame):
             frame = min(max(frame, frames[0]), frames[-1])
             k = max(i for i in range(total - 1) if frames[i] <= frame)
-            # The order of nn::g3d::ResAnimCurve::EvalCubic.
+            # The order of nn::g3d::ResAnimCurve::EvaluateCubic: t twice, never t * t.
             t = f32((frame - frames[k]) * f32(1 / (frames[k + 1] - frames[k])))
             a, b, c, d = keys[k]
-            value = f32(f32(a + f32(t * b)) + f32(f32(t * t) * f32(c + f32(t * d))))
+            value = f32(f32(a + f32(t * b)) + f32(t * f32(t * f32(c + f32(t * d)))))
             return f32(f32(value * scale) + shift)
 
         curve.last = int(stop)
