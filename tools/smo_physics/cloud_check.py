@@ -8,18 +8,20 @@ from .vector import f32
 
 EXAMPLES = Path(__file__).resolve().parent / 'examples'
 
+TERRAIN = dict(stage='WaterfallWorldHomeStageMap', scenario=5, objects=['WaterfallWorldHomeGround000'])
+
 
 def segments():
     data = json.loads((EXAMPLES / 'cloud_sj.json').read_text())
     for name, run in data['runs'].items():
         seed = data['seeds'][run['seed']].copy()
-        start = seed.pop('cloud_start')
+        # The throw meets the cloud at a time that depends on Mario's path.
+        start = run.get('cloud_start', seed.pop('cloud_start'))
         # Explicit scale samples avoid interpolation between rounded endpoints.
         keys = [dict(frame=start+age, center=[10394.4697265625, 600., 3323.401611328125],
                      yaw=-45, scale=f32(max(.2, (age-2)/7))) for age in range(10)]
-        cloud = dict(name='cloud', half=[198.97500610351562]*2, sides=True,
-                     diagonal=[.707110047, -.707110047], keys=keys)
-        config = dict(seed, end=run['end'], offset=-seed['frame'], action='SJ',
+        cloud = dict(name='cloud', object='CapAppearTargetStepA', keys=keys)
+        config = dict(seed, end=run['end'], offset=-seed['frame'], action='SJ', terrain=TERRAIN,
                       platforms=[cloud], events=run.get('events', []))
         yield name, config, ['/absStick on', *run['inputs']]
 

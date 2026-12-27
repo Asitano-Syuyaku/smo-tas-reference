@@ -172,9 +172,8 @@ def yaw(q):
 
 
 def quat_up(q):
-    # calcQuatUp adds the last product twice after doubling x*w.
     x, y, z, w = q
-    return f(f(2*x*y)-f(2*w*z)), f(f(1-f(2*x*x))-f(2*z*z)), f(f(f(2*x*w)+f(y*z))+f(y*z))
+    return f(f(2*x*y)-f(2*w*z)), f(f(1-f(2*x*x))-f(2*z*z)), f(f(2*x*w)+f(2*y*z))
 
 
 def update(m, direction, rate=.15):

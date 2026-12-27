@@ -7,7 +7,7 @@
   "support": "cloud",
   "platforms": [{
     "name": "cloud",
-    "half": [200, 200],
+    "object": "CapAppearTargetStepA",
     "keys": [
       {"frame": 469, "center": [10394.4697265625, 600, 3323.401611328125], "yaw": -45, "scale": 0.2},
       {"frame": 470, "center": [10394.4697265625, 600, 3323.401611328125], "yaw": -45, "scale": 0.2},

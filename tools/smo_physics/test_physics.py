@@ -4,7 +4,8 @@ from pathlib import Path
 import unittest
 
 from .inputs import read_trace
-from .replay import compare, replay
+from .replay import compare, replay, run_native
+from .romfs import root
 
 EXAMPLES = Path(__file__).resolve().parent / 'examples'
 
@@ -26,6 +27,7 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(result['position_exact'], expected, result)
         self.assertEqual(result['velocity_exact'], expected, result)
 
+    @unittest.skipUnless(root(), 'needs a local RomFS')
     def test_cascade(self):
         for run in ('switch', 'partial', 'brake', 'throw'):
             with self.subTest(run=run):
@@ -42,16 +44,11 @@ class ReplayTests(unittest.TestCase):
         self.check_segment(config, (EXAMPLES / config['initial']['csv']).with_suffix('.tsv'))
 
 
+@unittest.skipUnless(root(), 'needs a local RomFS')
 class CloudTests(unittest.TestCase):
     def test_sj_segments(self):
         from .cloud_check import results
 
-        # Permit only the unresolved suffixes. Earlier divergence is a failure.
-        contacts = {
-            'new-m417-1-126': (474, 474),
-            'new-p157-2-154': (472, 473),
-            'new-v135-2-149': (467, 468),
-        }
         frames = yaw_frames = runs = 0
         for name, result in results():
             runs += 1
@@ -59,16 +56,33 @@ class CloudTests(unittest.TestCase):
             yaw_frames += result['yaw_compared']
             with self.subTest(run=name):
                 self.assertEqual(result['missing'], 0)
-                for key, earliest in zip(('position', 'velocity'), contacts.get(name, (None, None))):
-                    first = result[key+'_first']
-                    if first is not None:
-                        self.assertIsNotNone(earliest, result)
-                        self.assertGreaterEqual(first, earliest, result)
-                if name in ('m420', 'new-m420-2-137'):
-                    self.assertLessEqual(result['yaw_max'], .000214)
-                else:
-                    self.assertEqual(result['yaw_exact'], result['yaw_compared'], result)
+                self.assertEqual(result['position_exact'], result['compared'], result)
+                self.assertEqual(result['velocity_exact'], result['compared'], result)
+                self.assertEqual(result['yaw_exact'], result['yaw_compared'], result)
         self.assertEqual((runs, frames, yaw_frames), (25, 1053, 1017))
+
+    def test_native_matches(self):
+        """The C++ replay, with and without its shortcuts, equals the checked one."""
+        from .cloud_check import segments
+
+        for name, config, lines in segments():
+            if config['events']:
+                continue
+            expected = [(*s.values(), *s.air.matrix[2::3]) for s in replay(config, lines)]
+            for shortcut in (True, False):
+                with self.subTest(run=name, shortcut=shortcut):
+                    actual = run_native(config, lines, shortcut=shortcut)
+                    self.assertEqual([row[:9] for row in actual], expected)
+
+    def test_recorded_collider(self):
+        from .collider_check import results
+
+        total = 0
+        for name, exact, calls in results():
+            total += calls
+            with self.subTest(trace=str(name)):
+                self.assertEqual(exact, calls)
+        self.assertGreaterEqual(total, 139)
 
     def test_pose_requires_right_handed_basis(self):
         from .cloud_check import segments

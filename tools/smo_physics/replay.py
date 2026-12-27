@@ -8,7 +8,7 @@ from . import pose
 from .air import Air, PROFILES, delta, follow_jump, from_first, heading, start
 from .inputs import read_trace, window
 from .platform_motion import Top
-from .scene import Contact, Track, advance
+from .scene import Contact, Terrain, Track, advance
 from .vector import f32, vec
 
 
@@ -30,12 +30,7 @@ def xyz(values):
 
 
 def track(spec):
-    check_keys(spec, 'name half keys sides diagonal')
-    sides = spec.get('sides', False)
-    if type(sides) is not bool:
-        raise ValueError('sides must be boolean')
-    diagonal = tuple(map(f32, numbers(spec['diagonal'], 2))) if 'diagonal' in spec else None
-    hx,hz = numbers(spec['half'],2)
+    check_keys(spec, 'name object keys')
     frames, poses = [], []
     for key in spec['keys']:
         check_keys(key, 'frame center yaw scale')
@@ -45,8 +40,8 @@ def track(spec):
         if type(scale) in (float,int):
             scale = (scale,)*3
         yaw = math.radians(key.get('yaw',0.))
-        poses.append(Top(center,height,hx,hz,yaw,numbers(scale,3),sides,diagonal))
-    return Track(spec['name'],tuple(frames),tuple(poses))
+        poses.append(Top(center,height,yaw=yaw,scale=numbers(scale,3)))
+    return Track(spec['name'],spec['object'],tuple(frames),tuple(poses))
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +73,7 @@ def seed(config, base):
 def replay(config, lines, base=Path('.')):
     """Yield only predicted frames, never echo the initial watch row."""
     check_keys(config, 'frame end action initial offset camera_yaw first_tick power normal '
-               'platforms support ceiling events pose last_landing')
+               'platforms terrain support ceiling events pose last_landing')
     first, end = config['frame'],config['end']
     offset = config.get('offset',0)
     if any(type(i) is not int for i in (first,end,offset)) or first>=end:
@@ -108,6 +103,13 @@ def replay(config, lines, base=Path('.')):
     support = config.get('support')
     if support is not None and (support not in by_name or not by_name[support].at(first)):
         raise ValueError('initial support is not active')
+    terrain = None
+    if tracks or 'terrain' in config:
+        fixed = config.get('terrain', {})
+        check_keys(fixed, 'stage scenario objects')
+        if 'ceiling' in config:
+            raise ValueError('ceiling is only for segments without collision meshes')
+        terrain = Terrain(tracks, **fixed)
     hit = Contact(support)
     events = {}
     for event in config.get('events',()):
@@ -131,6 +133,8 @@ def replay(config, lines, base=Path('.')):
         ground = by_name[support].motion(first+1,p) if support else 0j
         state = start(action,p,y,v,vy,facing=facing,normal=config.get('normal',(0.,1.,0.)),
                       ground=ground,power=config.get('power'),matrix=matrix)
+    if terrain:
+        terrain.reset(first+resume, state, support)
     skew = None
     upright = True
     launch_power = state.vy
@@ -157,7 +161,7 @@ def replay(config, lines, base=Path('.')):
                 skew = event.get('skew')
                 upright = skew is None
             state = start(mode,state.p,state.y,state.v,state.vy,facing=angle)
-        state, hit = advance(state, pad, frame, tracks, hit, config.get('ceiling'), skew,
+        state, hit = advance(state, pad, frame, terrain, hit, config.get('ceiling'), skew,
                              takeoff=takeoff)
         if takeoff:
             pending = follow_jump(state, launch_power, last)
@@ -211,8 +215,27 @@ def compare(samples, observed):
 
 def write_csv(samples, stream):
     out = csv.writer(stream, lineterminator='\n')
-    out.writerow(('frame','state',*FIELDS,'speed','facing','cap','support','landed','edge','ceiling'))
+    out.writerow(('frame','state',*FIELDS,'speed','facing','cap','support','landed','wall','ceiling'))
     for s in samples:
         a = s.air
         out.writerow((s.frame,a.action,*s.values(),abs(a.v),a.turn.yaw if s.facing_valid else '',
-                      a.cap,s.hit.support,int(s.hit.landed),int(s.hit.edge),int(s.hit.ceiling)))
+                      a.cap,s.hit.support,int(s.hit.landed),int(s.hit.touch.wall is not None),int(s.hit.ceiling)))
+
+
+def run_native(config, lines, *, shortcut=True, repeat=1):
+    """Replay an SJ segment entirely in C++. Yields (x, y, z, vx, vy, vz, front, landed, action, cap)."""
+    tracks = tuple(track(spec) for spec in config.get('platforms', ()))
+    first, end = config['frame'], config['end']
+    if config['action'] != 'SJ' or config.get('events') or 'support' in config:
+        raise ValueError('the native replay starts from an SJ on fixed ground, without events')
+    terrain = Terrain(tracks, **config.get('terrain', {}))
+    terrain.step(first)
+    for frame in range(first+1, end+1):
+        terrain.step(frame)
+        terrain.world.keep_frame()
+    offset = config.get('offset', 0)
+    pads = window(lines, first+offset+1, end+offset, config.get('camera_yaw'))
+    initial = config['initial']
+    return terrain.world.run((*initial['position'], *initial['velocity'], *config['pose'],
+                              *config.get('normal', (0., 1., 0.)), *config.get('last_landing', (0., 0.))),
+                             'last_landing' in config, tuple(pads), shortcut, repeat)

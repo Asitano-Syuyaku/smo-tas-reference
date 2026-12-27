@@ -1,0 +1,127 @@
+#pragma once
+// Binary32 helpers. Build without FP contraction: every product and sum rounds.
+#include <algorithm>
+#include <cmath>
+
+namespace smo {
+struct V3 {
+    float x = 0, y = 0, z = 0;
+    float& operator[](int i) { return i == 0 ? x : i == 1 ? y : z; }
+    float operator[](int i) const { return i == 0 ? x : i == 1 ? y : z; }
+};
+inline V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline V3 operator*(V3 a, float k) { return {a.x * k, a.y * k, a.z * k}; }
+inline float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline float length(V3 a) { return std::sqrt(dot(a, a)); }
+inline V3 cross(V3 a, V3 b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+// Correctly rounded results, independent of the C library's float versions.
+inline float sinf_(float x) { return float(std::sin(double(x))); }
+inline float cosf_(float x) { return float(std::cos(double(x))); }
+inline float acosf_(float x) { return float(std::acos(double(x))); }
+inline float atan2f_(float y, float x) { return float(std::atan2(double(y), double(x))); }
+inline bool nearZero(float x, float eps = .001f) { return std::fabs(x) < eps; }
+inline bool nearZero(V3 a, float eps = .001f) { return dot(a, a) < eps * eps; }
+/// al::normalize
+inline void normalize(V3& a) {
+    const float n = length(a);
+    if (n > 0) a = a * (1.f / n);
+}
+/// al::tryNormalizeOrZero
+inline bool tryNormalize(V3& a) {
+    if (dot(a, a) < 1.0000001e-06f) {
+        a = {};
+        return false;
+    }
+    normalize(a);
+    return true;
+}
+/// al::verticalizeVec: remove the part of v along the unit vector n.
+inline V3 verticalize(V3 n, V3 v) { return v - n * dot(n, v); }
+inline V3 parallelize(V3 n, V3 v) { return n * dot(n, v); }
+
+struct Quat { float x = 0, y = 0, z = 0, w = 1; };
+
+/// Row-major 3x4.
+struct M34 {
+    float m[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+    V3 rotate(V3 v) const {
+        return {v.x * m[0][0] + v.y * m[0][1] + v.z * m[0][2],
+                v.x * m[1][0] + v.y * m[1][1] + v.z * m[1][2],
+                v.x * m[2][0] + v.y * m[2][1] + v.z * m[2][2]};
+    }
+    V3 apply(V3 v) const { return rotate(v) + V3{m[0][3], m[1][3], m[2][3]}; }
+    V3 scale() const {
+        V3 r;
+        for (int k = 0; k < 3; ++k)
+            r[k] = std::sqrt(m[0][k] * m[0][k] + m[1][k] * m[1][k] + m[2][k] * m[2][k]);
+        return r;
+    }
+    bool operator==(const M34& o) const {
+        for (int i = 0; i < 3; ++i)
+            for (int k = 0; k < 4; ++k)
+                if (m[i][k] != o.m[i][k]) return false;
+        return true;
+    }
+    M34 inverse() const {
+        const float a = m[0][0], b = m[0][1], c = m[0][2], d = m[1][0], e = m[1][1], f = m[1][2];
+        const float g = m[2][0], h = m[2][1], i = m[2][2], x = m[0][3], y = m[1][3], z = m[2][3];
+        const float A = e * i - h * f, B = f * g - i * d, C = h * d - e * g;
+        const float s = 1.f / (a * A + b * B + c * C);
+        const float r01 = (i * b - h * c) * s, r10 = (i * d - f * g) * s;
+        const float r12 = (a * f - d * c) * s, r21 = (a * h - b * g) * s;
+        const float r00 = A * s, r11 = (a * i - g * c) * s, r02 = (f * b - e * c) * s;
+        const float r20 = C * s, r22 = (a * e - b * d) * s;
+        return {{{r00, -r01, r02, (y * r01 - r00 * x) - r02 * z},
+                 {-r10, r11, -r12, (r10 * x - r11 * y) + z * r12},
+                 {r20, -r21, r22, (y * r21 - r20 * x) - r22 * z}}};
+    }
+};
+
+inline Quat toQuat(const M34& a) {
+    const auto& m = a.m;
+    const float s = m[0][0] + m[1][1], i = m[2][2], w = (s + i + 1.f) * .25f;
+    const float x = w - (m[1][1] + i) * .5f, y = w - (m[0][0] + i) * .5f, z = w - s * .5f;
+    int k = x <= y ? 2 : 1;
+    float top = x <= y ? y : x;
+    if (x < w) {
+        k = w <= y ? 2 : 0;
+        top = w <= y ? y : w;
+    }
+    if (top <= z) k = 3;
+    const float yz = m[2][1] - m[1][2], xz = m[0][2] - m[2][0], xy = m[1][0] - m[0][1];
+    const float r = std::sqrt(k == 1 ? x : k == 2 ? y : k == 3 ? z : w), f = .25f / r;
+    if (k == 1) return {r, f * (m[0][1] + m[1][0]), f * (m[0][2] + m[2][0]), f * yz};
+    if (k == 2) return {f * (m[1][0] + m[0][1]), r, f * (m[1][2] + m[2][1]), f * xz};
+    if (k == 3) return {f * (m[2][0] + m[0][2]), f * (m[2][1] + m[1][2]), r, f * xy};
+    return {f * yz, f * xz, f * xy, r};
+}
+
+inline M34 toMatrix(Quat q, V3 t = {}) {
+    const float w2 = q.w + q.w, x2 = q.x + q.x, y2 = q.y + q.y, z2 = q.z + q.z;
+    const float yy = q.y * y2, zz = q.z * z2, yz = y2 * q.z, xx = 1.f - q.x * x2;
+    return {{{1.f - yy - zz, q.y * x2 - q.z * w2, q.z * x2 + q.y * w2, t.x},
+             {q.y * x2 + q.z * w2, xx - zz, yz - q.x * w2, t.y},
+             {q.z * x2 - q.y * w2, yz + q.x * w2, xx - yy, t.z}}};
+}
+
+/// sead slerp, unnormalized.
+inline Quat slerp(Quat a, Quat b, float t) {
+    float d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    d = std::min(1.f, std::max(-1.f, d));
+    const float angle = acosf_(std::fabs(d)), s = sinf_(angle);
+    float u;
+    if (std::fabs(s) >= 1.1920929e-07f) {
+        u = 1.f / s * sinf_(angle - angle * t);
+        t = 1.f / s * sinf_(angle * t);
+    } else {
+        u = 1.f - t;
+    }
+    if (d < 0) t = -t;
+    return {u * a.x + t * b.x, u * a.y + t * b.y, u * a.z + t * b.z, u * a.w + t * b.w};
+}
+
+constexpr float kRad = 0.017453292f;
+}  // namespace smo

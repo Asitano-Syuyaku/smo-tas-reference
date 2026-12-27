@@ -161,6 +161,25 @@ class Turn:
         return Turn(yaw, omega, target, self.sign if keep and sign else sign, history, direction)
 
 
+def wall_hit(v, normal, power=(0., 0., 0.), limit=14.):
+    """rs::scaleVelocityInertiaWallHit(0.25, 1, limit), horizontal under normal gravity.
+
+    Only a wall met within 60 degrees of head-on slows Mario down.
+    """
+    n, d = unit(vec(normal[0], normal[2])), unit(v)
+    if not n or not dot(d, n) < -.5:
+        return v
+    speed = length(v)
+    target = min(speed, 1.)
+    if target <= f32(speed*.25):
+        target = min(limit, f32(speed*.25))
+    v = mul(v, f32(target/speed))
+    push = dot(vec(power[0], power[2]), d)
+    if -push < dot(d, n):
+        v = mul(v, f32(push/length(v)))
+    return v
+
+
 @dataclass(frozen=True, slots=True)
 class Profile:
     gravity: float
