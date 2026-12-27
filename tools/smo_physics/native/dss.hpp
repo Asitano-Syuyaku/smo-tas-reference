@@ -6,7 +6,7 @@
 namespace smo {
 /// Angles in tenths of a degree of TSV ls, which the game rounds to whole stick steps.
 struct DssGene {
-    uint8_t press;      // frame of the first throw's input, after `Dss::frame`
+    uint8_t press;      // frame of the first throw's input, after TJ+32
     uint8_t weak;       // frames of weak stick before it, up to 4
     uint16_t twist[4];  // their directions
     uint16_t aim;       // of the first throw
@@ -18,6 +18,7 @@ struct DssGene {
     uint16_t aim2, way2;
     uint8_t slant;      // stick during the dive: 0 none
     uint16_t dive;
+    uint32_t seed;
 };
 struct DssResult {
     float cost = 1e5f;
@@ -29,13 +30,14 @@ struct Dss {
     const Mesh* meshes;
     const Part* parts;
     int count;
-    const Player* start;  // after `frame`
+    const Player* start;  // after TJ+32
+    const int* rocks;
     const V2 *full, *faint;  // stick of each tenth of a degree, full and at 0.11
     const Player::Joint* joints;  // JointRoot from animation frame 30
     const uint32_t* wide;  // triangles for the free path of the throw
-    int wideCount;
+    int wideCount, ground;  // and the part they belong to
     Shapes shapes, small, cappy;
-    static constexpr int frame = 700, rock = 668;
+    static constexpr int elapsed = 32;
 };
 
 struct DssRunner {
@@ -45,7 +47,7 @@ struct DssRunner {
 
     /// First triangle between two points, over the whole region.
     SMO_HD static bool blocked(const Dss& c, V3 from, V3 along) {
-        const Part& part = c.parts[0];
+        const Part& part = c.parts[c.ground];
         const Prism* prisms = c.meshes[part.mesh].prisms;
         const V3 a = part.inverse.apply(from), d = part.inverse.rotate(along);
         float rate;
@@ -54,15 +56,27 @@ struct DssRunner {
         return false;
     }
 
+    /// Whether an edge or a corner of a triangle is about as near as the face Cappy touches.
+    SMO_HD static bool corner(const Dss& c, V3 center) {
+        const Part& part = c.parts[c.ground];
+        const Prism* prisms = c.meshes[part.mesh].prisms;
+        const V3 at = part.inverse.apply(center);
+        float depth;
+        for (int i = 0; i < c.wideCount; ++i)
+            if (hitSphere(prisms[c.wide[i]], at, 62, 1, depth) > Face) return true;
+        return false;
+    }
+
     template <class Log> SMO_HD DssResult all(const Dss& c, const DssGene& g, Log&& log) {
         DssResult r;
         const Surroundings around{c.meshes, c.parts, c.count};
-        m = *c.start;
+        m = c.start[g.seed];
         m.walks = m.slides = true;
         solver.status = Status::Fine;
         solver.girth = 25;  // the wall's ray is 77 long, the floor's 120
         WallInput wall;
-        int f = Dss::frame;
+        const int rock = c.rocks[g.seed], frame = rock + Dss::elapsed;
+        int f = frame;
         const auto step = [&](V2 stick, int change, int sticks) {
             ++f, ++frames;
             const Pad pad{stick, false, false};
@@ -72,14 +86,14 @@ struct DssRunner {
             return ok;
         };
         constexpr int kThrow = int(Action::CT) + 1, kPound = int(Action::Still) + 1, kBounce = int(Action::CatchBounce) + 1, kDive = int(Action::Dive) + 1;
-        const int press = Dss::frame + g.press, ct = press + 2;
+        const int press = frame + g.press, ct = press + 2;
         r.cost = 9000;
         while (f + 1 < ct) {
             const int n = f + 1, k = n - (press - g.weak);
             const bool faint = k >= 0 && k < g.weak;
             if (!step(faint ? c.faint[g.twist[k]] : n >= press ? c.full[g.aim] : V2{}, 0, faint ? 10000 + g.twist[k] : n >= press ? g.aim : -1)) return r;
         }
-        m.joint = c.joints[ct - 1 - Dss::rock - 30];
+        m.joint = c.joints[ct - 1 - rock - 30];
         for (int i = 0; i < 3; ++i) if (!step(c.full[g.aim], i ? 0 : kThrow, g.aim)) return r;
         // Cappy leaves on this frame.
         const V3 ahead = unit(V3{c.full[g.aim].x, 0, c.full[g.aim].z}), from = m.p - m.skew * .7f + V3{0, 70, 0};
@@ -94,6 +108,8 @@ struct DssRunner {
         if (solver.status != Status::Fine) return r;
         r.cost = 8000;
         if (!cap.wallFace) return r;
+        // Where two faces meet, the game's Cappy may slide on although he stays here: take clear hits only.
+        if (corner(c, cap.position + V3{0, 10, 0})) return r;
         const V2 n = unit(V2{cap.wall.normal.x, cap.wall.normal.z});
         const float facing = std::fabs(n.x * ahead.x + n.z * ahead.z);
         if (facing < .86602545f) return r.cost += 100 * (1 - facing), r;
@@ -157,7 +173,7 @@ struct DssChain {
     SMO_HD static uint8_t clamp(int x, int a, int b) { return uint8_t(x < a ? a : x > b ? b : x); }
     SMO_HD static DssGene fresh(Random& random) {
         DssGene g{};
-        g.press = uint8_t(random.range(3, 7)), g.weak = uint8_t(random.range(0, int(g.press) < 5 ? int(g.press) - 1 : 4));
+        g.press = uint8_t(random.range(3, 8)), g.weak = uint8_t(random.range(0, int(g.press) < 5 ? int(g.press) - 1 : 4));
         for (auto& x : g.twist) x = uint16_t(random.range(0, 3599));
         g.aim = uint16_t(random.range(1500, 2200));
         g.way[0] = uint16_t(random.range(900, 2000)), g.way[1] = uint16_t(random.range(700, 2300));
@@ -169,7 +185,7 @@ struct DssChain {
     SMO_HD static DssGene change(Random& random, DssGene g) {
         const float by = random.unit() < .5f ? .5f : random.unit() < .5f ? 5.f : 40.f;
         for (int n = random.unit() < .6f ? 1 : 2; n; --n) switch (random.range(0, 14)) {
-            case 0: g.press = clamp(int(g.press) + random.range(-1, 1), 2, 9); if (g.weak >= g.press) g.weak = uint8_t(g.press - 1); break;
+            case 0: g.press = clamp(int(g.press) + random.range(-1, 1), 3, 8); if (g.weak >= g.press) g.weak = uint8_t(g.press - 1); break;
             case 1: g.weak = uint8_t(random.range(0, int(g.press) < 5 ? int(g.press) - 1 : 4)); break;
             case 2: { auto& x = g.twist[random.range(0, 3)]; x = shift(random, x, by); break; }
             case 3: case 4: g.aim = shift(random, g.aim, by); break;
@@ -188,7 +204,7 @@ struct DssChain {
     struct Quiet { template <class... T> SMO_HD void operator()(T&&...) const {} };
     /// heat: cost that is still accepted, on average, at the start. blank: begin with a new gene.
     SMO_HD void run(const Dss& c, DssRunner& runner, DssGene g, Random random, int rounds, float heat, bool blank) {
-        if (blank) g = fresh(random);
+        if (blank) { const uint32_t seed = g.seed; g = fresh(random); g.seed = seed; }
         DssResult now = runner.all(c, g, Quiet{});
         best = g, result = now;
         for (int i = 1; i < rounds; ++i) {
