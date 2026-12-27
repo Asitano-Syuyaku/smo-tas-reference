@@ -324,7 +324,8 @@ struct Sim {
                 cap.trample();
             } else if (cap.state == Cappy::ThrowStay && !rolling &&
                        hit.bounce(held,ability,m.jumped,m.body.ground.depth >= 0,attack,false)) {
-                pending = action(m.action == Action::Dive ? Action::CapBounce : Action::CatchBounce);
+                // A dive that has been chosen but has not moved yet counts as one. Measured: vY 21, not 24.
+                pending = action(m.action == Action::Dive || pending == action(Action::Dive) ? Action::CapBounce : Action::CatchBounce);
                 cap.trample();
                 ability = false;
             } else if (move == Player::RollStart) return fail(Vault);

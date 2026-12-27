@@ -217,6 +217,7 @@ struct Shapes {
     static Shapes cappy() {
         Shapes s;
         s.spheres[s.sphereCount++] = {{0, 10, 0}, 60, false, 0};
+        s.step = 60;  // the 30 above comes from Mario's arrows. Measured: a sweep strides 35, not 30
         s.bound();
         return s;
     }

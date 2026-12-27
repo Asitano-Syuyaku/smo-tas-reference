@@ -159,9 +159,7 @@ struct Cappy {
         if (vertical) return;
         if (body.ceiling.depth >= 0) { issue = Tilt; return; }
         if (body.wall.depth < 0) return;
-        V3 unused;
-        if (!body.wallFace || scene.test(body.position + V3{0,10,0}, {}, true, unused)) issue = Seam;
-        if (!body.wallFace) return;
+        if (!body.wallFace) return;  // an edge or a corner only pushes
         const V2 n = unit(V2{body.wall.normal.x,body.wall.normal.z});
         facing = std::fabs(n.x*dir.x + n.z*dir.z);
         if (facing >= .86602545f) state = ThrowStay, age = 0, speed = 0, velocity = {};
