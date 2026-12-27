@@ -36,7 +36,7 @@ class CloudTests(unittest.TestCase):
 
     def test_minimum(self):
         args = SimpleNamespace(reference=False, max_sj=1, free_sj=False, step=40,
-                               duration=8, half=200, max_delay=1, appear=459)
+                               duration=8, half=200, max_delay=1, appear=459, spiral=False, margin=0, collider=None)
         from search import HEADER
         grid = list(candidates(traces(), args))
         self.assertTrue(grid)
@@ -46,3 +46,49 @@ class CloudTests(unittest.TestCase):
             self.assertEqual(row[10], 0)
             script = build(row[3], dict(zip(HEADER, row)))
             self.assertIn('1\tzl\tm-rr', script)
+
+    def test_spiral_timing(self):
+        from search import spin_timing
+        runs = traces()
+        for name, expected in [('p154', (451, 0)), ('m417', (451, 0)), ('v135', (467, 2))]:
+            # No measured positions after branching at F462.
+            a = runs[name]
+            p, _, v, _ = a[462]
+            arc = list(flight(p, v, 0j, 151, 6))
+            self.assertEqual(spin_timing(name, a, 462, arc, 1, 220), expected)
+
+    def test_contact(self):
+        import os
+        from pathlib import Path
+        from contact import Stump
+        mesh = os.getenv('KFR_MESH')
+        if not mesh:
+            self.skipTest('set KFR_MESH for local geometry')
+        self.assertTrue(Path(mesh).is_file())
+        collider = Stump(mesh)
+        expected = dict(m417=2, p154=2, p157=3, v65=-1, v95=-1, v135=-1)
+        for name, rows in traces().items():
+            if name not in expected:
+                continue
+            f = next(i for i, row in rows.items() if row[3] == 25)
+            p, _, v, _ = rows[f]
+            angle = int(name[1:]) if name.startswith('v') else 70
+            path = [(p, v)] + list(flight(p, v, 0j, angle, 7))
+            tick = collider.hit(p-v, path)
+            self.assertEqual(tick, expected[name])
+            if tick >= 0:
+                self.assertGreater(abs(rows[f+tick-1][2]), 20)
+                self.assertLess(abs(rows[f+tick][2]), 7)
+            else:
+                self.assertGreater(min(abs(rows[i][2]) for i in range(f, f+8)), 20)
+
+    def test_cpu_shards(self):
+        from worker import tasks_for
+        def cells(jobs):
+            return sorted((seed, angle) for seed, angles, _, _ in tasks_for(jobs, 1, 3)
+                          for angle in angles)
+        self.assertEqual(len(cells(1)), 7*241)
+        self.assertEqual(cells(1), cells(64))
+        self.assertEqual(len(tasks_for(64, 1, 3)), 427)
+        with self.assertRaises(ValueError):
+            tasks_for(65, 1, 3)

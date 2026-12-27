@@ -6,6 +6,8 @@ import math
 import heapq
 from pathlib import Path
 
+from spiral import trigger
+
 HERE = Path(__file__).resolve().parent
 CLOUD = complex(10394.47, 3323.40)
 TARGETS = (8555.05+1837.87j, 8909.54+2050.61j, 9157.03+1732.41j, 9050.97+1343.50j)
@@ -37,12 +39,12 @@ def scale(age, duration):
     return min(1., max(.2, (age - 1) / (duration - 1)))
 
 
-def support(p, age, duration, half):
+def support(p, age, duration, half, margin=0):
     if age < 1:
         return None
     old = scale(age, duration)
     local = (p - CLOUD) * stick(45)
-    if max(abs(local.real), abs(local.imag)) > half * old:
+    if max(abs(local.real), abs(local.imag)) > half * old + margin:
         return None
     return (p - CLOUD) * (scale(age + 1, duration) / old - 1)
 
@@ -78,6 +80,20 @@ def crossing(y, power, gravity, held, floor):
     raise ValueError("no descending crossing")
 
 
+def spin_timing(name, rows, start, path, hold, radius):
+    rc = 395 if name.startswith('v') else int(name[1:]) if name[0]=='m' else 417
+    angle = int(name[1:]) if name.startswith('p') else 151
+    # Do not read measured Mario positions after the stick input branches.
+    history = {f: row for f, row in rows.items() if f <= start}
+    _, y, _, vy = rows[start]
+    for tick, (point, _) in enumerate(path, 1):
+        if tick >= hold:
+            vy -= 1.5
+        y += vy
+        history[start+tick] = point, y
+    return trigger(history, rc, angle, start+len(path), CLOUD, radius)
+
+
 def candidates(runs, args):
     # Retain observed FJ and first SJ tick. Use only measured 1F FJ starts
     # unless the longer reference is explicitly requested.
@@ -100,31 +116,51 @@ def candidates(runs, args):
             else:
                 start = sj
                 n -= 1
-            for angle in range(30, 271, args.step):
+            for angle in getattr(args, 'angles', range(30, 271, args.step)):
                 # The first SJ tick is already in the measurement.
-                p, v = list(flight(pos, velocity, 0j, angle, n))[-1]
+                approach = list(flight(pos, velocity, 0j, angle, n))
+                p, v = approach[-1]
+                hit, sensor = -1, -1
+                if args.spiral:
+                    timing = spin_timing(name, rows, start, approach,
+                                         hold if args.free_sj else 1, args.radius)
+                    if timing is None:
+                        continue
+                    hit, sensor = timing
                 for delay in range(1, args.max_delay + 1):
                     foot = p + delay * v
                     takeoff = start + n + delay
                     ages = (range(1, args.duration + 1) if args.appear is None
                             else [takeoff - args.appear])
+                    if args.spiral:
+                        ages = [takeoff - hit - args.lag]
                     for age in ages:
-                        if support(p, age - delay, args.duration, args.half) is None:
+                        at_contact = age - delay
+                        if args.spiral:
+                            # The small top can support the player before visible growth.
+                            at_contact = max(1, at_contact)
+                            age = max(1, age)
+                        if support(p, at_contact, args.duration, args.half, args.margin) is None:
                             continue
-                        g = support(foot, age, args.duration, args.half)
+                        g = support(foot, age, args.duration, args.half, args.margin)
                         if g is None:
                             continue
                         for tj in range(45, 196, args.step):
                             path = list(flight(foot, v, g, tj, TJ_FRAMES))
+                            blocked = args.collider.hit(foot, path) if args.collider else -2
+                            if blocked >= 0 and not args.keep_hits:
+                                continue
                             end = path[-1][0]
                             yield (miss(end), fj, hold, name, sj-1, angle,
                                    start+n+delay, start, age, tj, abs(g), abs(inertia(v, g)),
                                    abs(path[0][1]), abs(path[5][1]), end.real, end.imag,
-                                   min(abs(pt - (10126+3019j)) for pt, _ in path[:8]))
+                                   min(abs(pt - (10126+3019j)) for pt, _ in path[:8]),
+                                   hit, sensor, blocked, foot.real, foot.imag,
+                                   v.real, v.imag, g.real, g.imag)
 
 
 TJ_FRAMES = crossing(600, 25, 1, 10, 1000)
-HEADER = 'miss fj_B sj_B seed sj_input sj_angle tj_input turn_from age tj_angle ground inertia speed1 speed6 x z stump_distance'.split()
+HEADER = 'miss fj_B sj_B seed sj_input sj_angle tj_input turn_from age tj_angle ground inertia speed1 speed6 x z stump_distance hit_F sensor wall_tick foot_x foot_z launch_vx launch_vz ground_x ground_z'.split()
 
 
 def rank(row):
@@ -138,6 +174,12 @@ def main():
     parser.add_argument('--duration', type=int, required=True)
     parser.add_argument('--half', type=float, required=True)
     timing = parser.add_mutually_exclusive_group(required=True)
+    timing.add_argument('--spiral', action='store_true')
+    parser.add_argument('--radius', type=float, default=220)
+    parser.add_argument('--lag', type=int, default=5)
+    parser.add_argument('--margin', type=float, default=0.)
+    parser.add_argument('--mesh', type=Path)
+    parser.add_argument('--keep-hits', action='store_true')
     timing.add_argument('--appear', type=int)
     timing.add_argument('--phase-sweep', action='store_true')
     parser.add_argument('--max-delay', type=int, choices=(1, 2, 3), default=1)
@@ -149,13 +191,19 @@ def main():
     parser.add_argument('--top', type=int, default=0)
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
+    if args.radius <= 0 or args.lag < 0 or args.margin < 0:
+        parser.error('invalid contact parameters')
+    args.collider = None
+    if args.mesh:
+        from contact import Stump
+        args.collider = Stump(args.mesh)
     if args.min_stump < 0 or args.top < 0:
         parser.error('min-stump and top must be nonnegative')
     if args.duration < 2 or args.half <= 0 or args.step < 1:
         parser.error('duration >= 2, half > 0, step >= 1')
     if args.max_sj != 1 and not args.free_sj:
         parser.error('--max-sj > 1 requires --free-sj')
-    grid = (r for r in candidates(traces(), args) if r[-1] >= args.min_stump)
+    grid = (r for r in candidates(traces(), args) if r[16] >= args.min_stump)
     rows = heapq.nsmallest(args.top, grid, key=rank) if args.top else sorted(grid, key=rank)
     with args.out.open('w', newline='') as f:
         out = csv.writer(f)

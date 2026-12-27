@@ -2,6 +2,40 @@
 
 2026-12-27。WaterfallWorldHomeStage scenario 5 の `CapAppearTargetStepA` obj1819（10394.47, 600, 3323.40）。転がり → 回転投げ RC → FJ → SJ → 雲から TJ で、CB・Dive を使わず Y=1000 の上段を狙う。**雲から TJ は実測できた。Cloud boost による速度の増加と上段着地は未確認。**
 
+## 回転投げと切り株の接触を計算する（2026-12-27 追試）
+
+[回転投げ](spiral.py)と[地形判定](contact.cpp)を使う。初回は[地形キャッシュの生成](../simulator/README.md)を済ませる。以下のコマンドはこのディレクトリで実行する。
+
+```sh
+make
+mesh=../simulator/.build/course.kclcache
+KFR_MESH="$mesh" python3 -m unittest -q test_cloud
+python3 search.py --spiral --duration 8 --half 200 --margin 20 --mesh "$mesh" --keep-hits --reference --out /tmp/contact.csv
+python3 worker.py --jobs 1 --out /tmp/cpu.csv
+python3 worker.py --screen /tmp/cpu.csv --mesh "$mesh" --out /tmp/screened.csv
+python3 inputs.py /tmp/candidates --grid /tmp/screened.csv --count 10
+```
+
+**実測とモデルの対応**　yuzu でリトライ後にシーンを停止し、1F ずつ進めて画面上の変化と LunaKit の F を記録。白い煙が出る時点と足場が四角く見える時点を区別した。接触そのものの時刻は未計測。小さい雲にも着地できるため、見た目だけで接地可能 F は決まらない。
+
+| 入力 | 帽子の接触予測 hit_F | 煙が見える F の目安 | 四角い足場が見える F の目安 | TJ 入力 |
+|---|---:|---:|---:|---|
+| p154・m417 | 451（本体） | 454 | 459 | 472、展開後 |
+| v135 | 467（尾2） | 469〜470 | 474 | 469、展開前 |
+| p147（照合用） | 459（尾5） | 462 | 467 | 472、直後に失速 |
+
+p147 の TJ 用 B を F469 に早めた試走では F469 で状態断片が `ateCapCa` となり、vY=25 の上昇には移らなかった。FJ・SJ 各 B 1F のまま、Cappy の戻りとジャンプ連鎖の成立も確認する必要がある。
+
+- [Game code 1.0.0] [HackCap::exeThrowSpiral](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L21418-L21638) の2つの目標点と速度上限200、[easeOut](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/lib/al/Library/Math/MathUtil.cpp#L465-L467)、step 9 で有効になる尾5個を使う。尾は前 F のひとつ前のセンサー位置からマリオへ40 u進む。[CapAppearTarget::receiveMsg](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_mapobj.c#L30765-L30801) は CapAttack 受信時に足場の出現を要求する。
+- [推定] 右回転投げに限定。step 0 を RC+10、水平初期角を 90°−入力角、投げの高さを70とした。地形に沿う Cappy の姿勢・壁反応は未実装。合成半径 `--radius 220`、接触から拡大計算までの遅れ `--lag 5`、初期の支持余裕を含む `--margin 20` は実測を説明する仮定で、ゲーム定数ではない。sensor 0 が本体、1〜5 が尾。SJ 中に接触しなかった軌道は除外する。分岐以後の帽子の計算には予測したマリオの位置を使う。
+- [切り株の判定](contact.py) は [KFR の Mesh](../simulator/src/geom.hpp) で Ground000 に対して、TJ 踏切から8F目までマリオの高さ65・105、半径55の球を調べる。wall_tick は最初の接触、−1 は接触なし、−2 は未計算。`--mesh` を付けると接触候補を除き、`--keep-hits` で比較用に残す。接触後の押し戻し、姿勢、脚の支持は未計算。実測の初速から再計算した m417・p154 は2F目、p157 は3F目に接触し、各々その翌Fに実測水平速度が7未満へ落ちた。v 系3本は接触なし。
+- F462 分岐の上記コマンドでは B 各1F の4,557件すべてで切り株接触、v135 の1,271件では接触なし。どちらも上段への投影は0件。下の旧探索値は `--spiral`・`--mesh` を使わない比較用。
+
+### CPU 並列探索
+
+[worker.py](worker.py) は `--free-sj` 相当、RC F417〜420 を含む7走の実測を起点とし、FJ B 1F、SJ B 1〜3F、角度1°刻み。起動時の仮定は上記と同じ。最大64プロセス。1°刻みの64並列設定では7走の進入角を427タスクに分ける。1プロセスのローカル試走は約34秒で395,922軌道。全ての範囲内候補と、同じ踏切・切り株距離25 u幅ごとに最小の miss を残す。4,375件が残り、ローカルの地形判定後は633件。上段の投影内は絞り込み前から0件。距離別に間引くので衝突なしの全件数を表す値ではない。10°刻みで1プロセスと64プロセスを比較し、4,384軌道から選んだ467件の CSV がバイト一致した。
+
+
 ## データ
 
 [yuzu / LunaKit の watch](watch.csv) は10走、F390以降の1,543行。F はレースタイマーと別。今回の起動中のゲーム版は未照合。速度は u/F。位置差には押し戻しなども入るので速度欄と分ける。状態は文字列の断片。m419 F436、p157 F478、v65 F469 は欠測。重複した同値は1件にまとめた。参考動画は含めない。
@@ -31,13 +65,13 @@ python3 -m unittest -q test_cloud
 
 - `--free-sj` は全短押し走の SJ 上昇1F目から始め、重力1.5、初速21で下降時の Y=600 通過を見積もる。上昇中の押し出しを省くので誤差が大きい。`--max-sj` で B 1F から順に延長し、`--reference` のみ長押しの v135 も含める。FJ 長を連続的には探索しない。
 - `--phase-sweep` は TJ 入力時点の仮の経過 F（age）を1から duration まで振る。回転投げの軌道・周期から age を決める処理は未実装。age は操作できないため、同じ入力で異なる予測が出る。TSV 書き出し時は重複を除く。`--max-delay 3` は接地後1〜3Fの踏切を比較する。地上は等速近似。3F待つ試走では旋回で Z 速度の符号が変わったため既定1F。
-- ground は接地点の移動量、inertia は引き継ぐ水平速度の大きさ。speed1・speed6 は TJ 上昇1・6F目の水平速度。miss は下降時の52F目に Y=1000 の4枚の足場のうち最寄りの正方形からどれだけ外れるか（足場座標の最大成分、内側は負）。低い1枚と壁・縁・足の支持は未判定。stump_distance は TJ 最初の8Fで切り株の推定中心（10126, 3019）へ最接近した水平距離。切り株の衝突は未実装。`--min-stump` は距離の下限を指定する粗い除外条件。
+- ground は接地点の移動量、inertia は引き継ぐ水平速度の大きさ。speed1・speed6 は TJ 上昇1・6F目の水平速度。miss は下降時の52F目に Y=1000 の4枚の足場のうち最寄りの正方形からどれだけ外れるか（足場座標の最大成分、内側は負）。低い1枚と壁・縁・足の支持は未判定。stump_distance は TJ 最初の8Fで切り株の推定中心（10126, 3019）へ最接近した水平距離。地形を指定しない場合は切り株の衝突を計算しない。`--min-stump` は距離の下限を指定する粗い除外条件。
 - 範囲内を先にし、各群で B 合計、FJ 保持、miss の順に小さいものを優先。`--top` は出力件数を制限する。固定時刻で3,844件、位相可変で11,594件の支持候補を調べ、範囲内は各0件。3本目の条件で距離制限と件数制限を外すと3,751件中9件が範囲内だが、全て切り株中心まで48〜67 uに入る。到達不能の証明にはならない。
 - [照合テスト](test_cloud.py) で v 系3本の F470 実測位置・速度から F521 までを積分した水平誤差は5.9〜8.3 u。雲での加速や切り株衝突の予測精度は含まない。
 
 ## 物理式と未確認点
 
-[Game code 1.0.0] [CapAppearMapParts::exeAppear](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_mapobj.c#L30383-L30421) は Appear の最大 F と calcNerveRate から一様 scale を0.2〜1に制限する。モデルでは rate を (age−1)/(duration−1) と近似。固定中心から接地点までの水平ベクトルを r とし、行列差から g = r × (次の scale / 今の scale − 1) とした。足先の代わりにマリオの水平位置を使う。展開時の接触順・縁・移動床による接地中の移送は未再現。
+[Game code 1.0.0] [CapAppearMapParts::exeAppear](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/re/ghidra100/re100_mapobj.c#L30383-L30421) は Appear の最大 F と calcNerveRate から一様 scale を0.2〜1に制限する。[calcNerveRate](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/a3c56f1/research/OdysseyDecomp/lib/al/Library/Nerve/NerveUtil.cpp#L98-L101) の正規化に合わせ、rate を (age−1)/(duration−1) とする。固定中心から接地点までの水平ベクトルを r とし、行列差から g = r × (次の scale / 今の scale − 1) とした。足先の代わりにマリオの水平位置を使う。展開時の接触順・縁・移動床による接地中の移送は未再現。
 
 [rs::calcJumpInertia](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L10635-L10730) と [空中速度設定](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/618613e/research/re/ghidra100/re100_all.c#L115-L170) に従い、水平速度3以上では g に 0.7 × max(0, cos α) を掛ける。α は移動方向と g のなす角。初速上限24、軸別上限 max(v0, min(30, 14 + |inertia|))。数値は PlayerConst の既定値で RomFS の実値との一致は未確認。TJ は初速25、10F維持後に毎F 1減速。上昇中に切り株で減速すると自由飛行の予測は成立しない。
 
