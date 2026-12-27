@@ -14,7 +14,7 @@
 
 using namespace smo;
 
-struct Output { Score score; long long frames; };
+struct Output { Score score; long long frames; bool done; };
 
 #ifdef __CUDACC__
 static void require(cudaError_t error) {
@@ -28,13 +28,19 @@ template<class T> static T* allocate(size_t n) {
     require(cudaMalloc(&p,n*sizeof(T)));
     return p;
 }
-__global__ void launch(Task t, Experiment* scratch, Output* out, Segment* result, int count, int rounds, unsigned seed, Score* history, bool sample) {
+__global__ void launch(Task t, Experiment* scratch, Output* out, Segment* result, int count, int rounds, unsigned seed, Score* history, bool sample, bool fresh) {
     const int i = blockIdx.x*blockDim.x + threadIdx.x;
-    if (i >= count) return;
-    Experiment& e = *new (scratch+i) Experiment;
-    e.history = history;
+    if (i >= count || (!fresh && out[i].done)) return;
+    Experiment& e = fresh ? *new (scratch+i) Experiment : scratch[i];
     Segment* best = result + i*t.count;
-    out[i].score = sample ? e.sample(t,best,rounds,seed+i) : e.search(t,best+count*t.count,best,rounds,seed+i,false);
+    Segment* gene = best + count*t.count;
+    if (fresh) {
+        e.history = history;
+        if (sample) e.prepare(t,best,rounds,seed+i);
+        else e.start(t,gene,best,rounds,seed+i,seed+i/64);
+    }
+    out[i].done = sample ? !e.play(t,best) : !e.advance(t,gene,best,rounds,false);
+    out[i].score = sample ? e.state.score : e.result;
     out[i].frames = e.frames;
 }
 #endif
@@ -115,9 +121,13 @@ int main(int argc, char** argv) {
         auto* d = allocate<Output>(count);
         auto* g = allocate<Segment>(2*result.size());
         Score* log = same ? allocate<Score>(length) : nullptr;
-        launch<<<(count+63)/64,64>>>(gpu,allocate<Experiment>(count),d,g,count,rounds,seed,log,sample);
-        require(cudaGetLastError());
-        require(cudaMemcpy(out.data(),d,count*sizeof(Output),cudaMemcpyDeviceToHost));
+        auto* scratch = allocate<Experiment>(count);
+        for (bool fresh = true, running = true; running; fresh = false) {
+            launch<<<(count+63)/64,64>>>(gpu,scratch,d,g,count,rounds,seed,log,sample,fresh);
+            require(cudaGetLastError());
+            require(cudaMemcpy(out.data(),d,count*sizeof(Output),cudaMemcpyDeviceToHost));
+            running = std::any_of(out.begin(),out.end(),[](const Output& o) { return !o.done; });
+        }
         if (same) require(cudaMemcpy(history.data(),log,length*sizeof(Score),cudaMemcpyDeviceToHost));
         require(cudaMemcpy(result.data(),g,result.size()*sizeof(Segment),cudaMemcpyDeviceToHost));
     } else
@@ -133,7 +143,7 @@ int main(int argc, char** argv) {
             std::vector<Segment> gene(size);
             for (int i = k; i < count; i+=workers) {
                 out[i].score = sample ? e->sample(t,gene.data(),rounds,seed+i)
-                                      : e->search(t,gene.data(),result.data()+size_t(i)*size,rounds,seed+i,trace);
+                                      : e->search(t,gene.data(),result.data()+size_t(i)*size,rounds,seed+i,seed+i/64,trace);
                 out[i].frames = e->frames;
             }
         });

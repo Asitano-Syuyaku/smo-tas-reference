@@ -146,6 +146,8 @@ python3 -m tools.smo_physics.find search "$T/find" "$T/map.bin" 12 30 7 > "$T/be
 
 [find](native/find.hpp) はTSV中の同じ入力が続く区間をまとめる。末尾の引数は探索本数、各探索の変更回数、乱数のseed。区間の長さを変え、スティックとボタン・振りの組を元のTSVから別々に選ぶ。共通の前半は探索ごとに保存し、最良候補は最初から再計算する。`stage` が分母に達したときだけゴール成立。GPU版は `nvcc -O3 -std=c++17 -fmad=false -Werror cross-execution-space-call "$D/native/find.cu" -o "$T/gpu"` でビルドし、`"$T/gpu" "$T/map.bin" same` で各Fの位置と速度をCPUと比較する。計算を速くするときは、変更前後（またはCPUとGPU）で `"$T/find" "$T/map.bin" sample 4000 4 9` を流し、出力を `diff` で比べる。元の入力に4か所の変更を加えた4,000本を、途中で失敗するものも含めて最初から計算し、終了F・理由・全Fの位置と速度のハッシュを1行ずつ出す。
 
+T4（2026-12-28）では、`sample 4096 4 77` の全行がCPUと一致した（滝の国、失われた国とも違い0行）。`search 256 10 5` の最良の出力も両コースで一致。GPUの探索は、64本ごとに再開点を共有し、1回の起動で全員が候補を1つずつ計算する。候補ごとにばらばらに進めると、同じ本数で約4分の1の速さになる。速さは滝の国 2,048本で毎秒33万F、8,192本で46万F、失われた国 8,192本で102万F。
+
 失われた国では `C=$D/examples/course_lost.json` と `I=research/tree-triple/tt_goal_1683.tsv` に替える。MarioとCappyはそれぞれの位置から地形の範囲を選ぶ。いずれかの判定が範囲を外れたり、三角形のリストがあふれたりした候補は棄却する。以前の地形ファイルと入力表は `prepare` から作り直す。
 
 [12走の照合](sim_check.py) は `python3 -m tools.smo_physics.sim_check` で実行する。表の `samples` はMarioの位置・速度を比較できたFの数。実測の欠損と、[従来の照合](route_check.py)で読み取り誤りと確認された1681のF425・F469を除く。ゴールの `capture` が有効な場合は、センサーが入った次の更新で移動後に速度を0にする。
