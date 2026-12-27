@@ -243,11 +243,13 @@ class CloudTests(unittest.TestCase):
     def test_search_failures(self):
         """Candidates of the search that failed in the game, for reasons the model then learned. find778: Cappy slides
         over an edge before he stops, and Mario bounces off him out of a dive that has only just been chosen.
-        find2: a bounce out of the rising throw, on the frame the ground pound is chosen, and a bonk at the end."""
+        find2: a bounce out of the rising throw, on the frame the ground pound is chosen, and a bonk at the end.
+        findab: B pressed as A is released just after a wall kick is a new press, and gives a Cap Catch Pop."""
         from .course import Course
 
         race = Course(EXAMPLES / "course_cascade.json")
-        for name, action in (("find778", "CapBounce"), ("find2", "Damage")):
+        for name, action, error in (("find778", "CapBounce", .001), ("find2", "Damage", .001),
+                                    ("findab", "CapCatchPop", .012)):
             with self.subTest(name=name):
                 lines = (EXAMPLES / f"blind/{name}.tsv").read_text().splitlines()
                 watch = read_trace(EXAMPLES / "blind/watch.csv", 299, 800, name)
@@ -257,7 +259,7 @@ class CloudTests(unittest.TestCase):
                 self.assertIn(ACTIONS.index(action), [int(m[6]) for m in states])
                 for f, row in watch.items():
                     for x, k in zip(states[f-race.frame-1], ("x", "y", "z", "vx", "vy", "vz")):
-                        self.assertAlmostEqual(x, row[k], delta=.001, msg=f"F{f} {k}")
+                        self.assertAlmostEqual(x, row[k], delta=error, msg=f"F{f} {k}")
                 if name == "find778":
                     # One update ahead of the player: over the edge on F708, stopped on F709.
                     for f, cap in ((708, (5388.6719, 1826.4287, -1464.7637)), (709, (5385.3066, 1827.2211, -1492.699))):

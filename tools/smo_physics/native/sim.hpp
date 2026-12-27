@@ -160,7 +160,8 @@ struct Sim {
         const int edge = in.keys & ~keys;
         const bool jump = (in.keys & Controller::Jump), down = (in.keys & Controller::Squat);
         const bool held = in.keys & Controller::Throw, press = edge & Controller::Throw;
-        const bool tap = jump && !(keys & Controller::Jump);
+        const bool tap = edge & Controller::Jump;  // B pressed as A is released counts
+        if (tap) m.jumpHeld = false;
         const bool roll = m.action == Action::Roll;
         const bool shake = (roll || (m.action == Action::Dive && m.landed && down)) && (in.motion || press);
         const Pad pad{in.stick,jump,shake};
