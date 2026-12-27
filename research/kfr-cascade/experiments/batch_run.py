@@ -24,7 +24,11 @@ for tsv in map(Path,sys.argv[2:]):
     try:
         for k,o in zip('favsxyzuw',[436,760,752,792,736,740,744,748,756]):
             call('yuzu_watch_add',id='qt'+k,address=hex(base+o),type={'f':'u32','s':'u64'}.get(k,'f32'));ids.append('qt'+k)
-        n=call('yuzu_watch_read',limit=1)['next']
+        # 以前の試走の watch 履歴を今回のフレームで上書きして混ぜない。
+        page=call('yuzu_watch_read',limit=4096)
+        while len(page['samples']) == 4096:
+            page=call('yuzu_watch_read',since=page['next'],limit=4096)
+        n=page['next']
         call('yuzu_lunakit_start');time.sleep(1)
         for i in range(600):
             z=call('yuzu_lunakit_status')
@@ -37,6 +41,9 @@ for tsv in map(Path,sys.argv[2:]):
             n=r['next']
     finally:
         for k in ids:call('yuzu_watch_remove',id=k)
+    if os.environ.get('KFR_RAW_WATCH') == '1':
+        with (out/(tsv.stem+'.raw')).open('w') as log:
+            json.dump([(x['frame'],x['values']) for x in samples if 'qtf' in x['values']],log)
     t={}
     for x in samples:
         v=x['values']

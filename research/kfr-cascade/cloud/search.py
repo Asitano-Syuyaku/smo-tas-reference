@@ -1,0 +1,169 @@
+"""Offline Cascade cloud TJ screening. Complex numbers represent X + iZ."""
+import argparse
+import cmath
+import csv
+import math
+import heapq
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CLOUD = complex(10394.47, 3323.40)
+TARGETS = (8555.05+1837.87j, 8909.54+2050.61j, 9157.03+1732.41j, 9050.97+1343.50j)
+
+
+def traces():
+    runs = {}
+    with (HERE / 'watch.csv').open() as f:
+        for r in csv.DictReader(f):
+            p = complex(float(r['x']), float(r['z']))
+            v = complex(float(r['vx']), float(r['vz']))
+            runs.setdefault(r['run'], {})[int(r['frame'])] = (p, float(r['y']), v, float(r['vy']))
+    return runs
+
+
+def stick(angle):
+    return cmath.rect(1, -math.radians(angle))
+
+
+def inertia(v, ground):
+    rate = .7
+    if abs(v) >= 3 and ground:
+        rate *= max(0, (ground / v).real / abs(ground / v))
+    return ground * rate
+
+
+def scale(age, duration):
+    # Assumed linear calcNerveRate(step, 1, maxFrame).
+    return min(1., max(.2, (age - 1) / (duration - 1)))
+
+
+def support(p, age, duration, half):
+    if age < 1:
+        return None
+    old = scale(age, duration)
+    local = (p - CLOUD) * stick(45)
+    if max(abs(local.real), abs(local.imag)) > half * old:
+        return None
+    return (p - CLOUD) * (scale(age + 1, duration) / old - 1)
+
+
+def flight(p, v, ground, angle, steps):
+    axis = v / abs(v)
+    h = min(24., abs(v))
+    boost = inertia(v, ground)
+    cap = max(h, min(30., 14 + abs(boost)))
+    u = h + boost / axis
+    a = stick(angle) / axis
+    for _ in range(steps):
+        rate = .5 if u.real * a.real >= 0 else 1.
+        x = max(-cap, min(cap, u.real + rate * a.real))
+        z = max(-cap, min(cap, u.imag + .3 * a.imag))
+        u = complex(x, z)
+        p += axis * u
+        yield p, axis * u
+
+
+def miss(p):
+    # L-infinity distance to a 45-degree rotated 400 x 400 top.
+    return min(max(abs(q.real), abs(q.imag)) - 200
+               for q in ((p - center) * stick(45) for center in TARGETS))
+
+
+def crossing(y, power, gravity, held, floor):
+    for n in range(1, 100):
+        vy = max(-35., power - gravity * max(0, n - held))
+        y += vy
+        if vy < 0 and y <= floor:
+            return n
+    raise ValueError("no descending crossing")
+
+
+def candidates(runs, args):
+    # Retain observed FJ and first SJ tick. Use only measured 1F FJ starts
+    # unless the longer reference is explicitly requested.
+    for name, rows in runs.items():
+        if name.startswith('v') and (name != 'v135' or not args.reference):
+            continue
+        fj = 11 if name.startswith('v') else 1
+        sj = next(f for f, r in rows.items() if f > 440 and r[3] == 21)
+        pos, y, velocity, _ = rows[sj]
+        for hold in range(1, args.max_sj + 1):
+            n = crossing(y - 21, 21, 1.5, hold, 600)
+            if not args.free_sj:
+                if name not in ('m417', 'p154', 'p157', 'v135'):
+                    continue
+                # Begin after the observed upward correction and lateral push.
+                hold = 3 if fj == 11 else 1
+                start = 462
+                pos, y, velocity, _ = rows[start]
+                n = (468 if fj == 11 else 471) - start
+            else:
+                start = sj
+                n -= 1
+            for angle in range(30, 271, args.step):
+                # The first SJ tick is already in the measurement.
+                p, v = list(flight(pos, velocity, 0j, angle, n))[-1]
+                for delay in range(1, args.max_delay + 1):
+                    foot = p + delay * v
+                    takeoff = start + n + delay
+                    ages = (range(1, args.duration + 1) if args.appear is None
+                            else [takeoff - args.appear])
+                    for age in ages:
+                        if support(p, age - delay, args.duration, args.half) is None:
+                            continue
+                        g = support(foot, age, args.duration, args.half)
+                        if g is None:
+                            continue
+                        for tj in range(45, 196, args.step):
+                            path = list(flight(foot, v, g, tj, TJ_FRAMES))
+                            end = path[-1][0]
+                            yield (miss(end), fj, hold, name, sj-1, angle,
+                                   start+n+delay, start, age, tj, abs(g), abs(inertia(v, g)),
+                                   abs(path[0][1]), abs(path[5][1]), end.real, end.imag,
+                                   min(abs(pt - (10126+3019j)) for pt, _ in path[:8]))
+
+
+TJ_FRAMES = crossing(600, 25, 1, 10, 1000)
+HEADER = 'miss fj_B sj_B seed sj_input sj_angle tj_input turn_from age tj_angle ground inertia speed1 speed6 x z stump_distance'.split()
+
+
+def rank(row):
+    # Prefer the shortest holds among geometrically reachable candidates.
+    gap, fj, sj = row[:3]
+    return (gap > 0, fj + sj, fj, gap, -row[13])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--duration', type=int, required=True)
+    parser.add_argument('--half', type=float, required=True)
+    timing = parser.add_mutually_exclusive_group(required=True)
+    timing.add_argument('--appear', type=int)
+    timing.add_argument('--phase-sweep', action='store_true')
+    parser.add_argument('--max-delay', type=int, choices=(1, 2, 3), default=1)
+    parser.add_argument('--step', type=int, default=5)
+    parser.add_argument('--max-sj', type=int, choices=range(1, 11), default=1)
+    parser.add_argument('--free-sj', action='store_true')
+    parser.add_argument('--reference', action='store_true')
+    parser.add_argument('--min-stump', type=float, default=0.)
+    parser.add_argument('--top', type=int, default=0)
+    parser.add_argument('--out', type=Path, required=True)
+    args = parser.parse_args()
+    if args.min_stump < 0 or args.top < 0:
+        parser.error('min-stump and top must be nonnegative')
+    if args.duration < 2 or args.half <= 0 or args.step < 1:
+        parser.error('duration >= 2, half > 0, step >= 1')
+    if args.max_sj != 1 and not args.free_sj:
+        parser.error('--max-sj > 1 requires --free-sj')
+    grid = (r for r in candidates(traces(), args) if r[-1] >= args.min_stump)
+    rows = heapq.nsmallest(args.top, grid, key=rank) if args.top else sorted(grid, key=rank)
+    with args.out.open('w', newline='') as f:
+        out = csv.writer(f)
+        out.writerow(HEADER)
+        for row in rows:
+            out.writerow([round(x, 4) if isinstance(x, float) else x for x in row])
+    print(f'{len(rows)} retained, {sum(r[0] <= 0 for r in rows)} projected inside')
+
+
+if __name__ == '__main__':
+    main()

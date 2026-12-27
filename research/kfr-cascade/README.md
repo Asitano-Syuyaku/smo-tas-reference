@@ -6,6 +6,7 @@
 
 | 調べたいこと | 読む資料 |
 |---|---|
+| 切り株手前の雲を使う回転投げ RC → TJ、B 最短入力、慣性の探索 | [Cloud boost の試走データと区間モデル](cloud/README.md) |
 | 2 段＋Dive と 3 段＋QT の差、Jumpfire 位置、B 保持、岩の縁 | [10.31 の実測と進路比較](jumpfire-to-rock.md) |
 | 坂で速度を保つ振り、QT 初速、空中 133° で岩に乗る条件 | [連続振りと角度の探索](roll-grid.md) |
 | 右 UT の成立確認、F525 の QT が通しで遅くなる理由 | [最新の試走](results/dec21/README.md) |
@@ -25,7 +26,6 @@
 
 以下は保存した試走と初期の地形探索の再現手順。入力だけの軌道計算には [C++ の手順](simulator/README.md) を使う。
 
-リポジトリのルートで Python 3.11 以降、NumPy 1.26.4、bash を使用。オフラインで動く。yuzu、GPU は不要。
 
 ```sh
 python3 research/kfr-cascade/results/dec21/check.py
@@ -126,16 +126,12 @@ F615 に左振りで RC。F616 は B + ls(132.5)、F617 は ls(42.5)、F618〜67
 2. **接触の継続**　Python 版は上昇中の接地を仮定し、成功 3 本に加え失敗 3 本も拾った。C++ 版では 30 u 刻みの掃引、姿勢補間、接地支持、押し戻し後の再判定、連続接地と Run 遷移を実装した。[前脚の 20 u 境界](simulator/src/jumpfire-notes.md) は未解決。
 3. **TJ**　初期の左岩探索は右岩の Run から外挿した。`--measured` は SJ 1F 目の速度、`--v19` は v19 の TJ 速度と Facing を使う。v19 自身や分岐前の同じ軌道を独立の検証例に数えない。
 4. **QT Roll**　初期の TSV 生成は QT 付近が v19 固定。[平地モデル](../qt-roll/route.py) と [実測](../qt-roll/README.md) は 1.0.0 が中心。1.3.0 での弱入力・旋回・斜面の結果は [坂の試走](roll-grid.md) を参照。
-5. **本番検証**　最終判定は yuzu / LunaKit の再生で行う。保存済み入力と比較し、未検証の候補で動作中のスクリプトを置き換えない。
 
 ## 実装と資料の所在
 
-- [OdysseyDecomp 保存版](https://github.com/Asitano-Syuyaku/Lunakit-private/tree/a3c56f170dc1a642e23fc5445960f7a8618743f6/research/OdysseyDecomp) と [未マージPR 14件・作業枝2件](https://github.com/Asitano-Syuyaku/Lunakit-private/tree/a3c56f170dc1a642e23fc5445960f7a8618743f6/research/OdysseyDecomp-prs) は非公開の Lunakit にある。公開元は [本体](https://github.com/MonsterDruide1/OdysseyDecomp/tree/696db2f)、[Jump](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1327)、[Collision](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1404)、[Run関連](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1205)、[Collider](https://github.com/MonsterDruide1/OdysseyDecomp/tree/c4e882f9c7691f13a9b1de0a63087c31a2d78125)。保存版は参照用。未マージ箇所の一致は保証されない。資料は [MASTER](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md) §13、§15.2、§20.9 と [RE手順](../re-todo.md)。
 - [VC探索](vc/Sweep.java) は [公開Vector Calculator](https://github.com/xiivler/vector-calculator/tree/0fa6d00b850138378597e3ff4dccd3723caf7008) の Triple Jump で水平24・B 8F、入力角2区間を各−90°〜90°、0.5°刻みで列挙する。横移動0.1u単位で終速最大を保存。表の列は F数、角1、角2、切替F、前進、横移動、終速。展開先の pub に保存済み。[518F](vc/rank.py) と [519F](vc/rank519.py) の比較は展開先 pub を作業ディレクトリにして実行する。衝突は含まない。
-- [ビルド](vc/build.sh) は上記の VC clone を引数に取り、JDK 25、Maven キャッシュの Lombok と Jakarta XML Bind API を使う。
 - [試作一式](experiments/) は開発途中の補助スクリプト。オフライン解析は `unpack.py` に `--romfs "$r"` を追加し、展開先に experiments の Python と [finalgrid.csv](results/finalgrid.csv) をコピー、PYTHONPATH に tools/romfs の絶対パスを入れ、展開先で [validate.py](experiments/validate.py) を実行する。ログの探索順で重複の代表名は変わりうる。末尾の Run 延長試験は地面の支持を無視した到達距離の目安。
-- **yuzuに接続する試作に注意**　[watch](experiments/qtwatch.py)、[通し計測](experiments/racewatch.py)、[連続試走](experiments/scan.py)、[復元](experiments/finalcheck.py) などはローカルの yuzu MCP 用 control / lunakit、TSV-TAS-2-GUI に依存する。再生、速度、watch、作業ファイル、yuzu の STAS を変更する。接続なしの開発は上の verify.sh だけでよい。保存先は KFR_STAS（ファイル）と KFR_SCRIPTS（親ディレクトリ）で指定する。試走時は専用のコピーで使用し、元の入力と録画を保つ。配布物には本体、MOD、認証情報、解析バイナリ、動画、RomFS は含めていない。
-- [一括試走](experiments/batch_run.py) は `KFR_YUZU_SERVER` に yuzu-mcp の server.py、`KFR_TSV_TAS` に tsv-tas.py、`KFR_SCRIPTS` に SD の smo/tas/scripts を指定して使う。`python3 experiments/batch_run.py OUTDIR a.tsv b.tsv` で各走の watch を JSON に保存する。試走時は kfr_qt.stas を上書きする。[VC 連携](experiments/landingvc.py) は `KFR_VC_JAR` に vector-calculator.jar を指定する。
+- **yuzuに接続する試作に注意**　[watch](experiments/qtwatch.py)、[通し計測](experiments/racewatch.py)、[連続試走](experiments/scan.py)、[復元](experiments/finalcheck.py) などはローカルの yuzu MCP 用 control / lunakit、TSV-TAS-2-GUI に依存する。再生、速度、watch、作業ファイル、yuzu の STAS を変更する。接続なしの開発は上の verify.sh だけでよい。元環境固有の保存先は KFR_STAS（ファイル）と KFR_SCRIPTS（親ディレクトリ）に置換した。試走時は専用のコピーで使用し、元の入力と録画を保つ。配布物には本体、MOD、認証情報、解析バイナリ、動画、RomFS は含めていない。
 
 ## TSV の生成例
 
