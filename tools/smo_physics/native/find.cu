@@ -28,13 +28,13 @@ template<class T> static T* allocate(size_t n) {
     require(cudaMalloc(&p,n*sizeof(T)));
     return p;
 }
-__global__ void launch(Task t, Experiment* scratch, Output* out, Segment* result, int count, int rounds, unsigned seed, Score* history) {
+__global__ void launch(Task t, Experiment* scratch, Output* out, Segment* result, int count, int rounds, unsigned seed, Score* history, bool sample) {
     const int i = blockIdx.x*blockDim.x + threadIdx.x;
     if (i >= count) return;
     Experiment& e = *new (scratch+i) Experiment;
     e.history = history;
     Segment* best = result + i*t.count;
-    out[i].score = e.search(t,best+count*t.count,best,rounds,seed+i,false);
+    out[i].score = sample ? e.sample(t,best,rounds,seed+i) : e.search(t,best+count*t.count,best,rounds,seed+i,false);
     out[i].frames = e.frames;
 }
 #endif
@@ -42,7 +42,7 @@ __global__ void launch(Task t, Experiment* scratch, Output* out, Segment* result
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const std::string mode = argv[2];
-    const bool search = mode == "search", same = mode == "same", trace = mode == "trace";
+    const bool sample = mode == "sample", search = mode == "search" || sample, same = mode == "same", trace = mode == "trace";
     if (!search && !same && !trace && mode != "check") return 2;
     if (search && argc != 6) return 2;
     const int count = search ? std::atoi(argv[3]) : 1;
@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
         auto* d = allocate<Output>(count);
         auto* g = allocate<Segment>(2*result.size());
         Score* log = same ? allocate<Score>(length) : nullptr;
-        launch<<<(count+63)/64,64>>>(gpu,allocate<Experiment>(count),d,g,count,rounds,seed,log);
+        launch<<<(count+63)/64,64>>>(gpu,allocate<Experiment>(count),d,g,count,rounds,seed,log,sample);
         require(cudaGetLastError());
         require(cudaMemcpy(out.data(),d,count*sizeof(Output),cudaMemcpyDeviceToHost));
         if (same) require(cudaMemcpy(history.data(),log,length*sizeof(Score),cudaMemcpyDeviceToHost));
@@ -132,13 +132,26 @@ int main(int argc, char** argv) {
             auto e = std::make_unique<Experiment>();
             std::vector<Segment> gene(size);
             for (int i = k; i < count; i+=workers) {
-                out[i].score = e->search(t,gene.data(),result.data()+size_t(i)*size,rounds,seed+i,trace);
+                out[i].score = sample ? e->sample(t,gene.data(),rounds,seed+i)
+                                      : e->search(t,gene.data(),result.data()+size_t(i)*size,rounds,seed+i,trace);
                 out[i].frames = e->frames;
             }
         });
         for (auto& thread : threads) thread.join();
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+    if (sample) {
+        // Every candidate, the failed ones too: compare the lines of two builds with diff.
+        long long total = 0;
+        for (int i = 0; i < count; ++i) {
+            const Score& s = out[i].score;
+            total += out[i].frames;
+            std::printf("%d F%d stage %d reason %d cap %d cost %.9g at %.9g %.9g %.9g hash %08x\n",
+                        i,s.frame,s.stage,s.reason,s.capIssue,s.cost,s.p.x,s.p.y,s.p.z,s.hash);
+        }
+        std::fprintf(stderr,"%d candidates %lld frames %.3fs %.0f F/s\n",count,total,seconds,total/seconds);
+        return 0;
+    }
     const int best = int(std::min_element(out.begin(),out.end(),[](const Output& a,const Output& b) {
         return a.score.cost < b.score.cost;
     })-out.begin());

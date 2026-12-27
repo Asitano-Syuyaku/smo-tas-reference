@@ -113,6 +113,29 @@ struct Experiment {
         return state.score;
     }
 
+    SMO_HD void change(const Task& t, Segment& s) {
+        const int src = int(next()%t.count);
+        switch (next()%3) {
+            case 0: s.duration += s.duration == 1 || next()%2 ? 1 : -1; break;
+            case 1: s.stick = src; break;
+            default: s.buttons = src; break;
+        }
+    }
+
+    /// The original with a few changes, from the start. Most of these fail somewhere, which is the point.
+    SMO_HD Score sample(const Task& t, Segment* gene, int changes, uint32_t seed) {
+        frames = 0;
+        random = (seed+1)*2654435761u | 1;
+        for (int i = 0; i < 8; ++i) next();
+        for (int i = 0; i < t.count; ++i) gene[i] = t.original[i];
+        for (int i = 0; i < changes; ++i) {
+            const int j = int(next()%t.count);
+            change(t,gene[j]);
+        }
+        at = t.count;
+        return run(t,gene,true,false);
+    }
+
     SMO_HD Score search(const Task& t, Segment* gene, Segment* best, int rounds, uint32_t seed, bool trace) {
         frames = 0;
         random = seed ? seed : 1;
@@ -124,12 +147,7 @@ struct Experiment {
             const int j = at + int(next()%(t.count-at));
             Segment& s = gene[j];
             const Segment before = s;
-            const int src = int(next()%t.count);
-            switch (next()%3) {
-                case 0: s.duration += s.duration == 1 || next()%2 ? 1 : -1; break;
-                case 1: s.stick = src; break;
-                default: s.buttons = src; break;
-            }
+            change(t,s);
             const Score candidate = run(t,gene,false,false);
             const float heat = 10.f*(1.f-float(r)/rounds);
             const float u = float(next() >> 8)*(1.f/16777216);
