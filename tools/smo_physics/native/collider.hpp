@@ -319,7 +319,8 @@ public:
     }
 
     /// First triangle on the way along a vector. Without the octree only those kept by the last collide().
-    SMO_HD bool arrow(Surroundings around, V3 from, V3 along, V3& normal) const {
+    /// at: how far along it was, 0 to 1.
+    SMO_HD bool arrow(Surroundings around, V3 from, V3 along, V3& normal, float* at = nullptr) const {
         float best = 2;
         for (int i = 0; i < around.count; ++i) {
             const Part& part = around.parts[i];
@@ -341,6 +342,7 @@ public:
         }
         if (best > 1) return false;
         normalize(normal);
+        if (at) *at = best;
         return true;
     }
 

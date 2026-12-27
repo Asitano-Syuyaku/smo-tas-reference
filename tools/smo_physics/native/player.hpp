@@ -26,11 +26,11 @@ SMO_HD inline V2 stickAngle(double degrees, double radius = 1) {
 }
 
 /// CapBounce: off Cappy out of a dive. CatchBounce: the normal one, off Cappy out of anything else. Vault: off Cappy out of a roll. Still: start of a ground pound.
-enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall, CapBounce, Vault, GroundPoundJump, Dive, Still, Run, Roll, SpinGround, CatchBounce, WallSlide, WallJump };
+enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall, CapBounce, Vault, GroundPoundJump, Dive, Still, Run, Roll, SpinGround, CatchBounce, WallSlide, WallJump, CapCatchPop, Damage };
 struct Profile { float gravity; int extend; };
 SMO_HD inline Profile profile(Action a) {
     constexpr Profile table[] = {{1.5f, 10}, {1.5f, 10}, {1.f, 10}, {1.3f, 10}, {.4f, 0}, {.3f, 0}, {1.5f, 0},
-                                 {1.f, 0}, {1.f, 0}, {1.5f, 0}, {2.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {1.f, 0}, {0.f, 0}, {.95f, 0}};
+                                 {1.f, 0}, {1.f, 0}, {1.5f, 0}, {2.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {1.f, 0}, {0.f, 0}, {.95f, 0}, {.8f, 0}, {.95f, 0}};
     return table[int(a)];
 }
 
@@ -379,8 +379,15 @@ struct Player {
             cap = 20;
             return;
         }
+        if (a == Action::Damage) {
+            // Dive bonk, neutral input. The first update has no gravity.
+            const V2 back = unit(V2{v.x,v.z}) * -2.f;
+            v = {back.x,12,back.z};
+            return;
+        }
         const V3 v0 = v;
-        const int kind = a == Action::CatchBounce ? 10 : a == Action::WallJump ? 11 : int(a);
+        if (a == Action::CapCatchPop) strength = 10;
+        const int kind = a == Action::CapCatchPop ? int(Action::CT) : a == Action::CatchBounce ? 10 : a == Action::WallJump ? 11 : int(a);
         if (strength < 0) {
             constexpr float fixed[] = {0, 0, 0, 22, 20, 6, 0, 22, 32, 40, 25, 23};
             strength = a <= Action::TJ ? jumpPower(a, v0, normal) : a == Action::Fall ? v0.y : fixed[kind];
@@ -460,6 +467,13 @@ struct Player {
         }
     }
 
+    // PlayerJudgeWallHitDown on ordinary walls (MASTER 3.10).
+    SMO_HD bool diveBonk() const {
+        if (body.wall.depth < 0 || body.ground.depth >= 0) return false;
+        const V3 n = body.wall.normal, f = pose.level();
+        return dot(unit(V2{n.x,n.z}),unit(V2{f.x,f.z})) <= -.57357644f;
+    }
+
     /// Advance one frame. Returns false once the segment has ended by landing.
     /// change: 0, or the action that replaces the current one, plus 1.
     /// small: the shapes of a roll.
@@ -514,7 +528,7 @@ struct Player {
             }
             begin(nextAction, control);
         } else if (action == Action::CT && age == 24) start(Action::Fall);
-        if (action != Action::WallSlide) {
+        if (action != Action::WallSlide && action != Action::CapCatchPop && action != Action::Damage) {
             // The locked kick retains its speed on contact until the slide starts.
             if (body.wall.depth >= 0 && !(action == Action::WallJump && lock)) wallHit(support(parts, body.wall));
             if (body.ceiling.depth >= 0) v.y = 0, extending = false;
@@ -530,6 +544,7 @@ struct Player {
         }
         if (action != Action::WallSlide && !fresh) accelerate(pad);
         fresh = false;
+        ledge = slides && !takeoff && mayGrab(pad, around, solver);
         if (slides && action != Action::WallSlide && action <= Action::WallJump && action != Action::Dive && action != Action::Still
             && !takeoff && wallKeep(pad, around, solver)) slideStart();
         const float h = length(V2{v.x, v.z});
@@ -552,6 +567,9 @@ struct Player {
 
     SMO_HD float speed() const { return length(V2{v.x, v.z}); }
 
+    // The ledge conditions of the game that can be told apart cheaply hold. Mario may hang on the ledge.
+    bool ledge = false;
+
     // Wall slide: the wall's normal, the one the speed is split by, the speed along the wall.
     bool slides = false;  // slide by itself where the game does
     int lock = 0;         // PlayerActionAirMoveControl: frames that ignore the stick
@@ -572,6 +590,39 @@ struct Player {
         const bool square = c <= .087155744f;
         const float t = least(1.f, most(-1.f, ((square ? 1000.f : 750.f) - away) / (square ? 500.f : 750.f)));
         return !(d.y > (t - 1) * 750);
+    }
+
+    /// The edge test shared by rs::findWallCatchPos and findWallCatchPosWallHit, without its checks for free
+    /// space. So it also answers yes for some ledges that the game rejects, never the other way round.
+    SMO_HD bool edge(V3 dir, V3 at, V3 n, Surroundings around, const Collider& solver) const {
+        if (-dot(dir, n) < .5f) return false;
+        const V3 in = unit(V3{-n.x, 0, -n.z});
+        const float top = least(at.y, p.y) + 120, reach = top - at.y + 3;
+        if (reach <= 0) return false;
+        for (float depth : {5.f, 2.5f}) {
+            const V3 from{at.x + in.x * depth, top, at.z + in.z * depth};
+            V3 floor;
+            if (solver.arrow(around, from, {0, -reach, 0}, floor) && floor.y >= .7313537f) return true;
+        }
+        return false;
+    }
+
+    /// PlayerJudgeWallCatch, and PlayerJudgeWallCatchInputDir in a fall.
+    SMO_HD bool mayGrab(const Pad& pad, Surroundings around, const Collider& solver) const {
+        if (body.size == 0) return false;  // the solver has not collected any triangles yet
+        if (body.ground.depth >= 0 || !(v.y < 0) || action > Action::WallJump || action == Action::Dive
+            || action == Action::Still || action == Action::Run || action == Action::Roll || action == Action::SpinGround) return false;
+        const bool touch = body.wall.depth >= 0;
+        if (touch && edge(pose.front(), body.wallPoint, body.wall.normal, around, solver)) return true;
+        if (action != Action::Fall) return false;
+        V3 dir{pad.control.x, 0, pad.control.z}, n;
+        if (nearZero(dir)) dir = touch ? body.wall.normal * -1.f : pose.front() * -1.f;
+        dir.y = 0;
+        if (nearZero(dir)) return false;
+        dir = unit(dir);
+        float rate;
+        if (!solver.arrow(around, p, dir * 75.f, n, &rate) || std::fabs(n.y) >= .34202015f) return false;
+        return edge(dir, p + dir * (75.f * rate), n, around, solver);
     }
 
     /// The rotation whose front is front and whose up is nearest to up.
@@ -1273,6 +1324,10 @@ private:
     }
 
     SMO_HD void accelerate(const Pad& pad) {
+        if (action == Action::Damage) {
+            if (age++) v.y -= .95f;
+            return;
+        }
         if (action == Action::Still) return void(++age);
         if (action == Action::Dive) return dive(pad.control);
         const bool extend = extending && age < profile(action).extend;

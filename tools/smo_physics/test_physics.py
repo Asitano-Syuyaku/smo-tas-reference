@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 import unittest
 
-from .inputs import read_trace
+from .inputs import read_trace, window
+from .native import ACTIONS
 from .replay import compare, replay, run_native
 from .romfs import root
 
@@ -217,6 +218,47 @@ class CloudTests(unittest.TestCase):
         tree = Course(EXAMPLES / "course_lost.json")
         self.assertTrue(compare(tree, "1683", RECORDS / "tt_goal_1683.tsv",
                                 RECORDS / "tt_goal_1683.csv", 1108, 0))
+
+    def test_controller_limits(self):
+        """Bonk, Cap Catch Pop, ground pound fall and an ignored ground pound. Unknown transitions must stop."""
+        from .course import Course
+
+        folder = EXAMPLES / "blind"
+        race = Course(EXAMPLES / "course_cascade.json", "roll")
+        common = (folder / "common.tsv").read_text()
+        for name, last, expected in (("c1", 779, "ok"), ("wj738", 770, "ok"),
+                                     ("pop734", 765, "cap catch pop exit"),
+                                     ("fsR3", 752, "ground pound landing"),
+                                     ("fsYh295", 753, "ground pound landing")):
+            with self.subTest(name=name):
+                pads = [*window((common + (folder / (name + ".tsv")).read_text()).splitlines(),
+                                1, last-race.frame+(expected != "ok"),
+                                race.spec.get("camera_yaw"))]
+                states, reason = race.replay(pads)
+                self.assertEqual((race.frame+len(states), reason), (last, expected))
+                for f, row in read_trace(folder / "watch.csv", 413, last, name).items():
+                    for x, k in zip(states[f-race.frame-1], ("x", "y", "z", "vx", "vy", "vz")):
+                        self.assertAlmostEqual(x, row[k], delta=.0015, msg=f"F{f} {k}")
+
+    def test_ledge_stops(self):
+        """Falling at a wall whose top is near may end on the ledge. Lower on a cliff Mario slides."""
+        import math
+        from .course import Course
+        from .inputs import Pad
+        from .sim import simulate
+
+        race = Course(EXAMPLES / "course_cascade.json", "roll")
+
+        def fall(x, y, z, degrees):
+            c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+            start = (x, y, z, 8*c, -5, 8*s, s, 0, c, 0, 1, 0, -c, 0, s, 0, 1, 0, 0, 0)
+            pad = Pad(complex(c, s), raw=complex(c, s))
+            return simulate(race.world, start, "Fall", [pad]*12, race.config, race.data)
+
+        self.assertEqual(fall(8742.6, 922, 1370.1, 356)[1], "possible ledge grab")
+        states, reason = fall(5466.4, 2610, -1494.1, 207.7)
+        self.assertEqual(reason, "ok")
+        self.assertEqual(ACTIONS[int(states[-1][6])], "WallSlide")
 
     def test_full_runs(self):
         """From the first roll to the goal with no measured state in between, the cutscene included."""

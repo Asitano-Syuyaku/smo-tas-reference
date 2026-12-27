@@ -6,7 +6,10 @@ from .skew import animation_joint
 
 REASONS = ('ok', 'unknown gesture', 'unsupported player motion', 'unverified JointRoot', 'launch',
            'edge or seam', 'floor/ceiling', 'cap return or catch', 'ground transition', 'spin',
-           'vault', 'wall', 'outside', 'full', 'throw order', 'directional swing curve')
+           'vault', 'wall', 'outside', 'full', 'throw order', 'directional swing curve',
+           'dive landing on edge or slope', 'wall slide release', 'cap catch pop exit',
+           'damage recovery or control', 'ground pound landing', 'ceiling transition',
+           'steep slope', 'unsupported input', 'roll exit', 'possible ledge grab')
 
 
 def joint_table():

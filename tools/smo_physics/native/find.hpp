@@ -77,9 +77,10 @@ struct Experiment {
         solver.girth = 25;
         solver.depth = 0;
         for (int j = first ? 0 : at; j < t.count; ++j) {
-            // wallKeep reads the previous collision query on contact.
+            // Wall and ledge checks read the previous collision query on contact and in a fall.
             if (first && j == at) {
-                if (state.live.sim.m.body.wall.depth >= 0) ++at;
+                const Player& m = state.live.sim.m;
+                if (m.body.wall.depth >= 0 || m.action == Action::Fall || m.action == Action::CT || m.action == Action::WallSlide) ++at;
                 else saved = state;
             }
             const Segment s = gene[j];

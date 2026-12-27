@@ -56,7 +56,8 @@ struct Physics {
 };
 
 struct Sim {
-    enum Reason { Ok, Gesture, Motion, Skew, Launch, Edge, Floor, Return, Ground, Spin, Vault, Wall, Outside, Full, Chain, Curve };
+    enum Reason { Ok, Gesture, Motion, Skew, Launch, Edge, Floor, Return, Ground, Spin, Vault, Wall, Outside, Full, Chain, Curve,
+                  DiveEdge, SlideExit, PopExit, DamageExit, PoundLand, Ceiling, Slope, Input, RollExit, Ledge };
     enum Mode { Normal, Spinning, SpinAir, Pounding, Waiting, DiveStop, Resting, Squatting };
     Player m;
     Cappy cap;
@@ -68,7 +69,7 @@ struct Sim {
     Reason reason = Ok;
     int keys = 0, pending = 0, delay = 0, order = 0;
     int throwAge = -1, caught = 11, buffer = 0, gesture = 0, rollMotion = 0, vertical = 0;
-    bool ability = true, motionThrow = false, air = true;
+    bool hipDrop = false, canPop = true, ability = true, motionThrow = false, air = true;
     V3 aim, top;
     V2 swing;
     SMO_HD void beginThrow(int motion, bool airborne) {
@@ -90,6 +91,29 @@ struct Sim {
     SMO_HD bool fail(Reason r) { reason = r; return false; }
     SMO_HD static int action(Action a) { return int(a)+1; }
 
+    // Validate the previous contact before applying any displacement for this frame.
+    SMO_HD bool contact(Action old) {
+        const bool floor = m.body.ground.depth >= 0;
+        const bool wallHit = m.body.wall.depth >= 0;
+        if (floor && m.body.groundNormal.y < .5f) return fail(Slope);
+        if (m.body.ceiling.depth >= 0 && !(wallHit && (old == Action::CatchBounce || old == Action::WallSlide)))
+            return fail(Ceiling);
+        if (wallHit) {
+            switch (old) {
+            case Action::Dive: case Action::WallSlide: case Action::WallJump:
+            case Action::CatchBounce: case Action::CapBounce: case Action::CapCatchPop:
+            case Action::Damage: case Action::Fall: case Action::CT: case Action::FJ:
+            case Action::SJ: case Action::TJ: case Action::SpinJump: case Action::CRJ:
+            case Action::Vault: case Action::GroundPoundJump:
+                break;
+            default: return fail(Wall);
+            }
+        }
+        if (m.landed && old > Action::CRJ && old != Action::Dive && old != Action::Still
+            && old != Action::CapCatchPop && old != Action::Damage) return fail(Ground);
+        return true;
+    }
+
     // Action requests are private to this frame update. The caller supplies only the pad.
     SMO_HD bool step(const Physics& c, const Mesh* meshes, Part* parts, int count, Controller in, Collider& solver, Collider& capSolver, bool frozen = false, bool cutscene = false) {
         if (reason != Ok) return false;
@@ -110,10 +134,42 @@ struct Sim {
         keys = in.keys;
         if (frozen) return true;
         const Action old = m.action;
+        if (!contact(old)) return false;
         const bool supported = m.body.ground.depth >= 0;
+        const bool crouch = down && !squat;
+        if (!cutscene) {
+            if (old == Action::Dive && mode == Normal && !m.landed && in.motion) return fail(Input);
+            if (old == Action::WallSlide && (press || in.motion || crouch)) return fail(Input);
+            if (old == Action::SpinGround && (in.motion || crouch)) return fail(Input);
+            if (old == Action::CT && in.motion) return fail(Input);
+            if (old == Action::Still && in.motion) return fail(Input);
+            if (old == Action::Run && (in.motion || (press && !down))) return fail(Input);
+            if (old == Action::Run && down && (tap || !supported || (squat && !press))) return fail(Ground);
+            if (old == Action::Run && !length(in.stick) && !press && !tap && !m.relaunch)
+                return fail(Ground);  // braking to Wait
+            if (old == Action::Still && mode == Normal && !supported && !hipDrop) return fail(Ground);
+            if (old == Action::Still && mode == Normal && down && tap && supported) return fail(Input);
+            if (old == Action::Still && hipDrop && tap) return fail(Input);
+            if (roll && !down && !tap && !m.buffered) return fail(RollExit);
+            if ((mode == SpinAir || old == Action::SpinJump) && (press || in.motion || tap)) return fail(Spin);
+            if (mode == Waiting && (!supported || in.motion || crouch || length(in.stick) || (press && cap.state == Cappy::Catch))) return fail(Ground);
+            if (mode == DiveStop && (!supported || press || in.motion || tap || down)) return fail(Ground);
+            if (mode == Resting || mode == Squatting) {
+                if (in.motion || (press && !length(in.stick))) return fail(Ground);
+            }
+        }
         if (supported && old != Action::Dive) ability = true;
         int move = pending;
         pending = 0;
+        if (!move && old == Action::Dive && m.diveBonk()) move = action(Action::Damage);
+        if (old == Action::Damage || move == action(Action::Damage)) {
+            if (supported || length(in.stick) || tap || press || in.motion || down) return fail(DamageExit);
+        }
+        if (old == Action::CapCatchPop || move == action(Action::CapCatchPop)) {
+            // The animation exit and the interrupt judge are not verified.
+            if (supported || (old == Action::CapCatchPop && m.age >= 31)) return fail(PopExit);
+            if (down || in.motion) return fail(Input);
+        }
         if (delay && !--delay) buffer = 10;
         if (buffer && cap.state == Cappy::Catch && caught && !supported && !move) pending = action(Action::CT), buffer = 0;
         if (!move && mode == Normal && m.landed && old <= Action::CRJ && spin.timer && !jump)
@@ -138,8 +194,17 @@ struct Sim {
             if (down && press && length(in.stick)) move = Player::RollStart, mode = Normal;
             else if (down && length(in.stick)) move = Player::Turn180, mode = Squatting;
             else move = Player::Stop, mode = Resting;
-        } else if (!move && old == Action::Dive && m.landed && !down) {
-            move = Player::DiveLand, mode = DiveStop;
+        } else if (!move && old == Action::Dive && m.landed) {
+            // The flat stop cannot carry momentum across a lip or follow a slope.
+            if (m.body.wall.depth >= 0 || m.v.y > 0) return fail(DiveEdge);
+            if (down) {
+                if (length(V2{m.v.x,m.v.z}) < 14.5f) return fail(Ground);
+            } else {
+                if (m.body.groundNormal.y < 1) return fail(DiveEdge);
+                move = Player::DiveLand, mode = DiveStop;
+            }
+        } else if (!move && old == Action::Still && m.landed) {
+            return fail(PoundLand);
         } else if (!move && supported && (old == Action::Still || old == Action::Run) && down && press)
             move = Player::SquatRoll;
         else if (!move && mode == Normal && old == Action::Still && supported) {
@@ -148,10 +213,12 @@ struct Sim {
             else if (length(in.stick) && !down) return fail(Ground);
             else move = Player::Wait;
         }
-        if (!move && !roll && mode == Normal && old != Action::SpinGround && old != Action::Dive) {
-            if (down && !squat && !supported) {
-                if (old == Action::CT && m.age < Cappy::delay(order,true,motionThrow)) return fail(Launch);
-                pending = action(Action::Still);
+        if (!move && !roll && mode == Normal && old != Action::SpinGround && old != Action::Dive
+            && old != Action::CapCatchPop && old != Action::Damage) {
+            if (crouch && !supported && old != Action::Still) {
+                // SpinAir ignores an early trigger. Holding ZL does not retrigger it.
+                if (old != Action::CT || m.age >= Cappy::delay(order,true,motionThrow))
+                    pending = action(Action::Still);
             } else if (old == Action::Still && !supported && press) pending = action(Action::Dive);
             else if (old != Action::CT && old != Action::Still && !delay && !buffer && !pending && (in.motion || press)) {
                 if (in.motion && (in.motion < 3 || in.motion > 7)) return fail(Gesture);
@@ -162,8 +229,9 @@ struct Sim {
                 else buffer = 10;
             }
         }
+        if (move && move <= 100) hipDrop = move == action(Action::Still);
         if (move == action(Action::Still) && press) pending = action(Action::Dive);
-        if (mode == SpinAir && down && !squat) pending = Player::SpinPound;
+        if (mode == SpinAir && crouch) pending = Player::SpinPound;
         if (move == action(Action::CT)) {
             if (unobserved != Cappy::Known) return fail(Return);
             if (old == Action::TJ) {
@@ -182,9 +250,17 @@ struct Sim {
         }
         if (pending == action(Action::CT)) beginThrow(gesture,true);
         if (old == Action::SpinGround && supported) top = m.body.groundNormal;
+        // HipDropStart steps 0..24, then terminal speed from the first Fall step.
+        if (!move && hipDrop && !supported && m.age >= 25) m.v.y = -45;
         if (move > 100) m.scripted(move,pad,env,c.normal,c.small,solver);
         else if (!m.step(pad,env,c.normal,solver,move,&c.small,&wall)) return fail(Motion);
         if (solver.status != Status::Fine) return fail(solver.status == Status::Full ? Full : Outside);
+        if (m.ledge) return fail(Ledge);
+        if (roll && m.action == Action::Roll && m.buffered && supported && !m.swung)
+            return fail(RollExit);  // no model for Roll Jump without a throw
+        if (old == Action::WallSlide && m.action == Action::Fall) return fail(SlideExit);
+        if (m.action == Action::WallSlide || m.landed) canPop = true;
+        if (m.action == Action::CapCatchPop) canPop = false;
         if (roll && m.action == Action::SpinGround) {
             if (cap.state != Cappy::Catch) return fail(Return);
             beginThrow(rollMotion,false);
@@ -200,9 +276,10 @@ struct Sim {
         const CapTerrain terrain{env,c.counts};
         const bool rolling = m.action == Action::Roll || move == Player::RollStart;
         const V3 head = m.p + m.pose.up()*(rolling ? 50.f : 110.f);
+        if (move == Player::RollStart && cap.state != Cappy::ThrowStay) return fail(Vault);
         if (unobserved != Cappy::Known) {
             // Mario can finish a dive without another cap interaction.
-            if (pending == action(Action::CT) || delay || buffer || (ability && held)) return fail(Return);
+            if (pending == action(Action::CT) || delay || buffer || (ability && held) || tap) return fail(Return);
             return true;
         }
         if (throwAge >= 0) {
@@ -228,7 +305,13 @@ struct Sim {
         }
         if (cap.issue != Cappy::Known) return fail(cap.issue == Cappy::Seam ? Edge :
             cap.issue == Cappy::Tilt ? Floor : cap.issue == Cappy::ReturnPath ? Return : Launch);
-        if (cap.state == Cappy::Blocked) return fail(Return);
+        if (cap.state == Cappy::Blocked) {
+            // An obstructed launch followed by GP leaves the cap equipped.
+            if (pending != action(Action::Still)) return fail(Return);
+            cap.state = Cappy::Catch;
+            cap.body.position = m.p;
+            caught = 0;
+        }
         if (cap.state != Cappy::Catch && cap.state != Cappy::Trample) {
             const auto hit = sensors(m.p,cap.body.position);
             const bool squatBody = length(m.p + m.pose.up()*40.f - cap.body.position) < 140;
@@ -242,9 +325,14 @@ struct Sim {
                 pending = action(m.action == Action::Dive ? Action::CapBounce : Action::CatchBounce);
                 cap.trample();
                 ability = false;
-            } else if (touch && !(held && attack) && cap.catchAt(m.p,held,false)) {
-                caught = 0;
             } else if (move == Player::RollStart) return fail(Vault);
+            else if (touch && !(held && attack) && cap.catchAt(m.p,held,false)) caught = 0;
+        }
+        // A wall slide takes priority, including a buffered kick on its entry.
+        if (tap && canPop && caught <= 10 && cap.state == Cappy::Catch && m.body.ground.depth < 0
+            && m.action != Action::WallSlide && !move && !pending && mode == Normal && !roll
+            && old != Action::Still && old != Action::Dive && old != Action::SpinGround) {
+            pending = action(Action::CapCatchPop);
         }
         return true;
     }
