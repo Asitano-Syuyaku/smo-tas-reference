@@ -26,6 +26,7 @@ def checks():
     course = Course(EXAMPLES/'course_cascade.json')
     yield compare(course, 'rest-dss-779', RESULTS/'rest-dss-779.tsv', RESULTS/'rest-dss-779.csv', 779, .0009)
     yield compare(course, 'find-776', RESULTS/'find-776.tsv', RESULTS/'find-776.csv', 776, .0009)
+    yield compare(course, 'find-775', RESULTS/'find-775.tsv', RESULTS/'find-775.csv', 775, .0009)
     course = Course(EXAMPLES/'course_cascade.json', 'roll')
     for name in ("dss-773", "dss-773b"):
         yield compare(course, name, RESULTS/(name+".tsv"), RESULTS/"dss-773.csv", 773, .0015, name)
