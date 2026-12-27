@@ -53,6 +53,7 @@ struct Trace { int frame; Pad pad; float angle; int change; const Player* before
 struct Runner {
     struct Point { Player mario; Grove grove; int frame = 0, wind = 0; bool ok = false; };
     Point half, open, tree, leap;  // F97, the first takeoff, before the tree, the third jump on it
+    Player last;  // on the frame of the landing
     Collider solver;
     long long frames = 0;
 
@@ -278,6 +279,7 @@ struct Runner {
             const auto miss = [&] { return 460 + most(0.f, 2400 - m.p.y) * .06f + length(V2{m.p.x - 515, m.p.z - 6686}) * .02f; };
             if (m.body.ground.depth >= 0 && m.p.y > 2399) {
                 r.land = uint16_t(s.frame);
+                last = m;
                 const float off = std::fabs((m.p.z - 6597) - .5f * (m.p.x - 380)), x = m.p.x;
                 // Distance past the edge, in frames of a dive: with one more frame's worth he lands a frame earlier.
                 const float past = ((516 - x) * .826f + (6700 - m.p.z) * .564f) / 20;

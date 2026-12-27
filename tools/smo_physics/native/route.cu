@@ -5,6 +5,7 @@
 //   ./route scene.bin genes.txt trace                     inputs and positions of the first line
 //   ./route scene.bin genes.txt states                    position and velocity after each frame of the first line
 //   ./route scene.bin genes.txt noise                     share of landings kept under tiny offsets, before each line
+//   ./route scene.bin genes.txt ends FILE                 Mario on the frame of each landing, for mid.cu
 //   ./route scene.bin genes.txt compare                   first line on GPU and CPU, frame by frame
 //   ./route scene.bin genes.txt search seconds chains rounds random [threads [share]] > best.txt
 #include <algorithm>
@@ -152,6 +153,20 @@ int main(int argc, char** argv) {
             std::printf("%.3f ", double(same) / trials);
             show(g, r);
         }
+        return 0;
+    }
+    if (mode == "ends") {  // Mario on the frame of each landing, for mid.cu: ends FILE
+        std::vector<Player> ends;
+        std::vector<int> when;
+        for (const Gene& g : genes) {
+            auto runner = std::make_unique<Runner>();
+            const Result r = runner->all(host, g, Silent{});
+            if (r.land) ends.push_back(runner->last), when.push_back(r.land), show(g, r);
+        }
+        std::ofstream out(argv[4], std::ios::binary);
+        const uint32_t n = uint32_t(ends.size()), size = sizeof(Player);
+        out.write(reinterpret_cast<const char*>(&n), 4).write(reinterpret_cast<const char*>(&size), 4);
+        out.write(reinterpret_cast<const char*>(when.data()), std::streamsize(n * 4)).write(reinterpret_cast<const char*>(ends.data()), std::streamsize(n * sizeof(Player)));
         return 0;
     }
     if (mode == "arrive") {

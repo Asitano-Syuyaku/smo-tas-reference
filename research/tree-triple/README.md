@@ -4,6 +4,7 @@
 
 「加速三段」は Tree Triple の日本語名。失われた国の木の葉を坂として使う[Jumpfireの応用技](mechanism.md)。
 
+
 ## いまの到達点
 
 - **375Fで崖上に着地**（2026-12-27、[tt_375.tsv](tt_375.tsv) / [tt_375.csv](tt_375.csv)、yuzu SD `mdl_e0.stas`、**seed 599224189**、1.3.0のyuzuで1回再生）。381Fより6F早い。RC入力 142F、踏切 151F、FJ 236F・SJ 244F・TJ 262F（初速 23.59 / 24.00 / 24.00）、ST 310F、Dive 321F、CB 348F、2回目のDive 361F、着地 375F、376FからRoll。

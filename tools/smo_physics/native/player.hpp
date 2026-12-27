@@ -363,7 +363,7 @@ struct Player {
         if (action == Action::SpinGround) return spin(pad, around, shapes, solver);
         if (walks) {
             if (action == Action::Run) return run(pad, around, shapes, solver, inertia);
-            if (landed) return touchDown(pad, around, shapes, solver);
+            if (landed) return touchDown(pad, around, shapes, solver, small);
         }
         const bool takeoff = landed;
         if (takeoff && (!buffered || !chain || change)) return false;
@@ -415,10 +415,21 @@ struct Player {
 
 private:
     /// The frame on which a jump lands: its last air update, then a jump or the first running frame.
-    SMO_HD bool touchDown(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver) {
+    SMO_HD bool touchDown(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, const Shapes* small) {
         const Action was = action;
         if (body.wall.depth >= 0) wallHit(support(around.parts, body.wall));
         if (body.ceiling.depth >= 0) v.y = 0, extending = false;
+        if (was == Action::Dive && small) {  // a dive with ZL held goes on as a roll that has been boosted once
+            shaken = pad.shake;
+            accelerate(pad);
+            action = Action::Roll;
+            plane = body.groundNormal;
+            rollAge = 15, boost = 1, swung = 0;
+            hopping = landed = false;
+            solver.collide(body, around, *small, p, toQuat(pose.m), v);
+            p = body.position;
+            return true;
+        }
         if (was > Action::CRJ) return false;
         accelerate(pad);
         const float h = length(V2{v.x, v.z});
