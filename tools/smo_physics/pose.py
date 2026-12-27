@@ -139,7 +139,8 @@ def along(v, up, normal=UP):
     if not turn:
         return projected
     length = f(math.sqrt(squared))
-    angle = f(math.atan2(length, dot(up, normal)))
+    cosine = dot(up, normal)
+    angle = f(math.atan(f(length / cosine))) if cosine > 0 else f(math.atan2(length, cosine))
     return rotate(axis_angle(scale(axis, f(1/length)), angle), projected)
 
 

@@ -158,12 +158,19 @@ int player_run(const World* w, const float* seed, int action, int chain, const f
 
 /// One route over the tree. The world's last three parts are the leaves. wind: gusts before the first frame;
 /// 0 or less: they start 1 - wind frames later, and until then only fixed ground is searched.
-/// pads: x, z, jump, change. out: 13 floats a frame.
-int tree_run(const World* w, const float* start, int action, int jumps, uint32_t seed, int wind, const float* pads,
-             int frames, int octree, float* out) {
+/// pads: x, z, jump, change. out: 13 floats a frame, plus actor up when replaying a wall route.
+/// Optional wall history: control x/z and previous contact normal x/z, oldest first.
+int tree_replay(const World* w, const float* start, int action, int jumps, uint32_t seed, int wind, const float* pads,
+             int frames, int octree, float* out, const float* history, int count) {
+    WallInput wall;
+    for (int i = 0; i < count; ++i) {
+        const float* h = history + 4 * i;
+        wall.update({h[0], h[1]}, {h[2], 0, h[3]});
+    }
     Player mario = player(start, action, 0);
     mario.walks = true;
     mario.jumps = jumps;
+    if (w->parts.size() < 3 || w->parts.size() > Grove::kParts) return -1;
     Grove grove;
     grove.fixed = int(w->parts.size()) - 3;
     for (size_t i = 0; i < w->parts.size(); ++i) grove.parts[i] = w->parts[i];
@@ -180,15 +187,25 @@ int tree_run(const World* w, const float* start, int action, int jumps, uint32_t
         if (done >= still) grove.place();
         const int change = int(pad[3]);
         if (!mario.step({{pad[0], pad[1]}, pad[2] != 0, change == 100}, {w->meshes.data(), grove.parts, int(w->parts.size()) - (done < still ? 3 : 0)},
-                        shapes(0), solver, change == 100 ? 0 : change, &shapes(1))) break;
+                        shapes(0), solver, change == 100 ? 0 : change, &shapes(1), history ? &wall : nullptr)) break;
         if (solver.status != Status::Fine) return -1 - int(solver.status);
         if (done >= still) grove.weigh(mario);
         const V3 f = mario.pose.front();
         const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z, f.x, f.y, f.z,
                            float(int(mario.action)), float(mario.relaunch), float(mario.body.ground.part), grove.leaves[1].angle};
-        std::memcpy(out + 13 * done, r, sizeof r);
+        float* row = out + (history ? 16 : 13) * done;
+        std::memcpy(row, r, sizeof r);
+        if (history) {
+            const V3 up = mario.pose.up();
+            row[13] = up.x, row[14] = up.y, row[15] = up.z;
+        }
     }
     return done;
+}
+
+int tree_run(const World* w, const float* start, int action, int jumps, uint32_t seed, int wind, const float* pads,
+             int frames, int octree, float* out) {
+    return tree_replay(w, start, action, jumps, seed, wind, pads, frames, octree, out, nullptr, 0);
 }
 
 /// Simulate programs on the CPU. seeds: 20 floats each, actions/offsets: one int each.

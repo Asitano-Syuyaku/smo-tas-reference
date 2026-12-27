@@ -14,6 +14,21 @@ def scenario(name):
     return json.loads((EXAMPLES / (name + '.json')).read_text())
 
 
+class GoalTests(unittest.TestCase):
+    def test_roll_sensor(self):
+        from .route_check import ACTIONS, roll_goal
+
+        def state(distance, y=7248.56494140625, action='Roll'):
+            return (-2750 + distance, y, 4550, -20, 0, 0, 0, 0, 1, ACTIONS.index(action),
+                    0, 0, 0, 0, 1, 0)
+
+        self.assertIsNone(roll_goal(state(290)))
+        self.assertEqual(roll_goal(state(280)), .5)
+        self.assertEqual(roll_goal(state(270)), 1.)
+        self.assertIsNone(roll_goal(state(200, y=6800)))
+        self.assertIsNone(roll_goal(state(280, action='Dive')))
+
+
 class ReplayTests(unittest.TestCase):
     def check_segment(self, config, tsv):
         with tsv.open(encoding='utf-8-sig') as stream:
@@ -89,8 +104,27 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(len(errors), 613)
         self.assertEqual(errors[573][1], 0)
         self.assertEqual(errors[574][1], 0)
-        self.assertLess(max(p for p, v in errors.values()), .015)
-        self.assertLess(max(v for p, v in errors.values()), .00026)
+        self.assertTrue(all(p == 0 for f, (p, _) in errors.items() if f < 232))
+        self.assertTrue(all(v == 0 for f, (_, v) in errors.items() if f < 236))
+        self.assertLess(max(p for p, v in errors.values()), .011)
+        self.assertLess(max(v for p, v in errors.values()), .00017)
+
+    def test_wall_finishes(self):
+        from .route_check import wall_finishes
+
+        counts = {'1681': 262, '1681_repeat': 260, '1683': 261, '1683_t3': 259, '1686': 261, '1689': 262}
+        for name, first, goal, predicted, correction, errors in wall_finishes():
+            with self.subTest(name=name):
+                self.assertEqual(predicted, goal)
+                self.assertEqual(len(errors), counts.pop(name))
+                self.assertIn(goal, errors)
+                self.assertEqual(max(p for p, _ in errors.values()), 0)
+                if name.startswith('1681'):
+                    self.assertEqual(correction, 0.12524402141571045)
+                # Known: Vy is one binary32 step off on this frame. The cause is not settled (README).
+                known = {1104: 2.0**-22} if name == '1683_t3' else {}
+                self.assertEqual({f: v for f, (_, v) in errors.items() if v}, known)
+        self.assertFalse(counts)
 
     def test_native_matches(self):
         """The C++ replay, with the octree and with the search grid, equals the checked one."""

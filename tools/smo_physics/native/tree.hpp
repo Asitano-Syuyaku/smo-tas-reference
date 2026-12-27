@@ -69,24 +69,6 @@ private:
         const float r = float(1.570796326794896558 - 2 * (s + s * double(tail(z))));
         return x < 0 ? -r : r;
     }
-    SMO_HD static float atan2Game(float y, float x) {
-        constexpr float high[] = {4.6364760399e-01f, 7.8539812565e-01f, 9.8279368877e-01f, 1.5707962513e+00f};
-        constexpr float low[] = {5.0121582440e-09f, 3.7748947079e-08f, 3.4473217170e-08f, 7.5497894159e-08f};
-        constexpr float pi = 3.1415927410f, rest = -8.7422776573e-08f;
-        float q = std::fabs(y / x);
-        int id = -1;
-        if (q < .4375f) id = -1;
-        else if (q < .6875f) id = 0, q = (2.f * q - 1.f) / (2.f + q);
-        else if (q < 1.1875f) id = 1, q = (q - 1.f) / (q + 1.f);
-        else if (q < 2.4375f) id = 2, q = (q - 1.5f) / (1.f + 1.5f * q);
-        else id = 3, q = -1.f / q;
-        const float z = q * q, w = z * z;
-        const float even = z * (3.3333328366e-01f + w * (1.4253635705e-01f + w * 6.1687607318e-02f));
-        const float odd = w * (-1.9999158382e-01f + w * -1.0648017377e-01f);
-        const float t = id < 0 ? q - q * (even + odd) : high[id] - ((q * (even + odd) - low[id]) - q);
-        if (x > 0) return y < 0 ? -t : t;
-        return y < 0 ? (t - rest) - pi : pi - (t - rest);
-    }
 };
 
 /// Fixed parts first, then the three leaves.

@@ -11,6 +11,9 @@ from .air import stick, stick_axes
 class Pad:
     control: complex
     held: bool = False
+    throw: bool = False
+    crouch: bool = False
+    right_shake: bool = False
 
 
 def _pad(tokens, camera):
@@ -33,11 +36,13 @@ def _pad(tokens, camera):
         elif token not in ('a','b','x','y','l','r','zl','zr','+','-','m') and not token.startswith(
                 ('m-', 'al(', 'gl(', 'ar(', 'gr(', 'rs(', 'rsx(')):
             raise ValueError(f'unrecognized token {token!r}')
-    return Pad(control or 0j, 'a' in tokens or 'b' in tokens)
+    # The Tree Triple records use this exact right Joy-Con pulse for Roll Boost.
+    return Pad(control or 0j, 'a' in tokens or 'b' in tokens, 'y' in tokens or 'x' in tokens,
+               'zl' in tokens or 'zr' in tokens, 'ar(0;3;0)' in tokens)
 
 
 def window(lines, first, last, camera_yaw=None):
-    """1-based, inclusive TSV frame numbers. Read stick and jump hold only."""
+    """1-based, inclusive TSV frame numbers. Read stick, buttons and the recorded Roll Boost pulse."""
     if not 1 <= first <= last:
         raise ValueError('TSV frame range must be positive, first <= last')
     if camera_yaw is not None and not math.isfinite(camera_yaw):

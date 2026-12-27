@@ -1,4 +1,4 @@
-"""Replay the tree triple to the cliff, the record approach and the final dives separately.
+"""Replay the tree triple to the cliff, the record approach and the wall climb through goal capture separately.
 
 Nothing measured is fed in after each segment starts: the rolls, the cap throw, running on the leaves, their sway
 under Mario and the wind are all computed. The first two runs start at the takeoff at F156, the third at F2.
@@ -18,13 +18,18 @@ from .vector import f32
 EXAMPLES = Path(__file__).resolve().parent / 'examples'
 
 
-def world(region=None):
+def world(region=None, *, pillars=False):
     """Ground, stem and the three upper leaves. With region = (lo, hi), ready for Batch.export's format."""
     stem = json.loads((EXAMPLES / 'tree_triple.json').read_text())['stem']
     result = World()
     for name, matrix in placements('ClashWorldHomeStageMap', 6, ('ClashWorldHomeGround000',)):
         result.part(name, matrix)
     result.part('ClashWorldHomeTree000/Stem', stem)
+    if pillars:
+        for name, matrix in placements('ClashWorldHomeStageMap', 6, ('ClashWorldHomeTimer000FixParts000',), True):
+            # The pillar has a -90 degree rotation. Preserve the binary32 cosine in its wall normals.
+            c = f32(math.cos(f32(math.pi / 2)))
+            result.part(name, (c, *matrix[1:10], c, matrix[11]))
     for _ in range(3):  # placed by the wind
         result.part('ClashWorldHomeLeaf000/Leaf', stem, True, True)
     if region:
@@ -42,79 +47,153 @@ def run(data, name):
     return replay(dict(data, **route), pads)
 
 
-def replay(route, pads, terrain=None):
-    out = (C.c_float*(13*len(pads)))()
+def replay(route, pads, terrain=None, history=None):
+    stride = 13 if history is None else 16
+    out = (C.c_float*(stride*len(pads)))()
     w = world() if terrain is None else terrain
     start = route['start']
-    done = w.lib.tree_run(w.ptr, floats(*start), ACTIONS.index(route.get('action', 'FJ')), 0, C.c_uint32(route['seed']),
-                          route['wind'], floats(*(x for p in pads for x in p)), len(pads), 1, out)
-    return [tuple(out[13*i:13*i+6]) for i in range(done)]
+    done = w.lib.tree_replay(
+        w.ptr, floats(*start), ACTIONS.index(route.get('action', 'FJ')), 0, C.c_uint32(route['seed']),
+        route['wind'], floats(*(x for p in pads for x in p)), len(pads), 1, out,
+        None if history is None else floats(*(x for h in history for x in h)),
+        len(history) if history else 0)
+    if done < 0:
+        raise RuntimeError(f'collision error {-1-done}')
+    size = 6 if history is None else stride
+    return [tuple(out[i:i+size]) for i in range(0, done*stride, stride)]
 
 
 RECORDS = EXAMPLES.parents[2] / 'research/tree-triple'
 
 
-def dive_controls(name):
-    """Infer effective world stick direction from lateral Dive acceleration in another run.
+def roll_goal(state):
+    """RaceManGoal::receiveMsg for a Roll's SquatBody, while the race accepts goals.
 
-    Only for these full-stick forward dives. The forward component of acceleration
-    vanishes in the projection on the previous frame's right vector.
+    ClashWorldHomeStageMap scenario 6, RaceManGoal obj2771. RaceGoal/InitSensor
+    gives Body Y=500 and r=550. PlayerActorHakoniwa/InitSensor gives SquatBody
+    Y=40 and r=40. These are hit sensors, distinct from the terrain collider.
     """
-    with (RECORDS / f'tt_goal_{name}.csv').open() as src:
-        rows = [r for r in csv.DictReader(src) if int(r['f']) > 1050 and r['state'].startswith('Head')]
-    controls = {}
-    for a, b in zip(rows, rows[1:]):
-        if int(b['f']) != int(a['f']) + 1 or float(b['vy']) < -6:
-            continue
-        angle = math.radians(float(a['ang']))
-        dx, dz = (float(b[k]) - float(a[k]) for k in ('vx', 'vz'))
-        side = dx * math.cos(angle) - dz * math.sin(angle)
-        direction = angle + math.asin(side / .125)
-        controls[int(b['f'])] = math.sin(direction), math.cos(direction)
-    return controls
+    if state[9] != ACTIONS.index('Roll'):
+        return None
+    goal = (-2750., 7748.56494140625, 4550.)
+    sensor = tuple(f32(p + f32(40 * u)) for p, u in zip(state[:3], state[13:16]))
+    dx, dy, dz = (f32(a - b) for a, b in zip(sensor, goal))
+    if f32(f32(f32(dx*dx) + f32(dy*dy)) + f32(dz*dz)) >= (550 + 40)**2:
+        return None
+
+    def distance(x, z):
+        return f32(math.sqrt(f32(f32(x*x) + f32(z*z))))
+
+    radius = 250 + 40
+    now = distance(dx, dz)
+    if now >= radius:
+        return None
+    # The game subtracts velocity from the current sensor, not the change in pose.
+    previous = distance(f32(f32(sensor[0] - state[3]) - goal[0]),
+                        f32(f32(sensor[2] - state[5]) - goal[2]))
+    return 1. if previous <= radius else f32(f32(radius - now) / f32(previous - now))
 
 
-def finishes(cross_check=False):
-    """Replay from the last stationary HeadSliding frame, with the measured yaw as initial facing.
+def climb(terrain, position, controls):
+    """Tree Triple's repeated Wall Jump, starting two frames before the kick.
 
-    Use the search's 257 u horizontal threshold. Compare position through the
-    frame before goal capture, which takes over Mario's motion in the log.
+    Jump on contact, normal gravity. Collision determines the displacement
+    at the lip and the contact history, including the frame leaving each wall.
     """
+    terrain.reset(position, (1, 0, 0, 0, 1, 0, 0, 0, 1))
+    tilt = f32(math.cos(f32(math.pi / 2)))
+    normal = -tilt, 0., -1.
+    age = None
+    held = False
+    for pad in controls:
+        if pad.held and not held:
+            if not normal[2]:
+                raise ValueError('Wall Jump without contact')
+            direction = normal[2]
+            age = 0
+        if age is None:
+            raise ValueError('expected jump at the start of WallA')
+        held = pad.held
+        if age < 2:
+            # Press against the wall. Normalize again on each of the two frames.
+            vz = -direction * 15
+            if age == 0:
+                vx = f32(tilt * vz)
+            vx = f32(f32(vx * f32(1/15)) * 15)
+            vy = 0
+        else:
+            vy = f32((23 if age == 2 else vy) - f32(.95))
+            vz = direction * f32(8.6)
+            vx = f32(tilt * vz)
+        pose = (direction, 0, 0, 0, 1, 0, 0, 0, direction)
+        velocity = vx, vy, vz
+        position, touch = terrain.collide(position, pose, velocity)
+        normal = touch.wall_normal
+        yield (*position, *velocity), normal
+        age += 1
+
+
+def wall_run(terrain, position, first, inputs):
+    """No measured states or goal frame are used after the initial position."""
+    states, history, pads = [], [], []
+    # Initial contact already established when WallA starts.
+    normal = (-f32(math.cos(f32(math.pi / 2))), 0, -1)
+    # In these routes the first Y after the kicks updates CT. ZL and the next
+    # Y switch states on the input frame, with the new motion one frame later.
+    ct = next(f for f, p in inputs.items() if f > first and p.throw) - 1
+    pound = next(f for f, p in inputs.items() if f > ct and p.crouch)
+    dive = next(f for f, p in inputs.items() if f > pound and p.throw)
+    changes = {f: ACTIONS.index(a) + 1 for f, a in [(ct + 1, 'CT'), (pound + 1, 'Still'), (dive + 1, 'Dive')]}
+    jumps = climb(terrain, position, (inputs[f] for f in range(first + 1, ct + 1)))
+    for f, pad in inputs.items():
+        x, z = pad.control.real, pad.control.imag
+        if f <= ct:
+            history.append((x, z, normal[0], normal[2]))
+            if f > first:
+                state, normal = next(jumps)
+                states.append(state)
+        else:
+            pads.append((x, z, pad.held, 100 if pad.right_shake else changes.get(f, 0)))
+    # CT faces the stick on its first update. The preceding kick faces -Z.
+    start = [*states[-1], -1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 1, 0, 0, 0]
+    route = dict(action='Fall', start=start, wind=-100, seed=0)
+    tail = replay(route, pads, terrain, history)
+    if len(tail) != len(pads):
+        raise RuntimeError(f'wall replay stopped at F{ct + len(tail)}')
+    predicted = correction = None
+    for f, m in enumerate(tail, ct + 1):
+        if predicted == f:
+            # The capture takes over on the next update, after its displacement.
+            states.append((*m[:3], 0., 0., 0.))
+            break
+        states.append(m[:6])
+        correction = roll_goal(m)
+        if correction is not None:
+            predicted = f + 1
+    return states, predicted, correction
+
+
+def wall_finishes():
+    """Compare the switch pillars through goal capture. Keep repeated runs separate."""
     from .inputs import window
 
-    # Same Dive stick. The 1689 input sequence is one frame later than 1686.
-    donors = {'1683': ('1683_t3', 0), '1683_t3': ('1683', 0), '1686': ('1689', 1), '1689': ('1686', -1)}
-    terrain = world()
-    for name, goal, shake in [('1683', 1108, 1088), ('1683_t3', 1108, 1088),
-                              ('1686', 1109, 1088), ('1689', 1111, 1087)]:
-        stem = RECORDS / f'tt_goal_{name}'
-        with stem.with_suffix('.csv').open() as src:
+    terrain = world(pillars=True)
+    for name, goal in [('1681', 1107), ('1681_repeat', 1107), ('1683', 1108), ('1683_t3', 1108),
+                       ('1686', 1109), ('1689', 1111)]:
+        begin, first = (844, 846) if name == '1689' else (842, 845)
+        with (RECORDS / f'tt_goal_{name}.csv').open() as src:
             rows = {int(r['f']): r for r in csv.DictReader(src)}
-        first = min(f for f, row in rows.items() if f > 1050 and row['state'].startswith('Head'))
-        row = rows[first]
-        yaw = math.radians(float(row['ang']))
-        c, s = math.cos(yaw), math.sin(yaw)
-        start = [float(row[k]) for k in ('x', 'y', 'z', 'vx', 'vy', 'vz')]
-        if any(start[3:]):
-            raise ValueError(f'{name}: missing stationary Dive start')
-        # The leaves are far below the finish. Keep their wind start outside this window.
-        route = dict(action='Dive', start=start + [c, 0, s, 0, 1, 0, -s, 0, c, 0, 1, 0, 0, 0], wind=-100, seed=0)
-        with stem.with_suffix('.tsv').open() as src:
-            pads = [(p.control.real, p.control.imag, p.held, 100 if f in (shake, shake + 15) else 0)
-                    for f, p in enumerate(window(src, first + 298, 1113 + 297), first + 1)]
-        if cross_check:
-            donor, offset = donors[name]
-            controls = dive_controls(donor)
-            pads = [(*controls.get(f + offset, pad[:2]), *pad[2:])
-                    if f < shake else pad for f, pad in enumerate(pads, first + 1)]
-        states = replay(route, pads, terrain)
-        if len(states) != len(pads):
-            raise RuntimeError(f'{name}: replay stopped at F{first + len(states)}')
-        predicted = next((f for f, m in enumerate(states, first + 1)
-                          if math.hypot(m[0] + 2750, m[2] - 4550) < 257), None)
-        errors = [math.dist(m[:3], [float(rows[f][k]) for k in 'xyz'])
-                  for f, m in enumerate(states, first + 1) if f < goal and f in rows]
-        yield name, first, goal, predicted, max(errors)
+        position = tuple(float(rows[first][k]) for k in 'xyz')
+        with (RECORDS / f"tt_goal_{name.removesuffix('_repeat')}.tsv").open() as src:
+            inputs = dict(enumerate(window(src, begin + 298, 1113 + 297), begin + 1))
+        states, predicted, correction = wall_run(terrain, position, first, inputs)
+        errors = {}
+        for f, m in enumerate(states, first + 1):
+            if f > goal or f not in rows:
+                continue
+            actual = [float(rows[f][k]) for k in ('x', 'y', 'z', 'vx', 'vy', 'vz')]
+            errors[f] = math.dist(m[:3], actual[:3]), math.dist(m[3:], actual[3:])
+        yield name, first, goal, predicted, correction, errors
 
 
 def goal_errors():
@@ -170,7 +249,10 @@ if __name__ == '__main__':
         first = f'F{misses[0]}' if misses else 'none'
         print(f'1683 {label}: exact {len(errors)-len(misses)}/{len(errors)}, first difference {first}, '
               f'max {worst[col]:.9g} at F{worst[0]}')
-    for cross_check in (False, True):
-        print('Dive controls inferred from a different run:' if cross_check else 'TSV controls:')
-        for name, first, goal, predicted, worst in finishes(cross_check):
-            print(f'{name} from Dive F{first}: goal {predicted} vs measured {goal}, max pre-goal error {worst:.5f}')
+    for name, first, goal, predicted, correction, errors in wall_finishes():
+        print(f'{name} from F{first}: stop {predicted} vs measured {goal}, correction {correction}')
+        for i, label in enumerate(('position', 'velocity')):
+            misses = [f for f, e in errors.items() if e[i]]
+            where = f'first difference F{misses[0]}' if misses else 'no difference'
+            print(f'  {label}: exact {len(errors)-len(misses)}/{len(errors)}, {where}, '
+                  f'max {max(e[i] for e in errors.values()):.9g}')
