@@ -4,7 +4,8 @@ from dataclasses import dataclass
 import math
 from pathlib import Path
 
-from .air import Air, PROFILES, delta, from_first, heading, start
+from . import pose
+from .air import Air, PROFILES, delta, follow_jump, from_first, heading, start
 from .inputs import read_trace, window
 from .platform_motion import Top
 from .scene import Contact, Track, advance
@@ -29,7 +30,11 @@ def xyz(values):
 
 
 def track(spec):
-    check_keys(spec, 'name half keys')
+    check_keys(spec, 'name half keys sides diagonal')
+    sides = spec.get('sides', False)
+    if type(sides) is not bool:
+        raise ValueError('sides must be boolean')
+    diagonal = tuple(map(f32, numbers(spec['diagonal'], 2))) if 'diagonal' in spec else None
     hx,hz = numbers(spec['half'],2)
     frames, poses = [], []
     for key in spec['keys']:
@@ -40,7 +45,7 @@ def track(spec):
         if type(scale) in (float,int):
             scale = (scale,)*3
         yaw = math.radians(key.get('yaw',0.))
-        poses.append(Top(center,height,hx,hz,yaw,numbers(scale,3)))
+        poses.append(Top(center,height,hx,hz,yaw,numbers(scale,3),sides,diagonal))
     return Track(spec['name'],tuple(frames),tuple(poses))
 
 
@@ -73,7 +78,7 @@ def seed(config, base):
 def replay(config, lines, base=Path('.')):
     """Yield only predicted frames, never echo the initial watch row."""
     check_keys(config, 'frame end action initial offset camera_yaw first_tick power normal '
-               'platforms support ceiling events')
+               'platforms support ceiling events pose last_landing')
     first, end = config['frame'],config['end']
     offset = config.get('offset',0)
     if any(type(i) is not int for i in (first,end,offset)) or first>=end:
@@ -82,6 +87,20 @@ def replay(config, lines, base=Path('.')):
     action = config['action']
     if action not in PROFILES:
         raise ValueError(f'unsupported action {action}')
+    matrix = None
+    if 'pose' in config:
+        m = tuple(map(f32, numbers(config['pose'], 9)))
+        right, up, front = m[::3], m[1::3], m[2::3]
+        if (any(abs(pose.size(v)-1) > .0001 for v in (right, up, front))
+                or math.dist(pose.cross(up, front), right) > .0001
+                or abs(pose.dot(up, front)) > .0001):
+            raise ValueError('pose must be a right-handed orthonormal basis')
+        matrix = m
+    last = None
+    if 'last_landing' in config:
+        if action != 'SJ':
+            raise ValueError('last_landing requires SJ')
+        last = vec(*numbers(config['last_landing'], 2))
     tracks = tuple(track(spec) for spec in config.get('platforms',()))
     by_name = {t.name:t for t in tracks}
     if len(tracks)!=len(by_name):
@@ -104,18 +123,32 @@ def replay(config, lines, base=Path('.')):
     resume = config.get('first_tick',False)
     inputs = window(lines, first+offset+(0 if resume else 1), end+offset, config.get('camera_yaw'))
     if resume:
-        if 'normal' in config or 'power' in config:
+        if 'normal' in config or 'power' in config or matrix or last is not None:
             raise ValueError('first_tick reads the observed velocity directly')
         pad = next(inputs)
         state = from_first(action,p,y,v,vy,pad.control,pad.held,facing=facing)
     else:
         ground = by_name[support].motion(first+1,p) if support else 0j
         state = start(action,p,y,v,vy,facing=facing,normal=config.get('normal',(0.,1.,0.)),
-                      ground=ground,power=config.get('power'))
+                      ground=ground,power=config.get('power'),matrix=matrix)
     skew = None
     upright = True
+    launch_power = state.vy
+    held = True
+    buffered = 0
+    pending = None
     for frame,pad in enumerate(inputs,first+1):
+        buffered = 5 if pad.held and not held else max(0, buffered-1)
+        held = pad.held
         event = events.get(frame)
+        if pending is not None:
+            ground = by_name[hit.support].motion(frame,state.p) if hit.support else 0j
+            state = start(pending, state.p, state.y, state.v, state.vy,
+                          facing=state.turn.yaw, matrix=state.matrix, ground=ground)
+            pending = None
+        takeoff = hit.landed
+        if takeoff and (not buffered or event):
+            return
         if event or (state.action=='CT' and state.age==24):
             mode = event['action'] if event else 'Fall'
             angle = state.turn.yaw
@@ -124,9 +157,13 @@ def replay(config, lines, base=Path('.')):
                 skew = event.get('skew')
                 upright = skew is None
             state = start(mode,state.p,state.y,state.v,state.vy,facing=angle)
-        state,hit = advance(state,pad,frame,tracks,hit,config.get('ceiling'),skew)
+        state, hit = advance(state, pad, frame, tracks, hit, config.get('ceiling'), skew,
+                             takeoff=takeoff)
+        if takeoff:
+            pending = follow_jump(state, launch_power, last)
+            last = None
         yield Sample(frame,state,hit,upright)
-        if hit.landed:
+        if hit.landed and (last is None or state.action != 'SJ'):
             return
 
 
@@ -140,6 +177,8 @@ def compare(samples, observed):
     worst = [0.,0.]
     first = [None,None]
     max_yaw = None
+    yaw_count = yaw_exact = 0
+    yaw_first = None
     for sample in samples:
         if sample.frame not in observed:
             continue
@@ -155,12 +194,19 @@ def compare(samples, observed):
             elif first[i] is None:
                 first[i] = sample.frame
         if sample.facing_valid and 'facing' in row:
-            max_yaw = max(max_yaw or 0., abs(delta(row['facing'],sample.air.turn.yaw)))
+            yaw_count += 1
+            yaw_error = abs(delta(f32(row['facing']), f32(sample.air.turn.yaw)))
+            max_yaw = max(max_yaw or 0., yaw_error)
+            if yaw_error == 0:
+                yaw_exact += 1
+            elif yaw_first is None:
+                yaw_first = sample.frame
     if not count:
         raise ValueError('no matching frames')
     return dict(compared=count,missing=len(samples)-count,position_exact=exact[0],
                 velocity_exact=exact[1],position_max=worst[0],velocity_max=worst[1],
-                position_first=first[0],velocity_first=first[1],yaw_max=max_yaw)
+                position_first=first[0],velocity_first=first[1],yaw_max=max_yaw,
+                yaw_compared=yaw_count, yaw_exact=yaw_exact, yaw_first=yaw_first)
 
 
 def write_csv(samples, stream):

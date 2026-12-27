@@ -3,8 +3,10 @@ from dataclasses import dataclass, replace
 from bisect import bisect_right
 
 from .air import front
-from .platform_motion import Top, step
-from .vector import add, f32, mul, vec
+from .collision import ZERO, collide, split, xyz
+from .platform_motion import Top
+from .pose import UP, align, basis
+from .vector import add, f32, mul
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,45 +62,50 @@ def shift_skew(state, displacement):
     return replace(state, p=add(p,-mul(d,f32(.1))), y=f32(y-f32(dy*f32(.1))))
 
 
-def advance(state, pad, frame, tracks=(), contact=Contact(), ceiling=None, skew=None):
-    """Integrate from frame-1 to frame. Preserve velocity on the impact tick."""
-    if contact.landed:
+def orientation(state):
+    if state.matrix is not None:
+        return state.matrix
+    return basis(align(UP, xyz(front(state.turn.yaw), 0.)))
+
+
+def advance(state, pad, frame, tracks=(), contact=Contact(), ceiling=None, skew=None,
+            *, takeoff=False):
+    """Advance one frame. A buffered jump gets one final update of the old air control."""
+    if contact.landed and not takeoff:
         raise ValueError('start a new action after landing')
     if contact.edge:
-        # Approximate deep rim slowdown, calibrated on Cascade.
-        state = replace(state, v=mul(state.v,.25))
+        state = replace(state, v=mul(state.v, .25))
     if contact.ceiling:
         state = replace(state, vy=0., extending=False)
-    state = shift_skew(state,skew)
-    air = state.tick(pad.control,pad.held)
-    ceiling_hit = ceiling is not None and air.y+160 > ceiling and air.vy>0
+    state = shift_skew(state, skew)
+    air = state.tick(pad.control, pad.held)
+    if takeoff:
+        air = replace(air.land(), vy=-3., y=f32(state.y-3.))
+    ceiling_hit = ceiling is not None and air.y+160 > ceiling and air.vy > 0
     if ceiling_hit:
         air = replace(air, y=f32(ceiling-160))
-    p, y = state.p, state.y
+    if not tracks:
+        return air, Contact(ceiling=ceiling_hit)
+    transport = ZERO
     if contact.support:
         track = next(t for t in tracks if t.name == contact.support)
         old, new = track.at(frame-1), track.at(frame)
         if old and new:
-            p, moved_y = new.transport(old,p,y)
-            y = min(y,moved_y)
-    if not tracks:
-        return air, Contact(ceiling=ceiling_hit)
-    # Apply prior support only once, even with several potential landing surfaces.
-    dx = air.v
-    dy = air.vy if not ceiling_hit else air.y-state.y
-    free = vec(p.real+dx.real,p.imag+dx.imag), f32(y+dy)
+            p, y = new.transport(old, state.p, state.y)
+            transport = xyz(p-state.p, min(0., y-state.y))
+    start, end = orientation(state), orientation(air)
+    velocity = xyz(air.v, air.y-state.y if ceiling_hit else air.vy)
     best = None
     for track in tracks:
         top = track.at(frame)
         if top is None:
             continue
-        end, foot, support, edge = step(None, top, False, p, y, dx, dy, front(air.turn.yaw))
-        if not (support or edge or end != free[0] or foot != free[1]):
-            continue
-        landing = support and dy<0 and foot==top.height and free[1]<foot
-        key = (landing, foot>free[1], foot, support, edge, abs(end-free[0]))
-        if best is None or key>best[0]:
+        point, support, edge = collide(top, track.at(frame-1), xyz(state.p, state.y),
+                                       velocity, start, end, transport)
+        p, y = split(point)
+        landing = support and air.vy <= 0 and not takeoff
+        key = (landing, y > air.y, y, support, edge, abs(p-air.p))
+        if best is None or key > best[0]:
             hit = Contact(track.name if support else None, landing, edge, ceiling_hit)
-            best = key, (vec(end.real,end.imag),f32(foot)), hit
-    _, (end,foot), hit = best or (None,free,Contact(ceiling=ceiling_hit))
-    return replace(air,p=end,y=foot), hit
+            best = key, replace(air, p=p, y=y), hit
+    return best[1:] if best else (air, Contact(ceiling=ceiling_hit))

@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 import math
 
+from . import pose
 from .platform_motion import inertia
 
 from .vector import add, dot, f32, length, mul, unit, vec
@@ -89,46 +90,75 @@ def delta(a, b):
     return (b-a+180) % 360-180
 
 
+def radians_between(a, b):
+    return f32(math.acos(min(1., max(-1., pose.dot(a, b)))))
+
+
+def rotation_sign(value):
+    if abs(value) < f32(.001):
+        return 0
+    return 1 if value > 0 else -1
+
+
 @dataclass(frozen=True, slots=True)
 class Turn:
     yaw: float
     speed: float = 0.
-    previous: float | None = None
+    previous: tuple = ()
     sign: int = 0
     history: tuple = ()
+    direction: tuple = ()
 
-    def update(self, control):
+    def update(self, control, facing=None):
+        """PlayerActionTurnControl for a horizontal input under normal gravity."""
+        if facing is None:
+            v = front(self.yaw)
+            facing = (v.real, 0., v.imag)
+        facing = pose.unit(facing)
         if not control:
-            return Turn(self.yaw, max(0., self.speed-.6))
-        target = heading(control)
-        e = delta(self.yaw, target)
-        twist = 0. if self.previous is None else delta(self.previous, target)
-        history = () if abs(twist) >= 70 else (*self.history[-4:], abs(twist))
+            return Turn(heading(complex(facing[0], facing[2])),
+                        max(0., f32(self.speed-f32(.6))), direction=facing)
+        target = pose.unit((control.real, 0., control.imag))
+        # The saved stick is normalized a second time. Even a held stick can
+        # lose angular speed if its binary32 dot product is just below one.
+        prev = pose.unit(self.previous) if self.previous else target
+        twist = f32(radians_between(prev, target)*f32(57.295776)) if self.previous else 0.
+        twist_sign = rotation_sign(pose.cross(prev, target)[1])
+        history = () if twist >= 70 else (*self.history[-4:], twist)
+        angle = radians_between(facing, target)
+        error = f32(angle*f32(57.295776))
+        axis = pose.cross(facing, target)
+        sign = rotation_sign(axis[1])
         omega = self.speed
         keep = revolve = False
         if self.sign:
-            if twist*self.sign <= 0:
-                omega = max(0., omega-abs(twist))
-                keep = abs(twist) < 1.
-            elif twist*e < 0:
-                revolve = sum(history)/5 > 10 or abs(twist) > 3
+            if twist_sign*self.sign <= 0:
+                keep = twist < 1.
+                omega = max(0., f32(omega-twist))
+            elif sign*twist_sign < 0:
+                revolve = sum(history)/5 > 10 or twist > 3
                 keep = not revolve
-        bound = 6*min(1., max(.25, abs(control)/.8))
-        if abs(e) >= 135:
-            omega = 25.
-        elif abs(e) < 1:
-            omega = max(0., omega-.6)
+        bound = f32(6*min(1., max(.25, f32(length(control)/f32(.8)))))
+        if error >= 135:
+            omega = min(25., f32(omega+25.))
+        elif error < 1:
+            omega = max(0., f32(omega-f32(.6)))
         elif omega >= bound:
-            omega = max(0., omega-2.5)
+            omega = max(0., f32(omega-2.5))
         else:
             omega = min(bound, f32(omega+f32(bound/20)))
-        sign = (e>0)-(e<0)
-        if revolve or abs(e) > 179.99:
-            sign = 1 if twist > 0 else -1
-            change = sign*omega
+        limit = f32(omega*f32(math.pi/180))
+        if revolve or (pose.dot(facing, target) < 0 and max(map(abs, axis)) <= .01):
+            sign = 1 if twist_sign > 0 else -1
+            rotation = pose.axis_angle((0., sign, 0.), limit)
+        elif pose.size(axis) >= f32(.001) and angle >= f32(.001):
+            fraction = min(1., f32(limit/angle))
+            rotation = pose.axis_angle(pose.unit(axis), f32(angle*fraction))
         else:
-            change = sign*min(abs(e), omega)
-        return Turn((self.yaw+change)%360, omega, target, self.sign if keep else sign, history)
+            rotation = (0., 0., 0., 1.)
+        direction = pose.unit(pose.rotate(rotation, facing))
+        yaw = heading(complex(direction[0], direction[2]))
+        return Turn(yaw, omega, target, self.sign if keep and sign else sign, history, direction)
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +196,7 @@ class Air:
     action: str
     age: int = 0
     extending: bool = True
+    matrix: tuple[float, ...] | None = None
 
     def tick(self, control, held):
         """One update. The tick on which the button is released is still extended."""
@@ -173,8 +204,15 @@ class Air:
         extend = self.extending and self.age < profile.extend
         vy = self.vy if extend else max(-35., f32(self.vy-f32(profile.gravity)))
         v, axis = accelerate(self.v, self.axis, self.side, self.cap, control)
+        matrix = self.matrix
+        facing = pose.level(matrix) if matrix is not None else None
+        turn = self.turn.update(control, facing)
+        if matrix is not None:
+            rotation = pose.update(matrix, turn.direction, .1 if self.action == 'CT' else .15)
+            matrix = pose.basis(rotation)
+            turn = replace(turn, yaw=pose.yaw(rotation))
         return Air(add(self.p,v), f32(self.y+vy), v, vy, axis, self.side, self.cap,
-                   self.turn.update(control), self.action, self.age+1, extend and held)
+                   turn, self.action, self.age+1, extend and held, matrix)
 
     def land(self):
         """Horizontal total-speed cap at the end of Jump, after the air update."""
@@ -183,11 +221,13 @@ class Air:
 
 
 def start(action, p, y, v, vy=0., *, facing=None, normal=(0.,1.,0.), ground=0j,
-          power=None):
+          power=None, matrix=None):
     """Construct the state before the first update from the transition frame."""
     profile = PROFILES[action]
     if abs(math.hypot(*normal)-1) > 1e-5 or normal[1] <= 0:
         raise ValueError('expected a unit, upward ground normal')
+    if matrix is not None:
+        facing = pose.yaw(pose.to_quat(matrix))
     if facing is None:
         if abs(v) < .001:
             raise ValueError('stationary launches require a facing')
@@ -206,7 +246,7 @@ def start(action, p, y, v, vy=0., *, facing=None, normal=(0.,1.,0.), ground=0j,
     boost = vec(boost.real, boost.imag)
     cap = max(speed, min(profile.maximum, f32(profile.base+length(boost))))
     return Air(vec(p.real,p.imag), f32(y), add(mul(axis,speed),boost), f32(power),
-               axis, unit(-1j*axis), cap, Turn(facing), action, 0, profile.extend > 0)
+               axis, unit(-1j*axis), cap, Turn(facing), action, 0, profile.extend > 0, matrix)
 
 
 def from_first(action, p, y, v, vy, control, held, *, facing=None, cap=None):
@@ -227,3 +267,15 @@ def from_first(action, p, y, v, vy, control, held, *, facing=None, cap=None):
         facing = heading(axis)
     return Air(vec(p.real,p.imag), f32(y), v, f32(vy), axis, unit(-1j*axis),
                f32(cap), replace(Turn(facing).update(control), yaw=facing), action, 1, held)
+
+
+def follow_jump(state, launch_power, last_landing):
+    """Choose a buffered ordinary jump after a countable SJ, for normal gravity."""
+    direction = unit(state.v)
+    if launch_power < f32(19.5*f32(.99)) or dot(direction, unit(last_landing)) < f32(2**-.5):
+        return 'FJ'
+    forward = unit(pose.horizontal(state.matrix)) if state.matrix else front(state.turn.yaw)
+    projected = mul(forward, dot(forward, state.v))
+    if length(projected) < f32(14*f32(.99)) or dot(unit(projected), direction) < f32(2**-.5):
+        return 'FJ'
+    return 'TJ'

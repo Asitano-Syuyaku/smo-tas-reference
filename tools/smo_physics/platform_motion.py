@@ -23,8 +23,15 @@ class Top:
     yaw: float = 0.
     # When supplied, half extents are model-space, before applying this scale.
     scale: tuple[float, float, float] | None = None
+    sides: bool = False
+    diagonal: tuple[float, float] | None = None
 
     def __post_init__(self):
+        if self.diagonal is not None:
+            nx, nz = self.diagonal
+            if (abs(math.hypot(nx, nz)-1) > 1e-4 or not nx*nz
+                    or abs(nx*self.half_x + nz*self.half_z) > 1e-4*max(self.half_x, self.half_z)):
+                raise ValueError('diagonal normal must be perpendicular to the shared edge')
         if min(self.half_x, self.half_z) <= 0:
             raise ValueError('positive half extents required')
         if self.scale is not None and (len(self.scale)!=3 or min(self.scale)<=0):
