@@ -27,10 +27,25 @@ SMO_HD inline float length(V3 a) { return std::sqrt(dot(a, a)); }
 SMO_HD inline V3 cross(V3 a, V3 b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
-// Correctly rounded results, independent of the C library's float versions.
+// Correctly rounded results, as the game's sinf and cosf gave in every comparison.
 SMO_HD inline float sinf_(float x) { return float(std::sin(double(x))); }
 SMO_HD inline float cosf_(float x) { return float(std::cos(double(x))); }
-SMO_HD inline float acosf_(float x) { return float(std::acos(double(x))); }
+/// The game's acosf (msun): a binary32 polynomial, not always correctly rounded.
+SMO_HD inline float acosf_(float x) {
+    const auto tail = [](float z) {
+        return z * (1.6666586697e-01f + z * (-4.2743422091e-02f + z * -8.6563630030e-03f)) / (1.f + z * -7.0662963390e-01f);
+    };
+    constexpr float high = 1.5707962513e+00f, low = 7.5497894159e-08f;
+    const float a = std::fabs(x);
+    if (a >= 1) return x > 0 ? 0.f : 3.14159274f;
+    if (a < .5f) return high - (x - (low - x * tail(x * x)));
+    const float z = (1.f - a) * .5f, s = std::sqrt(z);
+    if (x < 0) return 2.f * (high - (s + (tail(z) * s - low)));
+    union { float f; uint32_t i; } head{s};
+    head.i &= 0xfffff000u;
+    const float c = (z - head.f * head.f) / (s + head.f);
+    return 2.f * (head.f + (tail(z) * s + c));
+}
 SMO_HD inline float atan2f_(float y, float x) { return float(std::atan2(double(y), double(x))); }
 SMO_HD inline bool nearZero(float x, float eps = .001f) { return std::fabs(x) < eps; }
 SMO_HD inline bool nearZero(V3 a, float eps = .001f) { return dot(a, a) < eps * eps; }

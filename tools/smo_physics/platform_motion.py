@@ -44,3 +44,12 @@ class Top:
         now, before = self.matrices()[0], previous.matrices()[1]
         target, y = now.apply(*before.apply(p, previous.height))
         return target-p, y-previous.height
+
+
+@dataclass(frozen=True)
+class Placed:
+    """A measured model matrix, row-major 3x4. Held until the next one."""
+    values: tuple
+
+    def matrix(self):
+        return self.values

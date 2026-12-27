@@ -7,7 +7,7 @@ from pathlib import Path
 from . import pose
 from .air import Air, PROFILES, delta, follow_jump, from_first, heading, start
 from .inputs import read_trace, window
-from .platform_motion import Top
+from .platform_motion import Placed, Top
 from .scene import Contact, Terrain, Track, advance
 from .vector import f32, vec
 
@@ -33,8 +33,13 @@ def track(spec):
     check_keys(spec, 'name object keys dynamic')
     frames, poses = [], []
     for key in spec['keys']:
-        check_keys(key, 'frame center yaw scale')
+        check_keys(key, 'frame center yaw scale matrix')
         frames.append(key['frame'])
+        if 'matrix' in key:
+            if len(key) != 2:
+                raise ValueError('a measured matrix replaces center, yaw and scale')
+            poses.append(Placed(tuple(map(f32, numbers(key['matrix'], 12)))))
+            continue
         center,height = xyz(key['center'])
         scale = key.get('scale',1.)
         if type(scale) in (float,int):

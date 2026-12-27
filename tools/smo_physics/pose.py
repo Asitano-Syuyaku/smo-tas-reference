@@ -1,5 +1,6 @@
 """Binary32 rotations. Coordinates are XYZ, quaternions are XYZW, matrices row-major."""
 import math
+import struct
 
 from .vector import f32 as f
 
@@ -32,6 +33,31 @@ def unit(a):
     if length < .001:
         raise ValueError('degenerate axis')
     return scale(a, f(1/length))
+
+
+def _acos_tail(z):
+    p = f(z*f(_ACOS_P[0]+f(z*f(_ACOS_P[1]+f(z*_ACOS_P[2])))))
+    return f(p/f(1+f(z*_ACOS_Q)))
+
+
+_ACOS_P = tuple(map(f, (1.6666586697e-01, -4.2743422091e-02, -8.6563630030e-03)))
+_ACOS_Q = f(-7.0662963390e-01)
+_HALF_PI = f(1.5707962513), f(7.5497894159e-08)
+_BITS = struct.Struct('<I'), struct.Struct('<f')
+
+
+def acos(x):
+    """The game's acosf (msun). Unlike sinf and cosf it is not always correctly rounded."""
+    if abs(x) >= 1:
+        return 0. if x > 0 else f(math.pi)
+    if abs(x) < .5:
+        return f(_HALF_PI[0]-f(x-f(_HALF_PI[1]-f(x*_acos_tail(f(x*x))))))
+    z = f(f(1-abs(x))*.5)
+    s = f(math.sqrt(z))
+    if x < 0:
+        return f(2*f(_HALF_PI[0]-f(s+f(f(_acos_tail(z)*s)-_HALF_PI[1]))))
+    head, = _BITS[1].unpack(_BITS[0].pack(_BITS[0].unpack(_BITS[1].pack(s))[0] & 0xfffff000))
+    return f(2*f(head+f(f(_acos_tail(z)*s)+f(f(z-f(head*head))/f(s+head)))))
 
 
 def to_quat(m):
@@ -72,7 +98,7 @@ def align(up, front):
 def slerp(a, b, t):
     t = f(t)
     d = dot(a, b)
-    angle = f(math.acos(min(1., abs(d))))
+    angle = acos(min(1., abs(d)))
     sine = f(math.sin(angle))
     if sine < 2**-23:
         u = f(1-t)

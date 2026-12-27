@@ -36,7 +36,10 @@ def _cached(name, load):
 
 @lru_cache(maxsize=None)
 def kcl(name):
-    return _cached(name + '.kcl', lambda: _archive('ObjectData', name)[name + '.kcl'])
+    """Collision mesh of an object, or one of several with 'Object/File'."""
+    folder, _, part = name.partition('/')
+    part = part or folder
+    return _cached(f'{folder}.{part}.kcl', lambda: _archive('ObjectData', folder)[part + '.kcl'])
 
 
 @lru_cache(maxsize=None)

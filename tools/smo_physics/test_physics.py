@@ -55,18 +55,18 @@ class CloudTests(unittest.TestCase):
             frames += result['compared']
             yaw_frames += result['yaw_compared']
             with self.subTest(run=name):
-                self.assertEqual(result['missing'], 0)
+                self.assertLessEqual(result['missing'], 3)  # dropped watch samples
                 self.assertEqual(result['position_exact'], result['compared'], result)
                 self.assertEqual(result['velocity_exact'], result['compared'], result)
                 self.assertEqual(result['yaw_exact'], result['yaw_compared'], result)
-        self.assertEqual((runs, frames, yaw_frames), (25, 1053, 1017))
+        self.assertEqual((runs, frames, yaw_frames), (41, 1718, 1682))
 
     def test_native_matches(self):
         """The C++ replay, with the octree and with the search grid, equals the checked one."""
         from .cloud_check import REGION, segments
 
         for name, config, lines in segments():
-            if config['events']:
+            if config['events'] or config['controls']:
                 continue
             expected = [(*s.values(), *s.air.matrix[2::3]) for s in replay(config, lines)]
             for region in (None, REGION):

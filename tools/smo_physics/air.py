@@ -91,7 +91,7 @@ def delta(a, b):
 
 
 def radians_between(a, b):
-    return f32(math.acos(min(1., max(-1., pose.dot(a, b)))))
+    return pose.acos(min(1., max(-1., pose.dot(a, b))))
 
 
 def rotation_sign(value):

@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 
 from .air import front, wall_hit
 from .native import Touch, World
-from .platform_motion import Top
+from .platform_motion import Placed, Top
 from .pose import UP, align, along, basis
 from .romfs import placements
 from .vector import add, f32, mul, vec
@@ -21,7 +21,7 @@ class Track:
     object: str
     dynamic: bool
     frames: tuple[int, ...]
-    poses: tuple[Top, ...]
+    poses: tuple[Top | Placed, ...]
 
     def __post_init__(self):
         if not self.frames or len(self.frames)!=len(self.poses) or any(
@@ -35,7 +35,7 @@ class Track:
         if k < 0:
             return None
         a = self.poses[k]
-        if k+1 == len(self.frames) or self.frames[k] == frame:
+        if k+1 == len(self.frames) or self.frames[k] == frame or isinstance(a, Placed):
             return a
         b = self.poses[k+1]
         t = (frame-self.frames[k])/(self.frames[k+1]-self.frames[k])
