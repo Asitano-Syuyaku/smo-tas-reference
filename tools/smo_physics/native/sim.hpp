@@ -102,7 +102,7 @@ struct Sim {
     Mode mode = Normal;
     Reason reason = Ok;
     int keys = 0, pending = 0, delay = 0, order = 0;
-    int throwAge = -1, caught = 11, buffer = 0, gesture = 0, rollMotion = 0, vertical = 0;
+    int throwAge = -1, caught = 11, buffer = 0, gesture = 0, rollMotion = 0, vertical = 0, motionBefore = 0;
     bool hipDrop = false, canPop = true, ability = true, motionThrow = false, air = true;
     V3 aim, top;
     V2 swing;
@@ -169,7 +169,11 @@ struct Sim {
         if (buffer) --buffer;
         const bool squat = keys & Controller::Squat;
         keys = in.keys;
+        // One frame of a throwing swing is known. In a longer one the throw starts later than its first frame.
+        const bool heldSwing = motionBefore >= 2 && in.motion >= 2;
+        motionBefore = in.motion;
         if (frozen) return true;
+        if (heldSwing && !cutscene) return fail(Gesture);
         const Action old = m.action;
         if (!contact(old)) return false;
         const bool supported = m.body.ground.depth >= 0;
