@@ -46,7 +46,11 @@ static Player player(const float* seed, int action, int chain) {
 
 static std::vector<Player> seeded(const float* seeds, const int* actions, int count) {
     std::vector<Player> players;
-    for (int i = 0; i < count; ++i) players.push_back(player(seeds + 20 * i, actions[i], 1));
+    for (int i = 0; i < count; ++i) {
+        // Without the previous landing the jump after an SJ is unknown: end there.
+        const float* s = seeds + 20 * i;
+        players.push_back(player(s, actions[i], Action(actions[i]) == Action::SJ && (s[18] || s[19])));
+    }
     return players;
 }
 
@@ -130,9 +134,9 @@ int player_run(const World* w, const float* seed, int action, int chain, const f
     solver.octree = octree;
     int done = 0;
     for (; done < frames && done < w->frames(); ++done) {
-        const float* pad = pads + 3 * done;
+        const float* pad = pads + 4 * done;
         const Surroundings around{w->meshes.data(), w->timeline.data() + done * w->parts.size(), int(w->parts.size())};
-        if (!mario.step({{pad[0], pad[1]}, pad[2] != 0}, around, shapes(0), solver)) break;
+        if (!mario.step({{pad[0], pad[1]}, pad[2] != 0}, around, shapes(0), solver, int(pad[3]))) break;
         if (solver.status != Status::Fine) return -1 - int(solver.status);
         const V3 f = mario.pose.front();
         const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z,

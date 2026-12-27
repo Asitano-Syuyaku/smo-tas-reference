@@ -7,10 +7,12 @@ namespace smo {
 struct Input {
     uint16_t frames = 0;
     uint16_t angle = 0;  // Scene::neutral releases the stick
-    uint8_t jump = 0, pad[3] = {};
+    uint8_t jump = 0;
+    uint8_t change = 0;  // action + 1 that begins on the first of these frames, or 0
+    uint8_t pad[2] = {};
 };
 struct Program {
-    static constexpr int size = 8;
+    static constexpr int size = 12;
     uint32_t seed = 0;
     Input inputs[size];
 };
@@ -46,7 +48,8 @@ SMO_HD inline Outcome simulate(const Scene& scene, const Program& program, Colli
         for (int k = 0; k < in.frames; ++k) {
             const int at = offset + done;
             if (at >= scene.frames || solver.status != Status::Fine ||
-                !mario.step(pad, {scene.meshes, scene.parts + size_t(at) * scene.count, scene.count}, scene.shapes, solver)) {
+                !mario.step(pad, {scene.meshes, scene.parts + size_t(at) * scene.count, scene.count}, scene.shapes, solver,
+                            k ? 0 : in.change)) {
                 running = false;
                 break;
             }

@@ -85,6 +85,21 @@ class CloudTests(unittest.TestCase):
                     actual = run_native(config, lines, region=region)
                     self.assertEqual([row[:9] for row in actual], expected)
 
+    def test_native_actions(self):
+        """Dives, bounces off Cappy and a wall behind a switch, in C++."""
+        from .tree_check import TSV, segments
+
+        for name, config in segments():
+            if config.get('support'):
+                continue
+            with TSV.open(encoding='utf-8-sig') as stream:
+                lines = list(stream)
+            expected = [(*s.values(), *s.air.matrix[2::3]) for s in replay(config, lines)]
+            around = tuple(zip(*((min(a)-400, max(a)+400) for a in list(zip(*expected))[:3])))
+            for region in (None, around):
+                with self.subTest(segment=name, region=region):
+                    self.assertEqual([row[:9] for row in run_native(config, lines, region=region)], expected)
+
     def test_random_batch(self):
         """Unusual contacts: the search grid must agree with the game's octree on all of them."""
         import numpy as np
@@ -97,13 +112,17 @@ class CloudTests(unittest.TestCase):
         programs = np.zeros(800, PROGRAM)
         programs['seed'] = rng.integers(0, 4, 800)
         inputs = programs['inputs']
-        inputs['frames'] = rng.integers(1, 14, (800, 8))
-        inputs['angle'] = rng.integers(0, 360, (800, 8))
-        inputs['jump'] = rng.random((800, 8)) < .6
+        inputs['frames'] = rng.integers(1, 14, (800, 12))
+        inputs['angle'] = rng.integers(0, 360, (800, 12))
+        inputs['jump'] = rng.random((800, 12)) < .6
+        inputs['frames'][:400, 8:] = 0
+        # The second half also changes action, and may fly out of the region.
+        inputs['change'][400:, 4:] = np.where(rng.random((400, 8)) < .3, rng.integers(6, 13, (400, 8)), 0)
         inputs['jump'][:, 1:3], inputs['jump'][:, 3] = 0, 1
         fast, exact = batch.run(programs), batch.run(programs, octree=True)
         decided = fast['status'] == 0
-        self.assertGreater(decided.mean(), .97)
+        self.assertGreater(decided[:400].mean(), .97)
+        self.assertGreater(decided[400:].mean(), .8)
         self.assertGreater((fast['wall'] > 0).sum(), 300)
         self.assertGreater((fast['launch'] > 0).sum(), 80)
         self.assertEqual(fast[decided].tobytes(), exact[decided].tobytes())

@@ -173,8 +173,10 @@ def replay(config, lines, base=Path('.')):
                           normal=hit.touch.normal if hit.support else state.matrix[1::3])
             pending = None
         takeoff = hit.landed
-        if takeoff and (not buffered or event):
+        if takeoff and (not buffered or event or last is None):
             return
+        if event:
+            last = None
         if event or (state.action=='CT' and state.age==24):
             mode = event['action'] if event else 'Fall'
             angle = state.turn.yaw
@@ -251,14 +253,15 @@ def write_csv(samples, stream):
 
 
 def run_native(config, lines, *, region=None):
-    """Replay an SJ segment entirely in C++: (x, y, z, vx, vy, vz, front, landed, action, cap) rows.
+    """Replay a segment entirely in C++: (x, y, z, vx, vy, vz, front, landed, action, cap) rows.
 
     With region = (lo, hi), use the fast path of the batch search instead of the game's octree.
     """
     tracks = tuple(track(spec) for spec in config.get('platforms', ()))
     first, end = config['frame'], config['end']
-    if config['action'] != 'SJ' or any(config.get(k) for k in ('events', 'support', 'controls')):
-        raise ValueError('the native replay starts from an SJ on fixed ground, without events')
+    events = {e['frame']: e['action'] for e in config.get('events', ())}
+    if config.get('support') or any(len(e) > 2 for e in config.get('events', ())):
+        raise ValueError('the native replay starts on fixed ground, with upright cap throws')
     terrain = Terrain(tracks, **config.get('terrain', {}))
     if region:
         for name in config['terrain']['objects']:
@@ -268,8 +271,10 @@ def run_native(config, lines, *, region=None):
         terrain.step(frame)
         terrain.world.keep_frame()
     offset = config.get('offset', 0)
-    pads = window(lines, first+offset+1, end+offset, config.get('camera_yaw'))
+    controls = config.get('controls', {})
+    pads = [(vec(*controls[str(f)]) if str(f) in controls else pad.control, pad.held, events.get(f))
+            for f, pad in enumerate(window(lines, first+offset+1, end+offset, config.get('camera_yaw')), first+1)]
     initial = config['initial']
-    return terrain.world.run((*initial['position'], *initial['velocity'], *config['pose'],
+    return terrain.world.run(config['action'], (*initial['position'], *initial['velocity'], *config['pose'],
                               *config.get('normal', config['pose'][1::3]), *config.get('last_landing', (0., 0.))),
-                             'last_landing' in config, tuple(pads), octree=not region)
+                             'last_landing' in config, pads, octree=not region)

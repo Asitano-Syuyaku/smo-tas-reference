@@ -20,6 +20,10 @@ def library():
     return lib
 
 
+# Order of smo::Action.
+ACTIONS = ('FJ', 'SJ', 'TJ', 'CRJ', 'SpinJump', 'CT', 'Fall', 'CapBounce', 'Vault', 'GroundPoundJump', 'Dive', 'Still')
+
+
 def floats(*values):
     return (C.c_float * len(values))(*values)
 
@@ -118,12 +122,13 @@ class World:
         """Append the current placement to the timeline used by run()."""
         self.lib.world_frame(self.ptr)
 
-    def run(self, seed, chain, pads, octree=False):
+    def run(self, action, seed, chain, pads, octree=False):
+        """pads: (control, held, action beginning on this frame or None)."""
         count = len(pads)
         out = (C.c_float * (12*count))()
         done = self.lib.player_run(
-            self.ptr, floats(*seed), 1, int(chain),
-            floats(*(x for p in pads for x in (p.control.real, p.control.imag, p.held))),
+            self.ptr, floats(*seed), ACTIONS.index(action), int(chain),
+            floats(*(x for p in pads for x in (p[0].real, p[0].imag, p[1], ACTIONS.index(p[2])+1 if p[2] else 0))),
             count, int(octree), out)
         if done < 0:
             raise ValueError(('', 'left the indexed region', 'too many triangles at once')[-1-done])

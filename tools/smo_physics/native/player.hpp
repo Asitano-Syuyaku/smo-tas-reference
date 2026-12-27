@@ -25,10 +25,12 @@ SMO_HD inline V2 stickAngle(double degrees, double radius = 1) {
     return stick(int(32767 * radius * std::cos(a)), int(32767 * radius * std::sin(a)));
 }
 
-enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall };
+/// CapBounce: off Cappy out of a dive. Vault: off Cappy out of a roll. Still: start of a ground pound.
+enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall, CapBounce, Vault, GroundPoundJump, Dive, Still };
 struct Profile { float gravity; int extend; };
 SMO_HD inline Profile profile(Action a) {
-    constexpr Profile table[] = {{1.5f, 10}, {1.5f, 10}, {1.f, 10}, {1.3f, 10}, {.4f, 0}, {.3f, 0}, {1.5f, 0}};
+    constexpr Profile table[] = {{1.5f, 10}, {1.5f, 10}, {1.f, 10}, {1.3f, 10}, {.4f, 0}, {.3f, 0}, {1.5f, 0},
+                                 {1.f, 0}, {1.f, 0}, {1.5f, 0}, {2.f, 0}, {0.f, 0}};
     return table[int(a)];
 }
 
@@ -168,28 +170,44 @@ struct Player {
     /// Start an accepted action at the transition frame. power < 0 selects the jump's own.
     /// normal: of the ground, or for a jump without contact, Mario's own up direction.
     SMO_HD void start(Action a, V3 normal = {0, 1, 0}, V3 ground = {}, float strength = -1) {
-        const V3 v0 = v;
-        if (strength < 0) {
-            if (a <= Action::TJ) strength = jumpPower(a, v0, normal);
-            else strength = a == Action::CRJ ? 22.f : a == Action::SpinJump ? 20.f : a == Action::CT ? 6.f : v0.y;
-        }
-        const float into = dot(V2{normal.x, normal.z}, V2{v0.x, v0.z}) + normal.y * v0.y;
-        const V2 h = V2{v0.x, v0.z} - V2{normal.x, normal.z} * into;
-        axis = unit(h);
-        if (axis.x == 0 && axis.z == 0) { const V3 f = pose.level(); axis = unit(V2{f.x, f.z}); }
-        constexpr float base[] = {14, 14, 14, 14, 8, 7, 11}, top[] = {30, 30, 30, 30, 8, 7, 30};
-        constexpr float first[] = {24, 24, 24, 24, 8, 7, 30};
-        const float speed = least(first[int(a)], length(h));
-        V2 boost;
-        if ((ground.x || ground.z) && a < Action::CT) boost = inertia(axis * speed, {ground.x, ground.z});
-        cap = most(speed, least(top[int(a)], base[int(a)] + length(boost)));
-        const V2 w = axis * speed + boost;
-        v = {w.x, strength, w.z};
-        side = unit(V2{axis.z, -axis.x});
         action = a;
         age = 0;
         extending = profile(a).extend > 0;
         turn = Turn();
+        const V2 ahead{pose.front().x, pose.front().z};
+        if (a == Action::Still) {
+            v = {};
+            return;
+        }
+        if (a == Action::Dive) {
+            V2 h = unit(V2{v.x, v.z});
+            h = (h.x || h.z ? h : ahead) * 20;
+            v = {h.x, 28 + most(0.f, v.y), h.z};
+            cap = 20;
+            return;
+        }
+        if (a == Action::CapBounce && speed() >= .001f) {
+            const V2 h = unit(V2{v.x, v.z}) * 16;
+            v.x = h.x, v.z = h.z;
+        }
+        const V3 v0 = v;
+        if (strength < 0) {
+            constexpr float fixed[] = {0, 0, 0, 22, 20, 6, 0, 22, 32, 40};
+            strength = a <= Action::TJ ? jumpPower(a, v0, normal) : a == Action::Fall ? v0.y : fixed[int(a)];
+        }
+        const float into = dot(V2{normal.x, normal.z}, V2{v0.x, v0.z}) + normal.y * v0.y;
+        const V2 h = V2{v0.x, v0.z} - V2{normal.x, normal.z} * into;
+        axis = unit(h);
+        if (axis.x == 0 && axis.z == 0) axis = ahead;
+        constexpr float base[] = {14, 14, 14, 14, 8, 7, 11, 14, 14, 14}, top[] = {30, 30, 30, 30, 8, 7, 30, 30, 30, 30};
+        constexpr float first[] = {24, 24, 24, 24, 8, 7, 30, 24, 24, 24};
+        const float speed = least(first[int(a)], length(h));
+        V2 boost;
+        if ((ground.x || ground.z) && a != Action::CT && a != Action::Fall) boost = inertia(axis * speed, {ground.x, ground.z});
+        cap = most(speed, least(top[int(a)], base[int(a)] + length(boost)));
+        const V2 w = axis * speed + boost;
+        v = {w.x, strength, w.z};
+        side = unit(V2{axis.z, -axis.x});
         power = strength;
     }
 
@@ -200,8 +218,20 @@ struct Player {
         skew = offset;
     }
 
+    /// Change to an action the caller knows is accepted now, such as a dive or a bounce off Cappy.
+    SMO_HD void begin(Action a, V2 control) {
+        chain = false;
+        if (a == Action::CT) {
+            const V3 f = pose.level();
+            capThrow(control.x || control.z ? V3{control.x, 0, control.z} : f);
+        } else {
+            start(a, a <= Action::CRJ || (a >= Action::CapBounce && a <= Action::GroundPoundJump) ? pose.up() : V3{0, 1, 0});
+        }
+    }
+
     /// Advance one frame. Returns false once the segment has ended by landing.
-    SMO_HD bool step(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver) {
+    /// change: 0, or the action that replaces the current one, plus 1.
+    SMO_HD bool step(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, int change = 0) {
         const Part* parts = around.parts;
         buffered = pad.jump && !jumpHeld ? 5 : buffered ? buffered - 1 : 0;
         jumpHeld = pad.jump;
@@ -210,8 +240,9 @@ struct Player {
             relaunch = false;
         }
         const bool takeoff = landed;
-        if (takeoff && (!buffered || !chain)) return false;
-        if (action == Action::CT && age == 24) start(Action::Fall);
+        if (takeoff && (!buffered || !chain || change)) return false;
+        if (change) begin(Action(change - 1), pad.control);
+        else if (action == Action::CT && age == 24) start(Action::Fall);
         if (body.wall.depth >= 0) wallHit(support(parts, body.wall));
         if (body.ceiling.depth >= 0) v.y = 0, extending = false;
         if (action == Action::CT && age < 10) {
@@ -248,12 +279,8 @@ private:
     }
 
     SMO_HD float jumpPower(Action a, V3 v0, V3 n) const {
-        const V3 f = pose.level();
-        const V2 flat = unit(V2{f.x, f.z});
-        const float into = dot(V2{n.x, n.z}, flat);
-        const V2 h = flat - V2{n.x, n.z} * into;
-        const float y = -(n.y * into), inv = 1.f / std::sqrt(dot(h, h) + y * y);
-        const float along = dot(V2{v0.x, v0.z}, h * inv) + v0.y * (y * inv);
+        const V3 f = pose.front(), h = f - n * dot(n, f);
+        const float along = dot(v0, h * (1.f / length(h)));
         const float rate = most(0.f, least(1.f, (std::fabs(along) - 3.f) / 11.f));
         const float low = a == Action::FJ ? 17.f : 19.5f;
         const float high = a == Action::FJ ? 19.5f : a == Action::SJ ? 21.f : 25.f;
@@ -288,7 +315,24 @@ private:
         return a + rest;
     }
 
+    /// rs::moveDivingJump: 2.5 to 20 along the pose, side acceleration only.
+    SMO_HD void dive(V2 control) {
+        const V3 front = pose.front(), move{control.x, 0, control.z}, now{v.x, 0, v.z};
+        V3 side = cross(pose.up(), front);
+        if (length(side) >= .001f) side = unit(side);
+        const float amount = dot(front, move), speed = dot(front, now);
+        const V3 rest = now - front * speed;
+        V3 u = front * least(20.f, most(2.5f, speed + amount * (amount >= 0 ? 0.f : .5f))) + rest;
+        if (length(control) >= .001f) u = u + side * (dot(side, unit(move)) * .125f);
+        v = {u.x, u.y + most(-35.f, v.y - 2.f), u.z};
+        const V3 flat{u.x, 0, u.z};
+        if (length(flat) >= .001f) pose.approach(unit(flat), .4f);
+        ++age;
+    }
+
     SMO_HD void accelerate(const Pad& pad) {
+        if (action == Action::Still) return void(++age);
+        if (action == Action::Dive) return dive(pad.control);
         const bool extend = extending && age < profile(action).extend;
         if (!extend) v.y = most(-35.f, v.y - profile(action).gravity);
         axis = unit(axis);

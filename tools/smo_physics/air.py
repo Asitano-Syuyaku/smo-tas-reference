@@ -78,12 +78,12 @@ def tangent(v, vy, normal):
 
 
 def front_speed(v, vy, ahead, normal=(0., 1., 0.)):
-    h, vertical = tangent(ahead, 0., normal)
-    norm = f32(math.sqrt(f32(dot(h,h) + f32(vertical*vertical))))
-    if norm < .001:
+    """Speed along the pose's front direction projected onto the ground."""
+    into = pose.dot(normal, ahead)
+    h = tuple(f32(x-f32(n*into)) for x, n in zip(ahead, normal))
+    if pose.size(h) < .001:
         raise ValueError('cannot project facing onto the ground')
-    inv = f32(1./norm)
-    return f32(dot(v, mul(h,inv)) + f32(vy*f32(vertical*inv)))
+    return pose.dot((v.real, vy, v.imag), pose.unit(h))
 
 
 def delta(a, b):
@@ -303,7 +303,7 @@ def start(action, p, y, v, vy=0., *, facing=None, normal=(0.,1.,0.), ground=0j,
         if action == 'Fall':
             power = vy
         elif power is None:
-            power = jump_power(action, front_speed(v,vy,ahead,normal))
+            power = jump_power(action, front_speed(v, vy, matrix[2::3] if matrix else (ahead.real, 0., ahead.imag), normal))
     h, _ = tangent(v, vy, normal)
     axis = unit(h) or ahead
     speed = min(profile.initial, length(h))
