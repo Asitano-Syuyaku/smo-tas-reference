@@ -1,0 +1,229 @@
+"""Upright PlayerActionAirMoveControl model. X+iZ, game yaw from +Z toward +X."""
+import cmath
+from dataclasses import dataclass, replace
+from functools import lru_cache
+import math
+
+from .platform_motion import inertia
+
+from .vector import add, dot, f32, length, mul, unit, vec
+
+
+def heading(v):
+    return math.degrees(math.atan2(v.real, v.imag)) % 360
+
+
+def front(yaw):
+    a = math.radians(yaw)
+    return vec(math.sin(a), math.cos(a))
+
+
+def stick_axes(x, y, camera=180.):
+    """Signed STAS stick units. Absolute uses camera=180 (up points along -Z)."""
+    if not (-32768 <= x <= 32767 and -32768 <= y <= 32767):
+        raise ValueError('stick axes outside int16')
+    raw = vec(x/32767, -y/32767)
+    size = length(raw)
+    if size < f32(.1):
+        return 0j
+    if camera == 180:
+        return raw if size <= 1 else unit(raw)
+    rotated = raw * cmath.rect(1., math.radians(180-camera))
+    return mul(unit(rotated), min(1., size))
+
+
+@lru_cache(maxsize=4096)
+def stick(angle, radius=1., camera=180.):
+    """TSV ls(radius; angle), truncated to STAS integers before normalization."""
+    if not 0 <= radius <= 1 or not math.isfinite(angle):
+        raise ValueError('invalid ls radius or angle')
+    theta = math.radians(angle)
+    return stick_axes(int(32767*radius*math.cos(theta)),
+                      int(32767*radius*math.sin(theta)), camera)
+
+
+def limit(v, axis, cap):
+    # Reassemble even below the cap: cancellation changes the last bit.
+    parallel = mul(axis, dot(v, axis))
+    other = add(v, -parallel)
+    if dot(parallel, parallel) > f32(cap*cap):
+        parallel = mul(parallel, f32(cap/length(parallel)))
+    return add(parallel, other)
+
+
+def accelerate(v, axis, side, cap, control):
+    """Match the order of the two world-space additions and two axis limits."""
+    axis = unit(axis)
+    forward = dot(axis, v)
+    amount = dot(axis, control)
+    accel = .5 if amount*forward >= 0 or abs(forward) < f32(.001) else 1.
+    v = add(v, mul(axis, f32(amount*accel)))
+    v = add(v, mul(add(control, -mul(axis, amount)), f32(.3)))
+    return limit(limit(v, axis, cap), side, cap), axis
+
+
+def jump_power(stage, speed):
+    """speed is the signed component along the projected player front."""
+    ratio = max(0., min(1., f32(f32(abs(speed)-3.)/11.)))
+    low, high = {'FJ': (17.,19.5), 'SJ': (19.5,21.), 'TJ': (19.5,25.)}[stage]
+    return f32(low + f32((high-low)*ratio))
+
+
+def tangent(v, vy, normal):
+    x, y, z = normal
+    n = vec(x, z)
+    projection = f32(dot(n, v)+f32(y*vy))
+    return add(v, -mul(n, projection)), f32(vy-f32(y*projection))
+
+
+def front_speed(v, vy, yaw, normal=(0., 1., 0.)):
+    h, vertical = tangent(front(yaw), 0., normal)
+    norm = f32(math.sqrt(f32(dot(h,h) + f32(vertical*vertical))))
+    if norm < .001:
+        raise ValueError('cannot project facing onto the ground')
+    inv = f32(1./norm)
+    return f32(dot(v, mul(h,inv)) + f32(vy*f32(vertical*inv)))
+
+
+def delta(a, b):
+    return (b-a+180) % 360-180
+
+
+@dataclass(frozen=True, slots=True)
+class Turn:
+    yaw: float
+    speed: float = 0.
+    previous: float | None = None
+    sign: int = 0
+    history: tuple = ()
+
+    def update(self, control):
+        if not control:
+            return Turn(self.yaw, max(0., self.speed-.6))
+        target = heading(control)
+        e = delta(self.yaw, target)
+        twist = 0. if self.previous is None else delta(self.previous, target)
+        history = () if abs(twist) >= 70 else (*self.history[-4:], abs(twist))
+        omega = self.speed
+        keep = revolve = False
+        if self.sign:
+            if twist*self.sign <= 0:
+                omega = max(0., omega-abs(twist))
+                keep = abs(twist) < 1.
+            elif twist*e < 0:
+                revolve = sum(history)/5 > 10 or abs(twist) > 3
+                keep = not revolve
+        bound = 6*min(1., max(.25, abs(control)/.8))
+        if abs(e) >= 135:
+            omega = 25.
+        elif abs(e) < 1:
+            omega = max(0., omega-.6)
+        elif omega >= bound:
+            omega = max(0., omega-2.5)
+        else:
+            omega = min(bound, f32(omega+f32(bound/20)))
+        sign = (e>0)-(e<0)
+        if revolve or abs(e) > 179.99:
+            sign = 1 if twist > 0 else -1
+            change = sign*omega
+        else:
+            change = sign*min(abs(e), omega)
+        return Turn((self.yaw+change)%360, omega, target, self.sign if keep else sign, history)
+
+
+@dataclass(frozen=True, slots=True)
+class Profile:
+    gravity: float
+    power: float | None = None
+    extend: int = 0
+    base: float = 14.
+    maximum: float = 30.
+    initial: float = 24.
+
+
+# PlayerConst defaults. A profile describes an already accepted action.
+PROFILES = {
+    'FJ': Profile(1.5, extend=10),
+    'SJ': Profile(1.5, extend=10),
+    'TJ': Profile(1., extend=10),
+    'CRJ': Profile(1.3, 22., 10),
+    'SpinJump': Profile(.4, 20., base=8., maximum=8., initial=8.),
+    'CT': Profile(.3, 6., base=7., maximum=7., initial=7.),
+    'Fall': Profile(1.5, base=11., initial=30.),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Air:
+    p: complex
+    y: float
+    v: complex
+    vy: float
+    axis: complex
+    side: complex
+    cap: float
+    turn: Turn
+    action: str
+    age: int = 0
+    extending: bool = True
+
+    def tick(self, control, held):
+        """One update. The tick on which the button is released is still extended."""
+        profile = PROFILES[self.action]
+        extend = self.extending and self.age < profile.extend
+        vy = self.vy if extend else max(-35., f32(self.vy-f32(profile.gravity)))
+        v, axis = accelerate(self.v, self.axis, self.side, self.cap, control)
+        return Air(add(self.p,v), f32(self.y+vy), v, vy, axis, self.side, self.cap,
+                   self.turn.update(control), self.action, self.age+1, extend and held)
+
+    def land(self):
+        """Horizontal total-speed cap at the end of Jump, after the air update."""
+        speed = length(self.v)
+        return replace(self, v=mul(self.v, f32(self.cap/speed))) if speed > self.cap else self
+
+
+def start(action, p, y, v, vy=0., *, facing=None, normal=(0.,1.,0.), ground=0j,
+          power=None):
+    """Construct the state before the first update from the transition frame."""
+    profile = PROFILES[action]
+    if abs(math.hypot(*normal)-1) > 1e-5 or normal[1] <= 0:
+        raise ValueError('expected a unit, upward ground normal')
+    if facing is None:
+        if abs(v) < .001:
+            raise ValueError('stationary launches require a facing')
+        facing = heading(v)
+    v, vy = vec(v.real, v.imag), f32(vy)
+    if power is None:
+        power = profile.power
+        if action == 'Fall':
+            power = vy
+        elif power is None:
+            power = jump_power(action, front_speed(v,vy,facing,normal))
+    h, _ = tangent(v, vy, normal)
+    axis = unit(h) or front(facing)
+    speed = min(profile.initial, length(h))
+    boost = inertia(mul(axis,speed), ground) if ground and action not in ('CT','Fall') else 0j
+    boost = vec(boost.real, boost.imag)
+    cap = max(speed, min(profile.maximum, f32(profile.base+length(boost))))
+    return Air(vec(p.real,p.imag), f32(y), add(mul(axis,speed),boost), f32(power),
+               axis, unit(-1j*axis), cap, Turn(facing), action, 0, profile.extend > 0)
+
+
+def from_first(action, p, y, v, vy, control, held, *, facing=None, cap=None):
+    """Resume from airborne tick 1, assuming a normal jump without lateral inertia."""
+    if action not in ('FJ','SJ','TJ','CRJ'):
+        raise ValueError('first tick recovery requires an ordinary jump')
+    v = vec(v.real, v.imag)
+    axis = unit(v)
+    if abs(v) < 1:
+        raise ValueError('low speed requires the pre-launch state')
+    for _ in range(6):
+        forward = dot(axis,control)
+        along = add(v, -mul(add(control, -mul(axis,forward)), f32(.3)))
+        axis = unit(along)
+    if cap is None:
+        cap = max(14., min(24., f32(length(along)-min(0.,forward))))
+    if facing is None:
+        facing = heading(axis)
+    return Air(vec(p.real,p.imag), f32(y), v, f32(vy), axis, unit(-1j*axis),
+               f32(cap), replace(Turn(facing).update(control), yaw=facing), action, 1, held)
