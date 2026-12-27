@@ -30,7 +30,10 @@ def _cached(name, load):
     if not path.is_file():
         data = load()
         CACHE.mkdir(exist_ok=True)
-        path.write_bytes(data)
+        # Replace in one step: another process may be reading the cache.
+        partial = path.with_name(f'{name}.{os.getpid()}')
+        partial.write_bytes(data)
+        partial.replace(path)
     return path.read_bytes()
 
 
@@ -43,23 +46,33 @@ def kcl(name):
 
 
 @lru_cache(maxsize=None)
-def placements(stage, scenario, names):
-    """[(object name, row-major 3x4 matrix)] for yaw-only objects of a map file."""
+def placements(stage, scenario, names, switched=False):
+    """[(object name, row-major 3x4 matrix)] for yaw-only objects of a map file.
+
+    With switched, look only at objects that a switch makes appear: they are not there before.
+    """
     from szs import Byml
 
     scene = Byml(_archive('StageData', stage)[stage + '.byml']).load()[scenario - 1]
+    items = scene['ObjectList']
+    if switched:
+        items = [target for item in items
+                 for target in (item.get('Links') or {}).get('SwitchAppearTarget', ())]
     result = []
-    for item in scene['ObjectList']:
-        name = item.get('UnitConfigName')
-        if name not in names:
+    for item in items:
+        found = [n for n in names if n.partition('/')[0] == item.get('UnitConfigName')]
+        if not found:
             continue
+        name = found[0].partition('/')[0]
         t, r, s = item['Translate'], item['Rotate'], item['Scale']
         if r['X'] or r['Z'] or any(s[k] != 1 for k in 'XYZ'):
             raise ValueError(f'{name}: only yaw-rotated, unscaled objects are supported')
         a = math.radians(r['Y'])
         c, k = math.cos(a), math.sin(a)
-        result.append((name, (c, 0., k, t['X'], 0., 1., 0., t['Y'], -k, 0., c, t['Z'])))
+        matrix = c, 0., k, t['X'], 0., 1., 0., t['Y'], -k, 0., c, t['Z']
+        result.extend((full, matrix) for full in found)
     missing = set(names) - {name for name, _ in result}
     if missing:
-        raise ValueError(f'{stage} scenario {scenario} does not place {sorted(missing)}')
+        raise ValueError(f'{stage} scenario {scenario} does not place {sorted(missing)}'
+                         + (' behind a switch' if switched else ''))
     return tuple(result)

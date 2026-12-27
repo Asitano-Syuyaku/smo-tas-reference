@@ -77,8 +77,8 @@ def tangent(v, vy, normal):
     return add(v, -mul(n, projection)), f32(vy-f32(y*projection))
 
 
-def front_speed(v, vy, yaw, normal=(0., 1., 0.)):
-    h, vertical = tangent(front(yaw), 0., normal)
+def front_speed(v, vy, ahead, normal=(0., 1., 0.)):
+    h, vertical = tangent(ahead, 0., normal)
     norm = f32(math.sqrt(f32(dot(h,h) + f32(vertical*vertical))))
     if norm < .001:
         raise ValueError('cannot project facing onto the ground')
@@ -199,7 +199,31 @@ PROFILES = {
     'SpinJump': Profile(.4, 20., base=8., maximum=8., initial=8.),
     'CT': Profile(.3, 6., base=7., maximum=7., initial=7.),
     'Fall': Profile(1.5, base=11., initial=30.),
+    'CapBounce': Profile(1., 22.),    # off Cappy, out of a dive
+    'Vault': Profile(1., 32.),        # off Cappy, out of a roll
+    'GroundPoundJump': Profile(1.5, 40.),
+    'Dive': Profile(2., 28., initial=20.),
+    'Still': Profile(0., 0.),         # start of a ground pound: no motion
 }
+JUMPS = 'FJ', 'SJ', 'TJ', 'CRJ', 'CapBounce', 'Vault', 'GroundPoundJump'
+
+
+def dive(v, matrix, control):
+    """rs::controlDirectionalVelocity as used by a dive: brake 0.5, side 0.125, speed 2.5 to 20."""
+    front, up = matrix[2::3], matrix[1::3]
+    side = pose.cross(up, front)
+    if pose.size(side) >= .001:
+        side = pose.unit(side)
+    move, now = (control.real, 0., control.imag), (v.real, 0., v.imag)
+    amount = pose.dot(front, move)
+    along = pose.dot(front, now)
+    rest = tuple(f32(x-f32(a*along)) for x, a in zip(now, front))
+    along = min(20., max(2.5, f32(along+f32(amount*(0. if amount >= 0 else .5)))))
+    v = tuple(f32(f32(along*a)+x) for a, x in zip(front, rest))
+    if control and length(control) >= .001:
+        push = f32(pose.dot(side, pose.unit(move))*.125)
+        v = tuple(f32(x+f32(a*push)) for x, a in zip(v, side))
+    return v
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,7 +243,17 @@ class Air:
 
     def tick(self, control, held):
         """One update. The tick on which the button is released is still extended."""
+        if self.action == 'Still':
+            return replace(self, age=self.age+1)
         profile = PROFILES[self.action]
+        if self.action == 'Dive':
+            x, lift, z = dive(self.v, self.matrix, control)
+            v = vec(x, z)
+            vy = f32(lift+max(-35., f32(self.vy-profile.gravity)))
+            # Normalized by the caller, then again inside.
+            rotation = pose.update(self.matrix, pose.unit((x, 0., z)), .4)
+            return replace(self, p=add(self.p, v), y=f32(self.y+vy), v=v, vy=vy, age=self.age+1,
+                           matrix=pose.basis(rotation), turn=Turn(pose.yaw(rotation)))
         extend = self.extending and self.age < profile.extend
         vy = self.vy if extend else max(-35., f32(self.vy-f32(profile.gravity)))
         v, axis = accelerate(self.v, self.axis, self.side, self.cap, control)
@@ -251,15 +285,27 @@ def start(action, p, y, v, vy=0., *, facing=None, normal=(0.,1.,0.), ground=0j,
         if abs(v) < .001:
             raise ValueError('stationary launches require a facing')
         facing = heading(v)
+    # Use the pose itself when known: going through the yaw angle costs a rounding.
+    ahead = front(facing) if matrix is None else vec(*matrix[2::6])
     v, vy = vec(v.real, v.imag), f32(vy)
+    if action == 'CapBounce' and length(v) >= .001:  # out of a dive: set to 16, not scaled
+        v = mul(unit(v), 16.)
+    if action in ('Dive', 'Still') and matrix is None:
+        matrix = pose.basis(pose.align(pose.UP, (ahead.real, 0., ahead.imag)))
+    if action == 'Still':
+        return Air(vec(p.real, p.imag), f32(y), 0j, 0., 0j, 0j, 0., Turn(facing), action, 0, False, matrix)
+    if action == 'Dive':
+        h = mul(unit(v) if length(v) >= .001 else ahead, 20.)  # the front is not normalized again
+        return Air(vec(p.real, p.imag), f32(y), h, f32(28.+max(0., vy)), unit(h), 0j, 20., Turn(facing),
+                   action, 0, False, matrix)
     if power is None:
         power = profile.power
         if action == 'Fall':
             power = vy
         elif power is None:
-            power = jump_power(action, front_speed(v,vy,facing,normal))
+            power = jump_power(action, front_speed(v,vy,ahead,normal))
     h, _ = tangent(v, vy, normal)
-    axis = unit(h) or front(facing)
+    axis = unit(h) or ahead
     speed = min(profile.initial, length(h))
     boost = inertia(mul(axis,speed), ground) if ground and action not in ('CT','Fall') else 0j
     boost = vec(boost.real, boost.imag)

@@ -47,14 +47,23 @@ class Track:
 
 
 class Terrain:
-    """Static map objects and moving tracks, stepped once per frame."""
+    """Static map objects, objects behind a switch and moving tracks, stepped once per frame.
 
-    def __init__(self, tracks=(), stage=None, scenario=1, objects=()):
+    switched maps an object name to [first, last]: the frames in which it can be touched.
+    """
+
+    def __init__(self, tracks=(), stage=None, scenario=1, objects=(), switched=None):
         self.world = World()
         self.tracks = tuple(tracks)
         self.frame = None
         for name, matrix in placements(stage, scenario, tuple(objects)) if stage else ():
             self.world.part(name, matrix)
+        self.switched = []
+        for name, matrix in placements(stage, scenario, tuple(switched), True) if switched else ():
+            on, off = switched[name]
+            if not on <= off:
+                raise ValueError(f'{name}: expected [first, last] frames')
+            self.switched.append((self.world.part(name, matrix, False), on, off))
         self.first = self.world.part(self.tracks[0].object, self.tracks[0].poses[0].matrix(), False, self.tracks[0].dynamic) if tracks else 0
         for track in self.tracks[1:]:
             self.world.part(track.object, track.poses[0].matrix(), False, track.dynamic)
@@ -63,6 +72,8 @@ class Terrain:
         if self.frame is not None and frame <= self.frame:
             return
         self.frame = frame
+        for index, on, off in self.switched:
+            self.world.activate(index, on <= frame <= off)
         for index, track in enumerate(self.tracks, self.first):
             pose = track.at(frame)
             if pose is None:

@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 
 from . import pose
-from .air import Air, PROFILES, delta, follow_jump, from_first, heading, start
+from .air import Air, JUMPS, PROFILES, delta, follow_jump, from_first, front, heading, start
 from .inputs import read_trace, window
 from .platform_motion import Placed, Top
 from .scene import Contact, Terrain, Track, advance
@@ -111,7 +111,7 @@ def replay(config, lines, base=Path('.')):
     terrain = None
     if tracks or 'terrain' in config:
         fixed = config.get('terrain', {})
-        check_keys(fixed, 'stage scenario objects')
+        check_keys(fixed, 'stage scenario objects switched')
         if 'ceiling' in config:
             raise ValueError('ceiling is only for segments without collision meshes')
         terrain = Terrain(tracks, **fixed)
@@ -122,8 +122,8 @@ def replay(config, lines, base=Path('.')):
         f = event['frame']
         if type(f) is not int or not first<f<=end or f in events:
             raise ValueError('invalid or duplicate event frame')
-        if event['action'] not in ('CT','Fall'):
-            raise ValueError('only CT and Fall may interrupt a segment')
+        if event['action'] not in PROFILES:
+            raise ValueError(f"unsupported action {event['action']}")
         if 'skew' in event:
             numbers(event['skew'],3)
         events[f] = event
@@ -147,7 +147,7 @@ def replay(config, lines, base=Path('.')):
             terrain.step(first+1)
             ground = terrain.ground(terrain.index(support), p, y)
         # Without ground contact the game projects the launch along Mario's own up direction.
-        up = matrix[1::3] if matrix and action in ('FJ', 'SJ', 'TJ', 'CRJ') else (0., 1., 0.)
+        up = matrix[1::3] if matrix and action in JUMPS else (0., 1., 0.)
         state = start(action,p,y,v,vy,facing=facing,normal=config.get('normal', up),
                       ground=ground,power=config.get('power'),matrix=matrix)
     if terrain:
@@ -182,7 +182,13 @@ def replay(config, lines, base=Path('.')):
                 angle = event.get('throw_yaw',heading(pad.control) if pad.control else angle)
                 skew = event.get('skew')
                 upright = skew is None
-            state = start(mode,state.p,state.y,state.v,state.vy,facing=angle)
+            # A cap throw faces its direction at once. Other changes keep the pose.
+            matrix = state.matrix
+            if mode == 'CT' and matrix is not None:
+                ahead = pad.control if pad.control and 'throw_yaw' not in event else front(angle)
+                matrix = pose.basis(pose.align(pose.UP, (ahead.real, 0., ahead.imag)))
+            state = start(mode,state.p,state.y,state.v,state.vy,facing=angle,matrix=matrix,
+                          normal=matrix[1::3] if matrix and mode in JUMPS else (0., 1., 0.))
         state, hit = advance(state, pad, frame, terrain, hit, config.get('ceiling'), skew,
                              takeoff=takeoff)
         if takeoff:

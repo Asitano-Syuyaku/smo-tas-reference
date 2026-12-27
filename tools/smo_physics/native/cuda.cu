@@ -44,7 +44,7 @@ __global__ void run(Scene scene, const Program* programs, Outcome* out, long cou
 }
 
 int main(int argc, char** argv) {
-    if (argc < 4) return std::fprintf(stderr, "usage: batch scene programs out [threads]\n"), 2;
+    if (argc < 4) return std::fprintf(stderr, "usage: batch scene programs out [threads [repeat to this many]]\n"), 2;
     std::ifstream in(argv[1], std::ios::binary), work(argv[2], std::ios::binary);
     // Layout written by search.py: meshes as offsets into one prism array, then the rest.
     struct MeshRecord { uint32_t first, grid; float reach; };
@@ -60,7 +60,10 @@ int main(int argc, char** argv) {
     const auto offsets = read<int>(in);
     const auto sticks = read<V2>(in);
     const auto counts = read<int>(in);  // parts per frame, frames
-    const auto programs = read<Program>(work);
+    auto programs = read<Program>(work);
+    // For timing, repeat a short list until it fills the GPU.
+    const size_t wanted = argc > 5 ? std::strtoull(argv[5], nullptr, 10) : programs.size(), given = programs.size();
+    for (size_t i = given; i < wanted; ++i) programs.push_back(programs[i - given]);
 
     const Prism* devicePrisms = upload(prisms);
     const uint32_t* deviceStarts = upload(starts);

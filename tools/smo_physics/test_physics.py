@@ -69,7 +69,8 @@ class CloudTests(unittest.TestCase):
             counts[name] = r['compared']
             with self.subTest(jump=name):
                 self.assertEqual((r['position_exact'], r['velocity_exact'], r['yaw_exact']), (r['compared'],)*3, r)
-        self.assertEqual(counts, dict(FJ=3, SJ=14, TJ=45))
+        self.assertEqual(counts, dict(FJ=3, SJ=14, TJ=45, dives=58, trunkFJ=25, trunkSJ=45, trunkTJ=51,
+                                      poundjump=49, vault=58))
 
     def test_native_matches(self):
         """The C++ replay, with the octree and with the search grid, equals the checked one."""

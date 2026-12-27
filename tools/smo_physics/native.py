@@ -84,8 +84,8 @@ class World:
         self.lib.part_place(self.ptr, index, floats(*matrix))
         self.lib.part_active(self.ptr, index, int(active))
 
-    def activate(self, index):
-        self.lib.part_active(self.ptr, index, 1)
+    def activate(self, index, active=True):
+        self.lib.part_active(self.ptr, index, int(active))
 
     def move(self, index, matrix):
         self.lib.part_move(self.ptr, index, floats(*matrix))

@@ -1,7 +1,9 @@
-"""Replay the airborne parts of a Tree Triple, on swaying leaves whose motion was measured.
+"""Replay the airborne parts of a Tree Triple, up to the wall reached by the last Cap Bounce.
+
+The first three jumps are on swaying leaves whose motion was measured.
 
 The TSV is the 16.97 s run. Leaf matrices are keyed by the frame on which Mario meets them.
-Running on the leaves between the jumps is outside the model, so each jump has its own start.
+Running on the leaves between the jumps is outside the model, so each jump has its own start. "controls" holds the measured input where a turning camera deflects it.
 """
 import json
 from pathlib import Path
@@ -22,7 +24,9 @@ def segments():
         platforms.append(dict(name=name, object='ClashWorldHomeLeaf000/Leaf',
                               keys=[dict(frame=int(f), matrix=m) for f, m in frames.items()]))
     for name, segment in data['segments'].items():
-        yield name, dict(segment, terrain=TERRAIN, platforms=platforms)
+        terrain = dict(TERRAIN, switched=segment.pop('switched', {}))
+        near = platforms if segment['frame'] < 324 else ()  # leaves were measured up to here
+        yield name, dict(segment, terrain=terrain, platforms=near)
 
 
 def results():
