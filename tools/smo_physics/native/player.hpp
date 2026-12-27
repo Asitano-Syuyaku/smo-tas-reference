@@ -103,6 +103,11 @@ struct Pose {
     }
     /// PlayerStateWait on level ground, with PlayerConst's SlerpQuatRateWait.
     SMO_HD void wait() { m = toMatrix(slerp(toQuat(m), upright({0, 1, 0}, front()), .15f)); }
+    /// rs::slerpSkyPoseAir: upside down and facing away, the rotation goes straight to the goal.
+    SMO_HD void sky(V3 direction, float rate) {
+        if (dot(direction, front()) > 0 || up().y > 0) return void(approach(direction, rate));
+        m = toMatrix(slerp(toQuat(m), align({0, 1, 0}, direction), rate));
+    }
     /// rs::slerpUpFront toward world up and a horizontal direction.
     SMO_HD Quat approach(V3 direction, float rate) {
         const V3 f = unit(V3{direction.x, 0, direction.z});
@@ -174,6 +179,25 @@ struct Turn {
         previous = target;
         held = true;
         if (!(keep && s)) sign = s;
+    }
+
+    /// Leaning 85 degrees or more: straight to the stick, or along the actor's own front.
+    SMO_HD void updateSky(V2 control, const Pose& pose) {
+        if (control.x == 0 && control.z == 0) {
+            *this = Turn();
+            direction = pose.up().y < 0 ? pose.front() * -1.f : pose.front();
+        } else {
+            const V3 target = unit(V3{control.x, 0, control.z});
+            const float twist = held ? between(unit(previous), target) * 57.295776f : 0;
+            if (twist >= 70) {
+                count = 0;
+            } else {
+                if (count == 5) for (int i = 0; i < 4; ++i) history[i] = history[i + 1];
+                history[count == 5 ? 4 : count++] = twist;
+            }
+            direction = target;
+        }
+        speed = 25;
     }
 
     /// The same control on the ground: limit is 6.5 to 8.5 degrees per frame, by speed.
@@ -319,6 +343,8 @@ struct Player {
     float height = -1;  // of the jump about to start, if already known
     V2 lastLanding;
     V3 skew;  // CT root offset: applied once, then undone over ten frames
+    M34 before;  // the pose a CT replaces
+    V3 joint;  // JointRoot on the frame before: rotation X, translation Y and Z. Zero: not leaning
     Action next = Action::FJ;
     // On foot between jumps. jumps: how many of a triple jump have landed, for ten frames.
     bool walks = false;  // a landing without a buffered jump starts to run instead of ending
@@ -377,6 +403,33 @@ struct Player {
         pose.m = toMatrix(Pose::align({0, 1, 0}, unit(V3{direction.x, 0, direction.z})));
         start(Action::CT);
         skew = offset;
+        if (joint.x != 0 || joint.y != 0) lean(unit(V3{direction.x, 0, direction.z}));
+    }
+
+    /// PlayerStateSpinCap::updateSpinAirNerve when JointRoot leans 60 degrees or more: the actor takes the
+    /// joint's rotation, turned to the throw, and moves so that the joint stays where it was.
+    SMO_HD void lean(V3 aim) {
+        const M34& actor = before;
+        const float c = cosf_(joint.x), s = sinf_(joint.x);
+        const V3 u{actor.m[0][1], actor.m[1][1], actor.m[2][1]},
+            f{actor.m[0][2], actor.m[1][2], actor.m[2][2]};
+        V3 top = u * c + f * s, ahead = f * c - u * s;
+        if (top.y >= .5f) return;
+        const float side = dot(top, aim);
+        if (std::fabs(side) <= std::fabs(dot(ahead, aim))) {
+            ahead = aim;
+        } else {
+            const V3 along{0, top.y, 0};
+            float size = length(top - along);
+            if ((side > 0 && ahead.y > 0) || (side < 0 && ahead.y < 0)) size = -size;
+            top = aim * size + along;
+        }
+        // Through world coordinates and back, rounded as in the game.
+        const V3 root = u * joint.y + f * joint.z + p, arm = root - p;
+        const V3 side0{actor.m[0][0], actor.m[1][0], actor.m[2][0]};
+        const V3 local{dot(side0, arm), dot(u, arm), dot(f, arm)};
+        pose.m = toMatrix(Pose::align(top, ahead));
+        skew = root - (pose.m.rotate(local) + p);
     }
 
     /// Change to an action the caller knows is accepted now, such as a dive or a bounce off Cappy.
@@ -384,6 +437,7 @@ struct Player {
         chain = false;
         if (a == Action::CT) {
             const V3 f = pose.level();
+            before = pose.m;
             capThrow(control.x || control.z ? V3{control.x, 0, control.z} : f);
         } else {
             start(a, a <= Action::CRJ || (a >= Action::CapBounce && a <= Action::GroundPoundJump) ? pose.up() : V3{0, 1, 0});
@@ -1076,13 +1130,17 @@ private:
         axis = unit(axis);
         V2 h{v.x, v.z};
         const float forward = dot(axis, h), amount = dot(axis, pad.control);
-        const float rate = amount * forward >= 0 || std::fabs(forward) < .001f ? .5f : 1.f;
-        h = h + axis * (amount * rate);
+        const float gain = amount * forward >= 0 || std::fabs(forward) < .001f ? .5f : 1.f;
+        h = h + axis * (amount * gain);
         h = h + (pad.control - axis * amount) * .3f;
         h = limit(limit(h, axis, cap), side, cap);
         v.x = h.x, v.z = h.z;
-        turn.update(pad.control, pose.level());
-        pose.approach(turn.direction, action == Action::CT ? .1f : .15f);
+        const float rate = action == Action::CT ? .1f : .15f;
+        const bool sky = pose.up().y < .087155744f;
+        if (sky) turn.updateSky(pad.control, pose);
+        else turn.update(pad.control, pose.level());
+        if (sky) pose.sky(turn.direction, rate);
+        else pose.approach(turn.direction, rate);
         ++age;
         extending = extend && pad.jump;
     }

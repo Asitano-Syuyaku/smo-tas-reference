@@ -248,10 +248,11 @@ int tree_replay(const World* w, const float* start, int action, int jumps, uint3
     return done;
 }
 
-/// The same player on fixed ground only. start, pads: as tree_replay. out: 17 floats a frame. Returns the frames done before the segment ended.
-int ground_replay(const World* w, const float* start, int action, const float* pads, int frames, int octree, float* out) {
+/// The same player on fixed ground only. start, pads: as tree_replay. out: 17 floats a frame. joint: null, or JointRoot before an air cap throw. Returns the frames done before the segment ended.
+int ground_replay(const World* w, const float* start, int action, const float* pads, int frames, int octree, float* out, const float* joint) {
     Player mario = player(start, action, 0);
     mario.walks = true;
+    if (joint) mario.joint = {joint[0], joint[1], joint[2]};
     Collider solver;
     solver.octree = octree;
     const Surroundings around{w->meshes.data(), w->parts.data(), int(w->parts.size())};

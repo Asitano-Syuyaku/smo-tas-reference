@@ -17,7 +17,7 @@ def root_joint(frame):
     back to the animation in 5 frames. What starts the blend is not known, so frames past 36 are
     only checked for a jump whose A was held for the full rise.
     """
-    _, curves, = joint_curves('PlayerAnimation', 'Jump3', 'JointRoot')
+    _, curves = joint_curves('PlayerAnimation', 'Jump3', 'JointRoot')
     now = [curves[k](float(frame)) for k in (0x20, 0x14, 0x18)]
     if not FROZEN < frame < FROZEN + BLEND:
         return now

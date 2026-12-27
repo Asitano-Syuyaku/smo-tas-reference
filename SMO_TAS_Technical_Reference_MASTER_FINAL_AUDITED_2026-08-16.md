@@ -6124,6 +6124,14 @@ trans -= D * 0.1;
 
 - 傾きが20°（`CollisionResetLimit`）以上のときは別のtrigger（番号3）も立てる。このframeの衝突判定には新しい姿勢を使う。
 
+**85°以上傾いている間の旋回** [Game code 1.3.0]（`PlayerActionTurnControl` の更新）
+
+体のupと真上のなす角が85°以上の間（`dot(up, 真上) < 0.0872`）は、通常の旋回速度の上限がかからず、向きの目標がその場でスティックの向きになる。同時に旋回速度は最大値の 25°/frame になるので、85°未満へ戻ったあとは 22.5°、20°、17.5° と1 frameに 2.5° ずつ下がる上限で曲がる。スティックが中立なら、目標は今の前方向（逆さなら反対向き）になる。この扱いはスイッチで有効・無効が決まり、CT以外で有効かどうかは未確認。
+
+[実行log 1.3.0] `Jump3`（Triple Jump）の逆さの姿勢から空中CTした2通り（滝の国KFR）で、CTの11 frameの位置・速度・姿勢が、この規則とTJの `JointRoot` のアニメから計算した値と一致した（片方はZだけ0.00012 uずれる）。
+
+RE裏付け: 一致（上の「位置」と「回転」の規則を1.3.0の実測でも確認した）
+
   [Game code 1.0.0] trigger 3 は action trigger の3番で、`PlayerTrigger::isOnCollisionExpandCheck` が読む（GPの開始 `PlayerStateHipDrop::exeStart` も「upと真上のなす角が `CollisionResetLimit` 20°以上」で同じtriggerを立てる）。actor の `updateCollider` は衝突計算の前に `syncSensorAndCollision` を呼び、このtriggerが立っていれば `rs::resetCollisionExpandCheck` → `PlayerCollider::onInvalidate` を行う。`onInvalidate` は**前回の位置・大きさ・姿勢を今の値にし**、接触結果を消し、連続接地frame数を2にする（§20.9・§24.9）。
   - したがって、CTの最初のframeに姿勢を一気に置き直したframeは、**前の姿勢から新しい姿勢へのslerpを掃引しない**（新しい姿勢だけで判定する）。
   - 60°以上の空中CTでは、最初のframeの位置のずらし（`D − D/10`）も setTrans で入るが、同じframeの `onInvalidate` で「前回の位置」が新しい位置になるので、**ずらした移動は衝突の前処理の掃引（§20.9）で調べられない**。2〜10 frame目の `−D/10` は trigger が無いので通常どおり掃引される。
