@@ -17,6 +17,7 @@ def library():
     lib.world_new.restype = C.c_void_p
     lib.world_free.argtypes = [C.c_void_p]
     lib.body_ground.argtypes = [C.c_void_p, C.c_void_p]
+    lib.body_size.argtypes = [C.c_void_p, C.c_float]
     return lib
 
 

@@ -190,7 +190,7 @@ struct Shapes {
     struct Sphere { V3 center; float radius; bool support; float supportRadius; };
     Arrow arrows[3];
     Sphere spheres[2];
-    int sphereCount = 0;
+    int arrowCount = 0, sphereCount = 0;
     float supportHeight = 25;
     float boundRadius = 0;
     float step = 30;
@@ -200,10 +200,18 @@ struct Shapes {
         for (int i = 0; i < 3; ++i) {
             const float half = float(i) * 120.f * kRad * .5f, c = cosf_(half), k = sinf_(half);
             const float x = k * 30.f, z = c * 30.f;
-            s.arrows[i] = {{k * z + c * x, 40.f, c * z - k * x}, {0, -60, 0}, 20};
+            s.arrows[s.arrowCount++] = {{k * z + c * x, 40.f, c * z - k * x}, {0, -60, 0}, 20};
         }
         s.spheres[s.sphereCount++] = {{0, mini ? 55.f : 65.f, 0}, 55, true, 14.5f};
         if (!mini) s.spheres[s.sphereCount++] = {{0, 105, 0}, 55, false, 0};
+        s.bound();
+        return s;
+    }
+
+    /// PlayerColliderHackCap: Cappy in flight.
+    static Shapes cappy() {
+        Shapes s;
+        s.spheres[s.sphereCount++] = {{0, 10, 0}, 60, false, 0};
         s.bound();
         return s;
     }
@@ -223,8 +231,8 @@ private:
             at = back + full * .5f;
             boundRadius = length(full) * .5f;
         };
-        for (int i = 0; i < 3; ++i) add(arrows[i].start + arrows[i].vector * .5f, length(arrows[i].vector) * .5f, i == 0);
-        for (int i = 0; i < sphereCount; ++i) add(spheres[i].center, spheres[i].radius, false);
+        for (int i = 0; i < arrowCount; ++i) add(arrows[i].start + arrows[i].vector * .5f, length(arrows[i].vector) * .5f, i == 0);
+        for (int i = 0; i < sphereCount; ++i) add(spheres[i].center, spheres[i].radius, !arrowCount && i == 0);
     }
 };
 
@@ -458,11 +466,11 @@ private:
     /// CollisionMultiShape::check
     SMO_HD bool check(const M34& pose, V3 left, float scale) {
         scale_ = scale;
-        for (int i = 0; i < 3; ++i) vectors_[i] = pose.rotate(shapes_->arrows[i].vector * scale);
+        for (int i = 0; i < shapes_->arrowCount; ++i) vectors_[i] = pose.rotate(shapes_->arrows[i].vector * scale);
         up_ = pose.rotate({0, 1, 0});
         ++sweeps;
         arrows_.count = supports_.count = spheres_.count = 0;
-        const int legs = 3, all = legs + shapes_->sphereCount;
+        const int legs = shapes_->arrowCount, all = legs + shapes_->sphereCount;
         for (int index = 0; index < around_.count; ++index) {
             const Part& part = around_.parts[index];
             if (!part.active) continue;

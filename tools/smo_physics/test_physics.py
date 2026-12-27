@@ -46,6 +46,25 @@ class SkewTests(unittest.TestCase):
                 self.assertAlmostEqual(a, b, delta=.005)
 
 
+class CappyTests(unittest.TestCase):
+    @unittest.skipUnless(root(), 'needs a local RomFS')
+    def test_throw_into_wall(self):
+        """Throws after the Triple Jump at the Cascade rock: whether Cappy leaves, stays, and gives a Cap Bounce."""
+        from .cappy import bounces, throw, triangles
+        from .kfr_check import OBJECTS, world
+        from .romfs import placements
+
+        terrain, faces = world(), triangles(placements('WaterfallWorldHomeStageMap', 5, OBJECTS))
+        for case in scenario('kfr_cappy'):
+            with self.subTest(name=case['name']):
+                place, how = throw(terrain, faces, case['mario'], case['rest'], case['direction'])
+                self.assertEqual(how, case['how'])
+                if how == 'stays':
+                    for a, b in zip(place, case['cappy']):
+                        self.assertAlmostEqual(a, b, delta=.0005)
+                self.assertEqual(how == 'stays' and bounces(case['pound'], place), case['bounce'])
+
+
 class ReplayTests(unittest.TestCase):
     def check_segment(self, config, tsv):
         with tsv.open(encoding='utf-8-sig') as stream:

@@ -26,9 +26,10 @@ static M34 matrix(const float* v) {
     std::memcpy(m.m, v, sizeof m.m);
     return m;
 }
-static const Shapes& shapes(int mini) {
-    static const Shapes normal = Shapes::make(false), small = Shapes::make(true);
-    return mini ? small : normal;
+/// 0: Mario, 1: rolling, 2: Cappy in flight.
+static const Shapes& shapes(int kind) {
+    static const Shapes all[] = {Shapes::make(false), Shapes::make(true), Shapes::cappy()};
+    return all[kind];
 }
 
 /// seed: position, velocity, pose (3x3), ground normal, last landing (2).
@@ -138,6 +139,7 @@ void body_collide(World* w, const float* from, const float* m, const float* quat
                        o.x, o.y, o.z, float(b.ground.part), float(b.wall.part), float(w->solver.sweeps)};
     std::memcpy(out, r, sizeof r);
 }
+void body_size(World* w, float size) { w->body.size = size; }
 int body_status(World* w) { return int(w->solver.status); }
 
 /// Replay one segment over the timeline. pads: stick x, z, jump.
