@@ -250,21 +250,22 @@ int tree_replay(const World* w, const float* start, int action, int jumps, uint3
     return done;
 }
 
-/// The same player on fixed ground only. start, pads: as tree_replay. out: 17 floats a frame. joint: null, or JointRoot before an air cap throw. Returns the frames done before the segment ended.
+/// The same player on fixed ground only. start, pads: as tree_replay. out: 17 floats a frame. joint: null, or JointRoot (cos, sin, Y, Z) before an air cap throw. Returns the frames done before the segment ended.
 int ground_replay(const World* w, const float* start, int action, const float* pads, int frames, int octree, float* out, const float* joint) {
     Player mario = player(start, action, 0);
     mario.walks = true;
-    if (joint) mario.joint = {joint[0], joint[1], joint[2]};
+    if (joint) mario.joint = {joint[0], joint[1], joint[2], joint[3]};
     Collider solver;
     solver.octree = octree;
     const Surroundings around{w->meshes.data(), w->parts.data(), int(w->parts.size())};
+    WallInput wall;
     int done = 0;
     for (; done < frames; ++done) {
         const float* pad = pads + 4 * done;
         const int change = int(pad[3]);
         const Pad input{{pad[0], pad[1]}, pad[2] != 0, change == 100};
         if (change > 100) mario.scripted(change, input, around, shapes(0), shapes(1), solver);
-        else if (!mario.step(input, around, shapes(0), solver, change == 100 ? 0 : change, &shapes(1))) break;
+        else if (!mario.step(input, around, shapes(0), solver, change == 100 ? 0 : change, &shapes(1), &wall)) break;
         if (solver.status != Status::Fine) return -1 - int(solver.status);
         const V3 f = mario.pose.front(), up = mario.pose.up();
         const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z, f.x, f.y, f.z, up.x, up.y, up.z,

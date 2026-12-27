@@ -16,7 +16,8 @@ from .vector import f32
 
 EXAMPLES = Path(__file__).resolve().parent / 'examples'
 RESULTS = EXAMPLES.parents[2] / 'research/kfr-cascade/results'
-RUNS = {'air133': 'air133-rock666-tj668.tsv', 'ab1': 'ab1.tsv', 'ct708': 'ct708.tsv', 'ct710': 'ct710.tsv'}
+RUNS = {'air133': 'air133-rock666-tj668.tsv', 'ab1': 'ab1.tsv', 'ct708': 'ct708.tsv', 'ct710': 'ct710.tsv',
+        'fs295': 'fs-tt-right295.tsv'}
 OBJECTS = 'WaterfallWorldHomeGround000', 'WaterfallWorldBreakParts006', 'WaterfallWorldBreakParts005'
 SHAKE, SQUAT_ROLL = 100, 112
 
@@ -51,7 +52,7 @@ def errors(name, terrain=None):
     for f in data.get('neutral', ()):
         pads[f - first - 1] = (0., 0., *pads[f - first - 1][2:])
     states = replay(terrain or world(), data['start'], data.get('action', 'Roll'), pads,
-                    root_joint(data['joint']) if 'joint' in data else None)
+                    root_joint(data['joint'], data.get('blend', True)) if 'joint' in data else None)
     if len(states) != len(pads):
         raise RuntimeError(f'stopped at F{first + len(states)}')
     return {f: max(abs(a - b) for a, b in zip(m, rows[f])) for f, m in enumerate(states, first + 1) if f in rows}

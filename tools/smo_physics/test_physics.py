@@ -159,13 +159,13 @@ class CloudTests(unittest.TestCase):
         """A course and inputs the model was not fitted to: Jumpfire, QT Roll, slope and rock."""
         from .kfr_check import errors
 
-        # ct708: Z is one binary32 step (0.00012) off from the throw on, the cause is not known.
-        for name, frames, limit in (('air133', (413, 700, 285), 0), ('ab1', (299, 520, 221), 0),
-                                    ('ct708', (413, 718, 306), .00013), ('ct710', (413, 720, 308), 0)):
+        # fs295 goes on through the throw, the Cap Bounce off Cappy and the wall after it.
+        for name, frames in (('air133', (413, 700, 285)), ('ab1', (299, 520, 221)), ('ct708', (413, 718, 306)),
+                             ('ct710', (413, 720, 308)), ('fs295', (413, 737, 323))):
             with self.subTest(name=name):
                 found = errors(name)
                 self.assertEqual((min(found), max(found), len(found)), frames)
-                self.assertLessEqual(max(found.values()), limit)
+                self.assertEqual(max(found.values()), 0)
 
     def test_full_runs(self):
         """From the first roll to the goal with no measured state in between, the cutscene included."""

@@ -75,10 +75,10 @@ def joint_curves(name, animation, joint):
         def curve(frame):
             frame = min(max(frame, frames[0]), frames[-1])
             k = max(i for i in range(total - 1) if frames[i] <= frame)
-            t = f32((frame - frames[k]) / (frames[k + 1] - frames[k]))
-            value = 0.
-            for c in reversed(keys[k]):
-                value = f32(f32(value * t) + c)
+            # The order of nn::g3d::ResAnimCurve::EvalCubic.
+            t = f32((frame - frames[k]) * f32(1 / (frames[k + 1] - frames[k])))
+            a, b, c, d = keys[k]
+            value = f32(f32(a + f32(t * b)) + f32(f32(t * t) * f32(c + f32(t * d))))
             return f32(f32(value * scale) + shift)
 
         curve.last = int(stop)

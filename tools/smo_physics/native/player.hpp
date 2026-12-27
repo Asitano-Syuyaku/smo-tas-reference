@@ -25,12 +25,12 @@ SMO_HD inline V2 stickAngle(double degrees, double radius = 1) {
     return stick(int(32767 * radius * std::cos(a)), int(32767 * radius * std::sin(a)));
 }
 
-/// CapBounce: off Cappy out of a dive. Vault: off Cappy out of a roll. Still: start of a ground pound.
-enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall, CapBounce, Vault, GroundPoundJump, Dive, Still, Run, Roll, SpinGround };
+/// CapBounce: off Cappy out of a dive. CatchBounce: the normal one, off Cappy out of anything else. Vault: off Cappy out of a roll. Still: start of a ground pound.
+enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall, CapBounce, Vault, GroundPoundJump, Dive, Still, Run, Roll, SpinGround, CatchBounce };
 struct Profile { float gravity; int extend; };
 SMO_HD inline Profile profile(Action a) {
     constexpr Profile table[] = {{1.5f, 10}, {1.5f, 10}, {1.f, 10}, {1.3f, 10}, {.4f, 0}, {.3f, 0}, {1.5f, 0},
-                                 {1.f, 0}, {1.f, 0}, {1.5f, 0}, {2.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}};
+                                 {1.f, 0}, {1.f, 0}, {1.5f, 0}, {2.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {0.f, 0}, {1.f, 0}};
     return table[int(a)];
 }
 
@@ -73,13 +73,13 @@ struct Pose {
         return {2 * q.x * q.y - 2 * q.w * q.z, 1.f - 2 * q.x * q.x - 2 * q.z * q.z, 2 * q.x * q.w + 2 * q.y * q.z};
     }
     /// rs::slerpUpFront toward the ground normal, at most 45 degrees from world up.
-    SMO_HD void approach(V3 up, V3 front, float rate) {
+    SMO_HD void approach(V3 up, V3 front, float rate, float widest = 45) {
         V3 goal{0, 1, 0}, axis = cross(goal, up);
         const float square = dot(axis, axis);
         if (square >= 1.0000001e-06f) {
             axis = axis * (1.f / std::sqrt(square));
             const float angle = acosf_(least(1.f, most(-1.f, dot(goal, up))));
-            goal = rotate(axisAngle(axis, angle * least(1.f, 45.f * kRad / angle)), goal);
+            goal = rotate(axisAngle(axis, angle * least(1.f, widest * kRad / angle)), goal);
             normalize(goal);
         }
         const V3 f0 = unit(front), side = unit(cross(up, f0)), u = cross(f0, side);
@@ -344,7 +344,10 @@ struct Player {
     V2 lastLanding;
     V3 skew;  // CT root offset: applied once, then undone over ten frames
     M34 before;  // the pose a CT replaces
-    V3 joint;  // JointRoot on the frame before: rotation X, translation Y and Z. Zero: not leaning
+    V3 aim;  // the throw of a CT that took over the joint's rotation
+    bool leaning = false;
+    /// JointRoot on the frame before a CT: cos and sin of its rotation about X, translation Y and Z. c = 1: not leaning.
+    struct Joint { float c = 1, s = 0, y = 0, z = 0; } joint;
     Action next = Action::FJ;
     // On foot between jumps. jumps: how many of a triple jump have landed, for ten frames.
     bool walks = false;  // a landing without a buffered jump starts to run instead of ending
@@ -376,22 +379,23 @@ struct Player {
             return;
         }
         const V3 v0 = v;
+        const int kind = a == Action::CatchBounce ? 10 : int(a);
         if (strength < 0) {
-            constexpr float fixed[] = {0, 0, 0, 22, 20, 6, 0, 22, 32, 40};
-            strength = a <= Action::TJ ? jumpPower(a, v0, normal) : a == Action::Fall ? v0.y : fixed[int(a)];
+            constexpr float fixed[] = {0, 0, 0, 22, 20, 6, 0, 22, 32, 40, 25};
+            strength = a <= Action::TJ ? jumpPower(a, v0, normal) : a == Action::Fall ? v0.y : fixed[kind];
         }
         const float into = dot(V2{normal.x, normal.z}, V2{v0.x, v0.z}) + normal.y * v0.y;
         const V2 h = V2{v0.x, v0.z} - V2{normal.x, normal.z} * into;
         axis = unit(h);
         if (axis.x == 0 && axis.z == 0) axis = ahead;
-        constexpr float base[] = {14, 14, 14, 14, 8, 7, 11, 14, 14, 14}, top[] = {30, 30, 30, 30, 8, 7, 30, 30, 30, 30};
-        constexpr float first[] = {24, 24, 24, 24, 8, 7, 30, 24, 24, 24};
+        constexpr float base[] = {14, 14, 14, 14, 8, 7, 11, 14, 14, 14, 14}, top[] = {30, 30, 30, 30, 8, 7, 30, 30, 30, 30, 30};
+        constexpr float first[] = {24, 24, 24, 24, 8, 7, 30, 24, 24, 24, 24};
         const float before = length(h);
         // Out of a dive, always 20 fast in the records, a bounce starts at 16.
-        const float speed = a == Action::CapBounce && before >= .001f ? 16.f : least(first[int(a)], before);
+        const float speed = a == Action::CapBounce && before >= .001f ? 16.f : least(first[kind], before);
         V2 boost;
         if ((ground.x || ground.z) && a != Action::CT && a != Action::Fall) boost = inertia(axis * speed, {ground.x, ground.z});
-        cap = most(speed, least(top[int(a)], base[int(a)] + length(boost)));
+        cap = most(speed, least(top[kind], base[kind] + length(boost)));
         const V2 w = axis * speed + boost;
         v = {w.x, strength, w.z};
         side = unit(V2{axis.z, -axis.x});
@@ -403,32 +407,41 @@ struct Player {
         pose.m = toMatrix(Pose::align({0, 1, 0}, unit(V3{direction.x, 0, direction.z})));
         start(Action::CT);
         skew = offset;
-        if (joint.x != 0 || joint.y != 0) lean(unit(V3{direction.x, 0, direction.z}));
+        leaning = false;
+        if (joint.c < .5f) lean(unit(V3{direction.x, 0, direction.z}));
     }
 
     /// PlayerStateSpinCap::updateSpinAirNerve when JointRoot leans 60 degrees or more: the actor takes the
     /// joint's rotation, turned to the throw, and moves so that the joint stays where it was.
     SMO_HD void lean(V3 aim) {
         const M34& actor = before;
-        const float c = cosf_(joint.x), s = sinf_(joint.x);
+        const float c = joint.c, s = joint.s;
         const V3 u{actor.m[0][1], actor.m[1][1], actor.m[2][1]},
             f{actor.m[0][2], actor.m[1][2], actor.m[2][2]};
-        V3 top = u * c + f * s, ahead = f * c - u * s;
-        if (top.y >= .5f) return;
+        // The game reads the joint's directions back from the quaternion it has set.
+        const V3 jointUp = u * c + f * s, jointFront = f * c - u * s;
+        if (jointUp.y >= .5f) return;
+        const Quat turned = toQuat({{{actor.m[0][0], jointUp.x, jointFront.x, 0}, {actor.m[1][0], jointUp.y, jointFront.y, 0},
+                                     {actor.m[2][0], jointUp.z, jointFront.z, 0}}});
+        const V3 top = Pose{toMatrix(turned)}.up(), ahead = Pose{toMatrix(turned)}.front();
+        leaning = true;
+        this->aim = aim;
+        V3 goalUp = top, goalFront = ahead;
         const float side = dot(top, aim);
         if (std::fabs(side) <= std::fabs(dot(ahead, aim))) {
-            ahead = aim;
+            goalFront = aim;
         } else {
             const V3 along{0, top.y, 0};
             float size = length(top - along);
             if ((side > 0 && ahead.y > 0) || (side < 0 && ahead.y < 0)) size = -size;
-            top = aim * size + along;
+            goalUp = aim * size + along;
         }
         // Through world coordinates and back, rounded as in the game.
+        pose.m = toMatrix(turned);
         const V3 root = u * joint.y + f * joint.z + p, arm = root - p;
         const V3 side0{actor.m[0][0], actor.m[1][0], actor.m[2][0]};
         const V3 local{dot(side0, arm), dot(u, arm), dot(f, arm)};
-        pose.m = toMatrix(Pose::align(top, ahead));
+        pose.approach(goalUp, goalFront, 1, 180);
         skew = root - (pose.m.rotate(local) + p);
     }
 
@@ -440,7 +453,7 @@ struct Player {
             before = pose.m;
             capThrow(control.x || control.z ? V3{control.x, 0, control.z} : f);
         } else {
-            start(a, a <= Action::CRJ || (a >= Action::CapBounce && a <= Action::GroundPoundJump) ? pose.up() : V3{0, 1, 0});
+            start(a, a <= Action::CRJ || (a >= Action::CapBounce && a <= Action::GroundPoundJump) || a == Action::CatchBounce ? pose.up() : V3{0, 1, 0});
         }
     }
 
@@ -490,6 +503,11 @@ struct Player {
             const V2 control = wall && nextAction == Action::CT ? unit(pad.control) : pad.control;
             if (wall && action == Action::CT && nextAction == Action::Still)
                 pose.m = toMatrix(toQuat(pose.m));
+            // PlayerStateSpinCap::cancelPoseInterpole: a ground pound out of a leaning CT stands Mario up at once.
+            if (action == Action::CT && nextAction == Action::Still && leaning && age < 20) {
+                pose.m = toMatrix(Pose::upright({0, 1, 0}, aim));
+                pose.m = toMatrix(Pose::upright({0, 1, 0}, pose.front()));  // measured: rebuilt once more on this frame
+            }
             begin(nextAction, control);
         } else if (action == Action::CT && age == 24) start(Action::Fall);
         if (body.wall.depth >= 0) wallHit(support(parts, body.wall));
