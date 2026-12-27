@@ -46,7 +46,7 @@ SMO_HD inline float acosf_(float x) {
     const float c = (z - head.f * head.f) / (s + head.f);
     return 2.f * (head.f + (tail(z) * s + c));
 }
-/// Binary32 range reduction for the leaf transforms and slope angle.
+/// The game's atan2f (msun): a binary32 polynomial after range reduction.
 SMO_HD inline float atan2Game(float y, float x) {
     constexpr float high[] = {4.6364760399e-01f, 7.8539812565e-01f, 9.8279368877e-01f, 1.5707962513e+00f};
     constexpr float low[] = {5.0121582440e-09f, 3.7748947079e-08f, 3.4473217170e-08f, 7.5497894159e-08f};

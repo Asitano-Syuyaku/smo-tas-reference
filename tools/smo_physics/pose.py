@@ -122,6 +122,33 @@ def rotate(q, v):
             f(f(f(w*c)+f(f(x*b)-f(y*a)))-f(z*d)))
 
 
+def atan2(y, x):
+    """The game's atan2f (msun), for nonzero x; the same steps as atan2Game in native/math.hpp."""
+    high = [f(v) for v in (4.6364760399e-01, 7.8539812565e-01, 9.8279368877e-01, 1.5707962513e+00)]
+    low = [f(v) for v in (5.0121582440e-09, 3.7748947079e-08, 3.4473217170e-08, 7.5497894159e-08)]
+    a = [f(v) for v in (3.3333328366e-01, -1.9999158382e-01, 1.4253635705e-01, -1.0648017377e-01, 6.1687607318e-02)]
+    q, part = abs(f(y/x)), None
+    if q < .4375:
+        pass
+    elif q < .6875:
+        part, q = 0, f(f(f(2*q)-1)/f(2+q))
+    elif q < 1.1875:
+        part, q = 1, f(f(q-1)/f(q+1))
+    elif q < 2.4375:
+        part, q = 2, f(f(q-1.5)/f(1+f(1.5*q)))
+    else:
+        part, q = 3, f(-1/q)
+    z = f(q*q)
+    w = f(z*z)
+    even = f(z*f(a[0]+f(w*f(a[2]+f(w*a[4])))))
+    odd = f(w*f(a[1]+f(w*a[3])))
+    t = f(q*f(even+odd))
+    t = f(q-t) if part is None else f(high[part]-f(f(t-low[part])-q))
+    if x < 0:
+        t = f(f(math.pi)-f(t-f(-8.7422776573e-08)))
+    return -t if y < 0 else t
+
+
 def axis_angle(axis, angle):
     half = f(angle*.5)
     return (*scale(axis, f(math.sin(half))), f(math.cos(half)))
@@ -130,8 +157,7 @@ def axis_angle(axis, angle):
 def along(v, up, normal=UP):
     """al::alongVectorNormalH projects before rotating around the common tangent."""
     axis = cross(up, normal)
-    reordered = axis[2], axis[0], axis[1]
-    squared = dot(reordered, reordered)
+    squared = dot(axis, axis)
     turn = squared >= f(f(.001)**2)
     n = up if turn else normal
     projection = scale(n, dot(n, v))
@@ -139,9 +165,7 @@ def along(v, up, normal=UP):
     if not turn:
         return projected
     length = f(math.sqrt(squared))
-    cosine = dot(up, normal)
-    angle = f(math.atan(f(length / cosine))) if cosine > 0 else f(math.atan2(length, cosine))
-    return rotate(axis_angle(scale(axis, f(1/length)), angle), projected)
+    return rotate(axis_angle(scale(axis, f(1/length)), atan2(length, dot(up, normal))), projected)
 
 
 def level(m):

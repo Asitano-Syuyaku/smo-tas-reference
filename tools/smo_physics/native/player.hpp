@@ -47,17 +47,13 @@ SMO_HD inline V3 rotate(Quat q, V3 v) {
 
 /// al::alongVectorNormalH: project on the plane of up, then turn up onto the normal.
 SMO_HD inline V3 along(V3 v, V3 up, V3 normal) {
-    const V3 axis = cross(up, normal), order{axis.z, axis.x, axis.y};
-    const float square = dot(order, order);
+    const V3 axis = cross(up, normal);
+    const float square = dot(axis, axis);
     const bool turn = square >= .001f * .001f;
     const V3 n = turn ? up : normal, flat = v - n * dot(n, v);
     if (!turn) return flat;
     const float len = std::sqrt(square);
-    // Round the tangent to binary32 before taking the angle on acute slopes. The game calls atan2f
-    // here as well, but this form agrees with more measured frames than atan2Game.
-    const float cosine = dot(up, normal);
-    const float angle = cosine > 0 ? float(std::atan(double(len / cosine))) : atan2f_(len, cosine);
-    return rotate(axisAngle(axis * (1.f / len), angle), flat);
+    return rotate(axisAngle(axis * (1.f / len), atan2Game(len, dot(up, normal))), flat);
 }
 
 /// Actor orientation: the columns of the base matrix.
@@ -637,8 +633,7 @@ private:
                 V3 down = V3{0, -1, 0} - n * -n.y;
                 normalize(down);
                 down = cross(cross(n, down), n);
-                // The game adds the squares in the order z, x, y here.
-                down = down * (1.f / length(V3{down.z, down.x, down.y}));
+                normalize(down);
                 ahead = parallelize(down, v);
                 aside = v - ahead;
                 const float speed = dot(ahead, down);
@@ -708,7 +703,7 @@ private:
             return b;
         }
         V3 side = b - a * d, r;
-        const float square = side.z * side.z + side.x * side.x + side.y * side.y;
+        const float square = dot(side, side);
         if (square >= 1.0000001e-06f) {
             side = side * (1.f / std::sqrt(square));
             const float sine = std::sqrt(1.f - cosine * cosine);
@@ -836,6 +831,7 @@ private:
             if (tryNormalize(side)) {
                 const float keep = .3f * (1.f - change) + change * .9f, slip = dot(heading, side);
                 const V3 mixed = f * most(3.f, speed * dot(f, heading)) + side * (keep * speed) * slip;
+                // Order taken from Ghidra's C, which omits brackets; not checked against the instructions.
                 const float len = std::sqrt(mixed.z * mixed.z + mixed.x * mixed.x + mixed.y * mixed.y);
                 u = len > 0 ? mixed * (speed / len) : mixed;
             }

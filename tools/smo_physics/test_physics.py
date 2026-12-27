@@ -106,8 +106,8 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(errors[574][1], 0)
         self.assertTrue(all(p == 0 for f, (p, _) in errors.items() if f < 232))
         self.assertTrue(all(v == 0 for f, (_, v) in errors.items() if f < 236))
-        self.assertLess(max(p for p, v in errors.values()), .011)
-        self.assertLess(max(v for p, v in errors.values()), .00017)
+        self.assertLess(max(p for p, v in errors.values()), .0028)
+        self.assertLess(max(v for p, v in errors.values()), .00005)
 
     def test_wall_finishes(self):
         from .route_check import wall_finishes
@@ -121,9 +121,7 @@ class CloudTests(unittest.TestCase):
                 self.assertEqual(max(p for p, _ in errors.values()), 0)
                 if name.startswith('1681'):
                     self.assertEqual(correction, 0.12524402141571045)
-                # Known: Vy is one binary32 step off on this frame. The cause is not settled (README).
-                known = {1104: 2.0**-22} if name == '1683_t3' else {}
-                self.assertEqual({f: v for f, (_, v) in errors.items() if v}, known)
+                self.assertEqual(max(v for _, v in errors.values()), 0)
         self.assertFalse(counts)
 
     def test_native_matches(self):
