@@ -26,11 +26,11 @@ SMO_HD inline V2 stickAngle(double degrees, double radius = 1) {
 }
 
 /// CapBounce: off Cappy out of a dive. Vault: off Cappy out of a roll. Still: start of a ground pound.
-enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall, CapBounce, Vault, GroundPoundJump, Dive, Still };
+enum class Action : uint8_t { FJ, SJ, TJ, CRJ, SpinJump, CT, Fall, CapBounce, Vault, GroundPoundJump, Dive, Still, Run };
 struct Profile { float gravity; int extend; };
 SMO_HD inline Profile profile(Action a) {
     constexpr Profile table[] = {{1.5f, 10}, {1.5f, 10}, {1.f, 10}, {1.3f, 10}, {.4f, 0}, {.3f, 0}, {1.5f, 0},
-                                 {1.f, 0}, {1.f, 0}, {1.5f, 0}, {2.f, 0}, {0.f, 0}};
+                                 {1.f, 0}, {1.f, 0}, {1.5f, 0}, {2.f, 0}, {0.f, 0}, {0.f, 0}};
     return table[int(a)];
 }
 
@@ -68,6 +68,25 @@ struct Pose {
         up = unit(up);
         const V3 f = cross(r, up);
         return toQuat({{{r.x, up.x, f.x, 0}, {r.y, up.y, f.y, 0}, {r.z, up.z, f.z, 0}}});
+    }
+    static SMO_HD V3 quatUp(Quat q) {
+        return {2 * q.x * q.y - 2 * q.w * q.z, 1.f - 2 * q.x * q.x - 2 * q.z * q.z, 2 * q.x * q.w + 2 * q.y * q.z};
+    }
+    /// rs::slerpUpFront toward the ground normal, at most 45 degrees from world up.
+    SMO_HD void approach(V3 up, V3 front, float rate) {
+        V3 goal{0, 1, 0}, axis = cross(goal, up);
+        const float square = dot(axis, axis);
+        if (square >= 1.0000001e-06f) {
+            axis = axis * (1.f / std::sqrt(square));
+            const float angle = acosf_(least(1.f, most(-1.f, dot(goal, up))));
+            goal = rotate(axisAngle(axis, angle * least(1.f, 45.f * kRad / angle)), goal);
+            normalize(goal);
+        }
+        const V3 f0 = unit(front), side = unit(cross(up, f0)), u = cross(f0, side);
+        const V3 level = quatUp(toQuat({{{side.x, u.x, f0.x, 0}, {side.y, u.y, f0.y, 0}, {side.z, u.z, f0.z, 0}}}));
+        V3 f = along(front, level, goal);
+        if (!tryNormalize(f)) return;
+        m = toMatrix(align(quatUp(slerp(toQuat(m), align(goal, f), rate)), f));
     }
     /// rs::slerpUpFront toward world up and a horizontal direction.
     SMO_HD Quat approach(V3 direction, float rate) {
@@ -142,6 +161,79 @@ struct Turn {
         if (!(keep && s)) sign = s;
     }
 
+    /// The same control on the ground: limit is 6.5 to 8.5 degrees per frame, by speed.
+    /// Returns false where the game would start to brake or turn on the spot.
+    V3 plane;
+    SMO_HD bool updateGround(V3 control, float pressed, const Pose& pose, V3 n, float limit) {
+        V3 facing = along(pose.front(), pose.up(), n), target = control;
+        tryNormalize(facing);
+        const bool any = tryNormalize(target);
+        if (!any) {
+            const float s = most(0.f, speed - limit / 20);
+            *this = Turn();
+            speed = s;
+            direction = facing;
+            return false;
+        }
+        V3 before;
+        bool known = held;
+        if (known) before = along(previous, plane, n), known = tryNormalize(before);
+        float mean = 0;
+        if (!known || dot(target, before) < .34202f) {
+            count = 0;
+        } else {
+            if (count == 5) for (int i = 0; i < 4; ++i) history[i] = history[i + 1];
+            history[count == 5 ? 4 : count++] = between(before, target) * 57.295776f;
+            for (int i = 0; i < count; ++i) mean += history[i];
+            mean /= 5;
+        }
+        if ((!known || mean <= 1) && dot(target, facing) <= -.087156f) return false;
+        const float twist = between(known ? before : facing, target) * 57.295776f;
+        V3 turned = cross(before, target), axis = cross(facing, target);
+        tryNormalize(turned);
+        const int twistSign = signOf(dot(turned, n));
+        V3 toward = axis;
+        const bool aside = tryNormalize(toward);
+        int s = aside ? signOf(dot(toward, n)) : 0;
+        bool keep = false, revolve = false;
+        if (known && sign) {
+            if (twistSign * sign <= 0) {
+                if (twist < most(.5f, speed)) speed = most(0.f, speed - twist), keep = twist < .5f;
+                else speed = 0;
+            } else if (aside && s * twistSign < 0) {
+                revolve = mean > 10 || twist > 3;
+                keep = !revolve;
+            }
+        }
+        const float angle = between(facing, target), error = angle * 57.295776f;
+        const float bound = most(.25f, least(1.f, pressed / .8f)) * limit;
+        if (error < .5f) speed = most(0.f, speed - limit / 20);
+        else if (error >= 45) speed = least(limit, speed + limit / 5);
+        else if (speed >= bound) speed = most(0.f, speed - limit / 20);
+        else speed = least(bound, speed + bound / 20);
+        const float most_ = speed * kRad;
+        Quat q;
+        const float widest = most(std::fabs(axis.x), most(std::fabs(axis.y), std::fabs(axis.z)));
+        if (revolve || (dot(facing, target) < 0 && widest <= .01f)) {
+            s = twistSign > 0 ? 1 : -1;
+            q = axisAngle(n * float(s), most_);
+        } else if (aside && angle >= .001f) {
+            q = axisAngle(toward, angle * least(1.f, most_ / angle));
+        }
+        direction = rotate(q, facing);
+        normalize(direction);
+        previous = target;
+        plane = n;
+        held = true;
+        if (!(keep && s)) sign = s;
+        return true;
+    }
+    /// calcTurnPowerRate, unsigned
+    SMO_HD float power(float limit) const {
+        const float t = least(1.f, most(0.f, (speed - .5f) / (limit - .5f)));
+        return (t * -.5f + 1.5f) * t * t;
+    }
+
 private:
     SMO_HD static float between(V3 a, V3 b) { return acosf_(least(1.f, most(-1.f, dot(a, b)))); }
     SMO_HD static int signOf(float v) { return std::fabs(v) < .001f ? 0 : v > 0 ? 1 : -1; }
@@ -166,6 +258,12 @@ struct Player {
     V2 lastLanding;
     V3 skew;  // CT root offset: applied once, then undone over ten frames
     Action next = Action::FJ;
+    // On foot between jumps. jumps: how many of a triple jump have landed, for ten frames.
+    bool walks = false;  // a landing without a buffered jump starts to run instead of ending
+    bool carryOn = false;
+    int jumps = 0, jumpsAge = 0, offFloor = 0;
+    V3 plane, snapped, groundMove;
+    float hill = 0, tilt = 0;
 
     /// Start an accepted action at the transition frame. power < 0 selects the jump's own.
     /// normal: of the ground, or for a jump without contact, Mario's own up direction.
@@ -239,6 +337,24 @@ struct Player {
             start(next, body.ground.depth >= 0 ? body.groundNormal : pose.up(), support(parts, body.ground, true));
             relaunch = false;
         }
+        const bool onGround = body.onGround(v);
+        V3 inertia;  // PlayerExternalVelocity: the last ground motion, for a run off the edge
+        if (onGround) {
+            groundMove = {};
+            if (body.ground.part >= 0 && parts[body.ground.part].moving) {
+                groundMove = parts[body.ground.part].carry(body.groundPoint);
+                if (dot(groundMove, body.groundNormal) > 0) groundMove = verticalize(body.groundNormal, groundMove);
+            }
+        } else if (carryOn) {
+            inertia = groundMove;
+        } else {
+            groundMove = {};
+        }
+        carryOn = false;
+        if (walks) {
+            if (action == Action::Run) return run(pad, around, shapes, solver, inertia);
+            if (landed) return touchDown(pad, around, shapes, solver);
+        }
         const bool takeoff = landed;
         if (takeoff && (!buffered || !chain || change)) return false;
         if (change) begin(Action(change - 1), pad.control);
@@ -270,7 +386,191 @@ struct Player {
 
     SMO_HD float speed() const { return length(V2{v.x, v.z}); }
 
+    /// Leave the ground at the start of a jump: PlayerStateJump::appear after this frame's movement.
+    SMO_HD void hop() {
+        if (body.ground.depth >= 0 && body.grounded == 1) v = along(v, {0, 1, 0}, body.groundNormal) - body.groundNormal * 3;
+        next = jumps == 0 ? Action::FJ : jumps == 1 ? Action::SJ : Action::TJ;
+        if (next == Action::TJ) {
+            const V2 h{v.x, v.z}, f = unit(V2{pose.front().x, pose.front().z}), a = f * dot(f, h);
+            if (length(a) < 14 * .99f || dot(unit(a), lastLanding) < .707106769f) next = Action::FJ;
+        }
+        relaunch = true;
+        buffered = 0;
+    }
+
 private:
+    /// The frame on which a jump lands: its last air update, then a jump or the first running frame.
+    SMO_HD bool touchDown(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver) {
+        const Action was = action;
+        if (body.wall.depth >= 0) wallHit(support(around.parts, body.wall));
+        if (body.ceiling.depth >= 0) v.y = 0, extending = false;
+        if (was > Action::CRJ) return false;
+        accelerate(pad);
+        const float h = length(V2{v.x, v.z});
+        const V2 heading = unit(V2{v.x, v.z});
+        const bool straight = dot(heading, lastLanding) >= .707106769f;
+        jumps = was == Action::FJ ? 1 : was == Action::SJ && power >= 19.5f * .99f && straight ? 2 : 0;
+        jumpsAge = 0;
+        lastLanding = heading;
+        if (h > cap) v.x *= cap / h, v.z *= cap / h;
+        landed = false;
+        if (buffered) {
+            hop();
+        } else {
+            // PlayerActionGroundMoveControl::appear
+            const V3 n = body.groundNormal;
+            v = along(v, body.grounded == 1 ? V3{0, 1, 0} : n, n) - n * 7;
+            plane = snapped = n;
+            hill = tilt = 0;
+            offFloor = 0;
+            turn = Turn();
+            action = Action::Run;
+            age = 0;
+            carryOn = true;
+        }
+        solver.collide(body, around, shapes, p, toQuat(pose.m), v);
+        p = body.position;
+        return true;
+    }
+
+    /// updateNormalAndSnap: the velocity along the ground, or along the floor just below.
+    SMO_HD V3 follow(Surroundings around, Collider& solver) {
+        const V3 old = plane;
+        if (body.ground.depth >= 0) {
+            snapped = plane = body.groundNormal;
+        } else {
+            plane = {0, 1, 0};
+            V3 floor;
+            if (solver.below(around, p, 100, floor) && floor.y > .5f) {
+                if (dot(snapped, floor) <= .087155744f) {
+                    const float h = length(V2{v.x, v.z}), n = length(v);
+                    if (n > h) v = v * (h / n);
+                } else {
+                    V3 axis = cross(old, floor);
+                    const float square = dot(axis, axis);
+                    Quat q;
+                    if (square >= 1.0000001e-06f)
+                        q = axisAngle(axis * (1.f / std::sqrt(square)), acosf_(least(1.f, most(-1.f, dot(old, floor)))) * .5f);
+                    plane = rotate(q, old);
+                    normalize(plane);
+                    snapped = plane;
+                }
+            }
+        }
+        return along(v, old, plane);
+    }
+
+    /// PlayerStateRunHakoniwa::exeRun while the stick keeps Mario going. False: it would brake or turn back.
+    SMO_HD bool run(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, V3 inertia) {
+        if (age++ == 0) follow(around, solver), turn = Turn(), tilt = 0;
+        V3 w = follow(around, solver);
+        const V3 n = plane;
+        float speed = std::sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+        if (speed < .1f) w = {};
+        V3 heading = w;
+        tryNormalize(heading);
+        const float mix = 1.f - least(1.f, most(0.f, (speed - 14.f) / 2.f));
+        const float limit = 6.5f * (1.f - mix) + mix * 8.5f;
+        const float pressed = least(1.f, length(pad.control));
+        V3 stick;
+        if (pressed >= .1f) {
+            V3 side = verticalize({1, 0, 0}, n);
+            if (!tryNormalize(side)) side = n;
+            V3 ahead = along({0, 0, -1}, {0, 1, 0}, side);
+            normalize(ahead);
+            V3 right = cross(ahead, n);
+            normalize(right);
+            stick = right * pad.control.x + ahead * -pad.control.z;
+            stick = stick * (pressed / length(stick));
+        }
+        if (!turn.updateGround(stick, length(stick), pose, n, limit)) return false;
+        const V3 f = turn.direction;
+        V3 wish = stick;
+        tryNormalize(wish);
+        const float forward = dot(f, heading);
+        const bool blocked = body.wall.depth >= 0 && dot(body.wall.normal, heading) < -.17364818f;
+        slope(n, f);
+        float target = 0;
+        if (forward >= 0) {
+            target = pressed * ((hill > 0 ? hill * 15.f : 0.f) + 14.f) + (1.f - pressed) * 3.f;
+            if (blocked) target = least(target, 14.f);
+            if (speed < target) {  // calcAccelRate
+                const float first = 14.f / 40.f * .5f, gain = (14.f - first * 40.f) * 2 / 1600.f;
+                const float rate = speed < 14 ? first + gain * ((std::sqrt(first * first + 2 * gain * speed) - first) / gain + 1.f) : 14.f / 40.f;
+                speed = least(target, speed + rate);
+            }
+        }
+        const bool against = dot(wish, f) <= -.087156f;
+        if (against) return false;
+        if (target < speed) speed = most(target, speed - 14.f / (blocked || forward < 0 ? 1.f : 120.f));
+        V3 u = f * speed;
+        if (heading.x || heading.y || heading.z) {
+            const float power = turn.power(limit), change = least(1.f, most(0.f, power - tilt));
+            tilt = tilt * (1.f - .15f) + .15f * power;
+            V3 side = verticalize(f, heading);
+            if (tryNormalize(side)) {
+                const float keep = .3f * (1.f - change) + change * .9f, slip = dot(heading, side);
+                const V3 mixed = f * most(3.f, speed * dot(f, heading)) + side * (keep * speed) * slip;
+                const float len = std::sqrt(mixed.z * mixed.z + mixed.x * mixed.x + mixed.y * mixed.y);
+                u = len > 0 ? mixed * (speed / len) : mixed;
+            }
+        } else {
+            tilt = 0;
+        }
+        if (body.wallFace) {
+            const float rise = verticalize(body.wall.normal, u).y + (n * -7.f).y * .9f;
+            if (rise >= -.001f) u.y -= rise;
+        }
+        v = u - n * 7;
+        pose.approach(n, f, .15f);
+        offFloor = body.ground.depth >= 0 && body.groundNormal.y >= .5f ? 0 : offFloor + 1;
+        if (buffered) {
+            hop();
+            const V3 h{inertia.x, 0, inertia.z};
+            V3 d = h, ahead{pose.front().x, 0, pose.front().z};
+            if (tryNormalize(d)) v = v + h * (tryNormalize(ahead) ? most(0.f, dot(ahead, d)) * .7f : .7f);
+            inertia = {};
+            groundMove = {};
+        } else if (offFloor >= 5) {
+            return false;
+        } else {
+            if (++jumpsAge >= 10) jumps = 0;
+            carryOn = true;
+        }
+        solver.collide(body, around, shapes, p, toQuat(pose.m), v + inertia);
+        p = body.position;
+        landed = false;
+        return true;
+    }
+
+    /// updateHillAffect
+    SMO_HD void slope(V3 n, V3 f) {
+        const float angle = acosf_(least(1.f, most(-1.f, n.y)));
+        V3 down = verticalize(n, {0, -1, 0});
+        float goal = 0, fall = 0;
+        bool descending = false;
+        if (tryNormalize(down)) {
+            const float r = least(1.f, most(0.f, angle * 57.295776f / 60.f));
+            fall = dot(down, f);
+            goal = fall > 0 ? fall * (((r * -.5f) * r + 1.5f) * r) : -((r * -.5f + 1.5f) * r * r);
+            fall = most(0.f, angle * 57.295776f * fall);
+            descending = goal > 0;
+            if (descending && hill < 0) hill = 0;
+        }
+        int frames = 60;
+        if (goal < hill) {
+            const float share = least(1.f, most(0.f, goal + 1.f)) * 99.f;
+            frames = int(share) + (float(int(share)) != share) + 1;
+            if (descending) {
+                float t = least(1.f, fall / 20.f);
+                for (int i = 0; i < 2; ++i) t = ((t * -.5f) * t + 1.5f) * t;
+                goal = goal * (1.f - t) + t * hill;
+            }
+        }
+        const float step = 1.f / float(frames);
+        hill = hill < goal ? least(goal, hill + step) : most(goal, hill - step);
+    }
+
     /// Motion this frame of the part Mario touched on the last one.
     SMO_HD V3 support(const Part* parts, const Body::Side& s, bool flat = false) const {
         if (s.depth < 0 || s.part < 0 || !parts[s.part].moving) return {};

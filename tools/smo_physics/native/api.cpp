@@ -5,6 +5,7 @@
 
 #include "batch.hpp"
 #include "kcl.hpp"
+#include "tree.hpp"
 
 using namespace smo;
 
@@ -142,6 +143,38 @@ int player_run(const World* w, const float* seed, int action, int chain, const f
         const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z,
                            f.x, f.y, f.z, float(mario.landed), float(int(mario.action)), mario.cap};
         std::memcpy(out + 12 * done, r, sizeof r);
+    }
+    return done;
+}
+
+/// One route over the tree. The world's last three parts are the leaves. wind: gusts before the first frame.
+/// pads: x, z, jump, change. out: 13 floats a frame.
+int tree_run(const World* w, const float* start, int action, int jumps, uint32_t seed, int wind, const float* pads,
+             int frames, int octree, float* out) {
+    Player mario = player(start, action, 0);
+    mario.walks = true;
+    mario.jumps = jumps;
+    Grove grove;
+    grove.fixed = int(w->parts.size()) - 3;
+    for (size_t i = 0; i < w->parts.size(); ++i) grove.parts[i] = w->parts[i];
+    grove.seed = seed;
+    grove.wind(wind - 1);
+    grove.place(true);
+    grove.wind(1);
+    Collider solver;
+    solver.octree = octree;
+    int done = 0;
+    for (; done < frames; ++done) {
+        const float* pad = pads + 4 * done;
+        grove.place();
+        if (!mario.step({{pad[0], pad[1]}, pad[2] != 0}, {w->meshes.data(), grove.parts, int(w->parts.size())}, shapes(0),
+                        solver, int(pad[3]))) break;
+        if (solver.status != Status::Fine) return -1 - int(solver.status);
+        grove.weigh(mario);
+        const V3 f = mario.pose.front();
+        const float r[] = {mario.p.x, mario.p.y, mario.p.z, mario.v.x, mario.v.y, mario.v.z, f.x, f.y, f.z,
+                           float(int(mario.action)), float(mario.relaunch), float(mario.body.ground.part), grove.leaves[1].angle};
+        std::memcpy(out + 13 * done, r, sizeof r);
     }
     return done;
 }

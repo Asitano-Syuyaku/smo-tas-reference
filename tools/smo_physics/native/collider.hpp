@@ -145,13 +145,13 @@ struct Part {
     // only a rounding error, but it still reaches the inertia of the next jump.
     bool dynamic = false, moving = false, active = true;
 
-    void place(int index, const M34& matrix) {
+    SMO_HD void place(int index, const M34& matrix) {
         mesh = index;
         set(matrix);
         before = inverse;
         moving = dynamic;
     }
-    void move(const M34& matrix) {
+    SMO_HD void move(const M34& matrix) {
         const bool changed = !(matrix == world);
         moving = changed || dynamic;
         before = inverse;
@@ -161,7 +161,7 @@ struct Part {
     SMO_HD V3 carry(V3 p) const { return world.apply(before.apply(p)) - p; }
 
 private:
-    void set(const M34& matrix) {
+    SMO_HD void set(const M34& matrix) {
         world = matrix;
         inverse = world.inverse();
         const V3 s = inverse.scale();
@@ -235,6 +235,9 @@ struct Body {
     Quat pose;
     Side ground, wall, ceiling;
     V3 groundNormal{0, 1, 0};  // mean of the feet, used by rs::isOnGround
+    V3 groundPoint;            // mean of the feet, where a moving part carries Mario
+    int grounded = 0;          // frames in a row with ground contact
+    bool wallFace = false;     // a sphere touched the inside of a wall triangle
 
     SMO_HD bool onGround(V3 velocity) const {
         if (ground.depth < 0) return false;
@@ -280,10 +283,39 @@ public:
             body.ground = {ground.part, ground.depth, ground.normal};
             body.wall = {wall.part, wall.depth, wall.normal};
             body.ceiling = {ceiling.part, ceiling.depth, ceiling.normal};
-            if (ground.depth >= 0) body.groundNormal = groundNormal;
+            if (ground.depth >= 0) body.groundNormal = groundNormal, body.groundPoint = groundPoint;
         }
+        body.grounded = body.ground.depth >= 0 ? body.grounded + 1 : 0;
+        body.wallFace = body.wall.depth >= 0 && wall.region == Face;
         body.position = from + (at - from);
         body.pose = end;
+    }
+
+    /// First triangle under a point, asking the triangles kept by the last collide().
+    SMO_HD bool below(Surroundings around, V3 from, float length, V3& normal) const {
+        const V3 down{0, -length, 0};
+        float best = 2;
+        for (int i = 0; i < around.count; ++i) {
+            const Part& part = around.parts[i];
+            if (!part.active) continue;
+            const V3 a = part.inverse.apply(from), d = part.inverse.rotate(down);
+            const auto test = [&](const Prism& t) {
+                float rate;
+                if (hitArrow(t, a, d, rate) && rate < best) best = rate, normal = part.world.rotate(t.n);
+            };
+#ifndef SMO_NO_OCTREE
+            if (octree) {
+                V3 lo, hi;
+                for (int k = 0; k < 3; ++k) lo[k] = least(a[k], a[k] + d[k]), hi[k] = most(a[k], a[k] + d[k]);
+                search(part, lo, hi, test);
+                continue;
+            }
+#endif
+            for (const Near& n : near_) if (n.part == i) test(*n.prism);
+        }
+        if (best > 1) return false;
+        normalize(normal);
+        return true;
     }
 
 private:
