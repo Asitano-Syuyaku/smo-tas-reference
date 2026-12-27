@@ -4,7 +4,7 @@
 
 ## 雲TJの実測再現と探索の再開点（2026-12-27）
 
-[実行log 1.3.0] [SJ直前からの25入力の照合](../../../tools/smo_physics/README.md#sjから雲に入る25入力の照合)では、雲の拡大時刻を与え、位置・速度とも1,053Fすべてが一致した。以前ずれていた雲の上縁・切り株の壁・展開直後の接触も含む。[入力と初期状態](../../../tools/smo_physics/examples/cloud_sj.json)と[実測](../../../tools/smo_physics/examples/cloud_sj.csv)を収録した。以下のF469始点の結果とは一部が重複する。
+[実行log 1.3.0] [SJ直前からの41入力の照合](../../../tools/smo_physics/README.md#滝の国の雲と-tree-triple-の照合)では、雲の出現時刻を与え、位置・速度とも1,718Fすべてが一致した。以前ずれていた雲の上縁・切り株の壁・展開直後の接触も含む。[入力と初期状態](../../../tools/smo_physics/examples/cloud_sj.json)と[実測](../../../tools/smo_physics/examples/cloud_sj.csv)を収録した。以下のF469始点の結果とは一部が重複する。
 
 [実行log 1.3.0] yuzu で `v135` の末尾を差し替えた [switch](../../../tools/smo_physics/examples/switch.tsv) では、F470 に vY=25 で上昇を開始する。[実測CSV](../../../tools/smo_physics/examples/cascade.csv) の F470→471 で水平変位から F471 の水平速度を引くと、XZ に (+7.599, −1.472) u、長さ約7.74 u が残る。[GDB観測に基づく雲の設定](../../../tools/smo_physics/examples/cascade.json) では、この更新で scale が 0.2 から 2/7 に増える。前の雲に対するローカル位置を拡大後の座標に移してから速度を足すと位置が一致する。この変位を次のFへ持ち越す速度加算として数えると、飛距離を過大評価する。
 

@@ -26,17 +26,18 @@ XYZの3成分、速度の3成分をそれぞれfloat32にしたwatch値と比較
 
 滝の国はSMO 1.3.0のyuzu実行ログ。[入力断片](examples/switch.tsv)は既存の[入力生成器](../../research/kfr-cascade/cloud/inputs.py)で作る `build('v135')` の末尾の75Fを置き換えたもの。断片の1F目がF469に対応する。雲の位置と拡大はGDB観測に基づく。[比較CSV](examples/cascade.csv)には位置・速度・向きのみを保存した。
 
-## SJから雲に入る25入力の照合
+## 滝の国の雲と Tree Triple の照合
 
-`python3 -m tools.smo_physics.cloud_check` で全入力の一致数・最初にずれた位置と速度のフレーム・向きの最大差を表示する。[初期状態とTSV断片](examples/cloud_sj.json)から計算を終えてから、[比較CSV](examples/cloud_sj.csv)を読む。SMO 1.3.0、yuzu、滝の国のシナリオ5。8種類の初期状態を共有し、同じ入力の前半も各走ごとに数える。上の比較と区間が重なるため、件数は合算しない。
+SMO 1.3.0、yuzu。計算を終えてから比較CSVを読む。数字は float32 で一致したフレーム数。
 
-| 比較対象 | float32で一致 |
-|---|---:|
-| 位置XYZ | 1,053 / 1,053F |
-| 速度XYZ | 1,053 / 1,053F |
-| LunaKitの向き | 1,017 / 1,017F（throw のCT以降36Fは比較対象外） |
+| 確認コマンド | 位置 | 速度 | 向き | 内容 |
+|---|---:|---:|---:|---|
+| `python3 -m tools.smo_physics.cloud_check` | 1,718 / 1,718 | 1,718 / 1,718 | 1,682 / 1,682 | 滝の国シナリオ5、SJから雲に入る41入力。throw のCT以降36Fは向きの比較対象外 |
+| `python3 -m tools.smo_physics.tree_check` | 348 / 348 | 348 / 348 | 348 / 348 | 失われた国の[16.97秒の走り](../../research/tree-triple/tt_goal_1697.tsv)のF242〜853のうち空中9区間。葉の上のFJ・SJ・TJ、Dive、Cap Bounce、Vault、Ground Pound Jump、CT、最後のCap Bounceで壁に触れるまで |
 
-この25入力は計算式の修正にも使った。未使用の入力での精度は別に測る必要がある。
+- 雲の[25入力](examples/cloud_sj.json)と、入力を混ぜた[16入力](examples/cloud_mixed.json)は計算式の修正にも使った。作成後に、修正に使っていない別の16入力でも485Fが全て一致した（このデータは収録していない）。
+- Tree Triple も Dive と Cap Bounce の式の修正に使った。修正に使っていない走りでは確かめていない。
+- `/absStick on` でも、カメラが回っている間は入力の向きがTSVの角度からずれる（Ground Pound Jump直後のF743で約0.6°、カメラが止まると0）。この間はゲーム内で測った入力を `controls` で渡している。カメラ自体は計算しない。
 
 衝突だけの照合は `python3 -m tools.smo_physics.collider_check`。滝の国の静止地形で[記録した PlayerCollider::collide の入出力](../../research/kfr-cascade/simulator/trace130/README.md) 139回と、位置・床の深さが全て一致する。この記録は計算式の作成に使っていない。
 
@@ -45,14 +46,25 @@ XYZの3成分、速度の3成分をそれぞれfloat32にしたwatch値と比較
 - [Game code 1.3.0] [衝突](native/collider.hpp)は PlayerCollider と KCollisionServer の手順を再現する。足の矢印3本と体・頭の球、床・壁・天井の分類（70°）、足場の移動の分割、固定地形と動く足場の押し出しの合成を含む。地形と足場の三角形はRomFSのKCLをそのまま読む。円盤（2D）と `Press` の挟み込み判定は未実装。
 - [Game code 1.0.0] 壁に触れた次のFの減速は rs::scaleVelocityInertiaWallHit。**水平速度の向きと壁の法線の内積が −0.5 未満（正面から60°以内）のときだけ**、水平速度を1/4（下限1、上限14）にする。斜めに押されただけでは減速しない。
 - 1.3.0の既存解析に基づき、[旋回](air.py)は PlayerActionTurnControl の入力の再正規化、内積と外積、回転量の制限を扱う。[姿勢](pose.py)は al::alongVectorNormalH と rs::slerpUpFront の通常重力下の処理を使う。
-- SJ成立直前の位置・速度・姿勢・足元法線と前回着地の水平速度を与える。雲の出現時刻も入力条件で、Cappyとの接触からは予測しない。SJの入力を変えると変わることがあり、`new-v135-2-149` ではF468開始（同じ初期状態の他の走はF467）とGDBで確認した。throw のCT開始と姿勢補正も与える。SJ以前、離陸後の全アクション、上段着地はこの照合の対象外。
+- 開始直前の位置・速度・姿勢・足元の法線と、SJから続ける場合は前回着地の水平速度を与える。雲の出現時刻も入力条件で、Cappyとの接触からは予測しない。**出現した足場は、出現した次のFから当たる。** throw のCT開始と姿勢補正も与える。
+- 計算しないもの: 地上のRoll・Run、崖つかまり、壁キック、Cappyを空中で取ったときの動き、カメラ、帽子に届くかどうか。Dive中に壁へ正面から当たる場合は未確認。
 
 ## 別のTASに使う
 
 - [設定例](examples/lost.json)の `frame` は初期観測、`end` は比較終了。計算フレームFで読むTSV行の時刻は1始まりの `F + offset`。初期状態は設定ファイルからの相対パスで `initial.csv` を与えるか、`initial` に `position` と `velocity` をXYZ配列、`facing` を+Zから+X方向の度数で与える。
-- `action` は成立済みの FJ / SJ / TJ / CRJ / SpinJump / CT / Fall。離陸直後の最初の更新しか観測できない場合は通常ジャンプに `first_tick: true` を指定できる。横方向の慣性がない前提で軸を推定する。斜面には単位法線 `normal`、初速の指定には `power` を使う。
-- TSVの `ls` と `lsx`、A/Bの押し続けを読む。絶対入力は `/absStick on`、相対入力は固定の `camera_yaw` が必要。途中のCTやFallへの遷移は `events` に `frame` と `action` を書く。CT開始時の姿勢補正 `skew` はXYZ配列で外から指定する。
-- [足場の例](examples/cascade.json)の `object` はRomFSのオブジェクト名、`center` は原点XYZ、`yaw` は+Xから+Z方向の度数。キー間は線形補間。初期の支持面は `support` で指定する。固定地形は `terrain` に `stage`・`scenario`・`objects` を書く。地形を使わない区間に限り、水平天井を `ceiling` で与えられる。着地判定で区間を終了する。
+- `action` は成立済みの FJ / SJ / TJ / CRJ / SpinJump / CT / Fall / CapBounce / Vault / GroundPoundJump / Dive / Still。`CapBounce` はDiveから、`Vault` はRollから帽子を踏んだジャンプ。`Still` はGround Pound開始の静止で、次のFから `Dive` を始められる。離陸直後の最初の更新しか観測できない場合は通常ジャンプに `first_tick: true` を指定できる。横方向の慣性がない前提で軸を推定する。斜面には単位法線 `normal`、初速の指定には `power` を使う。
+- TSVの `ls` と `lsx`、A/Bの押し続けを読む。絶対入力は `/absStick on`、相対入力は固定の `camera_yaw` が必要。途中で別の動作に変わるときは `events` に `frame` と `action` を書く。その動作が成立するかは判定しない。CT開始時の姿勢補正 `skew` はXYZ配列で外から指定する。
+- [足場の例](examples/cascade.json)の `object` はRomFSのオブジェクト名、`center` は原点XYZ、`yaw` は+Xから+Z方向の度数。キー間は線形補間。初期の支持面は `support` で指定する。固定地形は `terrain` に `stage`・`scenario`・`objects` を書く。スイッチを押すと現れる地形は、押すまで存在しないので `switched` に `{"名前": [最初のF, 最後のF]}` で書く。地形を使わない区間に限り、水平天井を `ceiling` で与えられる。着地判定で区間を終了する。
 
 [空中制御](air.py)はfloat32の演算順、スティックの整数化、軸ごとの制限を扱う。基礎資料は[技術リファレンス](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md)の§3.8、§4、§5、§6.5。各定数はモデルの既定値であり、全バージョンのBYML実値を保証しない。
 - 初期姿勢を渡す場合は `pose` に右手系の3×3行列を行優先で指定する。各列は右・上・前。SJの `last_landing` に前回着地の [vx, vz] を指定すると、着地時のジャンプ先行入力を処理し、FJ / TJを判定する。省略時は最初の着地で終了する。
+
+## 大量の入力を試す
+
+[search.py](search.py) の `Batch` は、同じ開始状態から多数の入力列を計算する。1本は最大12個の「何F・スティックの角度・ジャンプの長押し・始める動作」。指定した範囲の外へ出た軌道は `status` が1になり、結果は使わない。
+
+- 三角形を先に絞り込む高速版で、結果はゲームと同じ手順の版（`octree=True`）とビット単位で一致する。動作の切り替えを含む乱数入力16,000本で不一致0。乱数の飛び方では約11%が範囲外になった。
+- 同じ計算を [cuda.cu](native/cuda.cu) でGPUに載せられる。`Batch.export` と `write_programs` でファイルを作り、`nvcc -O3 -std=c++17 -fmad=false cuda.cu -o batch` でビルドする。書き出したファイルはゲームの地形を含むので公開しない。
+
+| 計算する場所 | F/秒 | 条件 |
+|---|---:|---|

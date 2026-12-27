@@ -1650,6 +1650,8 @@ mJumpPower = PlayerActionFunction::calcJumpSpeed(v, NormalMinSpeed, NormalMaxSpe
 
 - したがって **`v = |mVelocityFront|`** で、水平速度の大きさではない。Facingと逆向きの速度も長さとして効き、Facingに直交する横速度は効かない。斜面上では軸が斜面に沿うので、斜面方向の速度成分がそのまま入る。
 - 射影の前に `appear()` で velocity が次の順に加工され、`v` は加工後の値を使う: (1) 着地直後（`isJustLand`）なら velocity を地面に沿わせ直す、(2) 2Dしゃがみjump（種別15）の天井すべり処理、(3) `scaleVelocityInertiaWallHit(0.25, 1.0, …)`（壁接触時の慣性減衰）。
+  - 壁に触れた次のframeの減速の条件 [実行log 1.3.0]: 水平速度の向きと壁の水平法線の内積が **−0.5 未満（壁の正面から60°以内）** のときだけ、水平速度を1/4（下限1、上限14）にする。斜めに当たって押し戻されただけでは減速しない。壁に触れたまま着地して先行入力でjumpすると、着地側の更新と次のjumpの `appear()` で **2回** 減速する。根拠: [tools/smo_physics の照合](tools/smo_physics/README.md#滝の国の雲と-tree-triple-の照合)。
+  - 着地せずに始まるjump（Vault・Cap Bounceなど）の射影には、地面の法線の代わりにMarioの体の上方向を使う [実行log 1.3.0]。
 - [Game code 1.0.0] `rs::calcGroundNormalOrGravityDir`（masterに未実装）は、`isCollidedGround` なら地面法線、そうでなければ −gravity（同名の `al::calcGroundNormalOrGravityDir` と同じ形、§2.7）。
 
 RE裏付け: 一致（Decomp PR #1327）。差異として、LunaKit RE資料は `v` を「`PlayerActionVelocityControl` が作る水平速度（重力方向を除いた成分）」[推定] としていたが、decompではFacing軸射影である。
@@ -2186,6 +2188,8 @@ inertia = g * rate;
 - 静止してjumpすると、足場の向きに0.7倍が入り、Facing（Initial Direction）と足場の向きがずれていれば横軸の成分になる。
 - 壁から蹴るjump（AirMoveControl の壁フラグ）は `rs::calcJumpInertiaWall` を使い、壁の動きの水平成分 × rate を**向きの判定なし**で足す。
 - 足場の移動と離陸時の慣性が同じjumpで二重に加わることはない。
+- 足場の1frameの移動量が 0.001 未満のときは「向きなし」と扱われ、水平速度3以上なら慣性は0になる [実行log 1.3.0]。動く部品として扱われる足場は、止まって見えても丸め誤差ほどの移動量を持つことがある（滝の国の雲で確認）。
+- 出現する足場（帽子を投げて出す雲など）は、**出現した次のframeから**当たり判定に入る [実行log 1.3.0、滝の国の雲]。根拠: [tools/smo_physics の照合](tools/smo_physics/README.md#滝の国の雲と-tree-triple-の照合)。
 
 [Game code 1.0.0]（`PlayerActorHakoniwa::exeRun` / `exeSquat` / `exeWait`、`rs::calcMovePowerGround`）
 
@@ -4406,6 +4410,7 @@ Cap Bounceの判定（Cappy側のsensor・踏み判定・cone）は §10.2.1 [Ga
 - midairでCappyへ接触し、**X/Yをhold**しているとCB。holdしていなければCappyがreturnする。
 - Cappyは原則**fully extended**である必要があり、視覚的にCappyが大きくなる。
 - wallへperpendicularから30°以内で当てると早期stopし、通常より早くbounce可能になる。
+- DiveからのCap Bounceの初速は、水平が**ちょうど16**（向きは直前の水平速度のまま）、縦が21（22から最初のframeの重力1を引いた値）。直前の水平速度が 20.00001 でも 19.999998 でも16.0になるので、×0.8ではなく16への置き直し [実行log 1.3.0、失われた国のTree Tripleの2回]。根拠: [tools/smo_physics の照合](tools/smo_physics/README.md#滝の国の雲と-tree-triple-の照合)。
 
 ### 10.2 Exact hit-sensor geometry
 
@@ -7500,7 +7505,7 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 
 [Current code]（eden-tas `feat/mcp-control`、yuzu v1.0.0 fork + LunaKit `port/smo130`）+ [実測 1.3.0]
 
-エージェントがyuzuとLunaKitを非対話で操作し、毎frameの値を記録するための仕組み。yuzuの中の制御server、MCP bridge（`tools/yuzu-mcp/`）、LunaKitの命令の受け口（mailbox）の3つでできている。
+エージェント（Claude Code など）が、yuzuとLunaKitを非対話で操作し、毎frameの値を記録するための仕組み。yuzuの中の制御server、WSLのMCP bridge（`tools/yuzu-mcp/`）、LunaKitの命令の受け口（mailbox）の3つでできている。
 
 **準備**
 
@@ -7526,7 +7531,6 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 **記録の取り方（TASの毎frameの位置を比べる）**
 
 - mailboxの場所は**yuzuを起動するたびに変わる**（例: `0x82482b10`、`0x828f7b10`）。`yuzu_lunakit_status` の `address_hex` から毎回計算する。mailbox内のoffset: TAS frame u32 `+0x1B4`、位置 f32[3] `+0x2E0`、速度 `+0x2EC`、向き `+0x2F8`、state名 char[64] `+0x310`（先頭8byteを u64 でwatchすると区別に使える）、heartbeat `+0x1A8`。
-- `yuzu_watch_add` で上のアドレスを登録してから `start`。終わったら `yuzu_watch_export`（JSONL形式で出力、1行1表示frame）。
 - exportには**前の再生の分も入っている**。TAS frameが0に戻るところで区切り、最後の再生だけを使う。`since` は表示frameではなくsampleの番号。大きく取るときは `limit` を増やす。
 - 計画（debug CSV）と記録を比べるときは、記録の方が1frame後ろにずれる（`tas_compare` の既定 `frame_offset` +1、bridge README）。
 
@@ -9136,10 +9140,9 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 
 #### VCの総当たり
 
-[Current code: VC 0fa6d00 + headless実行]
+[Current code: VC 0fa6d00 + ローカルのheadless実行]
 
-- VCのSolveは **single-thread** で動く。独立した入力候補は複数のJVMで並列に計算できる。
-- 今回は、midair preset（6種）× `framesMoonwalk`（4/5）× `rightVector` × `tripleThrow` × `hctType`（3）× `vectorAngle`（60/75/90）× `diveTurn` × `optimizeCT1Falling` × turnarounds の3456通りを比較した。
+- VCの1回のSolveは **single-thread** で、CPU時間は約28.5秒。coreを増やしても速くならない（1 core 28.8秒、8 core 22.8秒）。総当たりは、1 core のJVM（`-XX:ActiveProcessorCount=1`）を並列に多数起動する。
 - 結果（この足場）: 最良は MCCT First・5f・`tripleThrow` YES・`diveTurn` YES・`optimizeCT1Falling` YES・turnarounds あり。CB Firstは約5u短く、Simple Tech / Rainbow / Spinless は target高さに届かなかった。midair「None」はすべてエラーになった（`Index 0 out of bounds`）。`hctType`・`vectorAngle` は結果に影響しなかった。
 - 総当たりは、踏み切りを決めてから1回やれば足りる。踏み切りの小さな変化では、最良の設定は入れ替わらなかった。
 
