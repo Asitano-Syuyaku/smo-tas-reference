@@ -33,6 +33,14 @@ def rotation(angle):
     return float(c * scale), float(s * scale)
 
 
+def animation_joint(animation, frame):
+    """JointRoot orientation and offset, plus whether its use for a throw was verified."""
+    base, curves = joint_curves('PlayerAnimation', animation, 'JointRoot')
+    def read(key, i):
+        return curves[key](float(frame)) if key in curves else base[i]
+    return [*rotation(read(0x20, 3)), read(0x14, 8), read(0x18, 9)], animation == 'Jump3' and 36 <= frame <= 41
+
+
 def root_joint(frame, blend=True):
     """(cos and sin of rotation X, translation Y, translation Z) of JointRoot on an animation frame of Jump3.
 
@@ -40,6 +48,8 @@ def root_joint(frame, blend=True):
     blended from animation frame 36 back to the running animation in 5 frames. When he was caught
     on the 36th, no blend had begun by frame 40: pass blend=False. The rule between is not known.
     """
+    if not blend:
+        return animation_joint('Jump3', frame)[0]
     _, curves = joint_curves('PlayerAnimation', 'Jump3', 'JointRoot')
     now = [curves[k](float(frame)) for k in (0x20, 0x14, 0x18)]
     if not blend or not FROZEN < frame < FROZEN + BLEND:

@@ -6,6 +6,7 @@
 #include "batch.hpp"
 #include "kcl.hpp"
 #include "tree.hpp"
+#include "arena.hpp"
 
 using namespace smo;
 
@@ -164,21 +165,6 @@ int player_run(const World* w, const float* seed, int action, int chain, const f
     }
     return done;
 }
-
-/// The race switch (HipDropSwitchTimer): the button's height follows its animations.
-struct Button {
-    const float* land;  // ReactionLand, one height a frame; 0 while waiting to be touched
-    const float* on;
-    int lands, ons;
-    int frame = -1, mode = 0;
-    int stop = 0;  // the pound's hit reaction stops the scene for one frame, two frames later
-    float height() const { return mode == 0 ? 0 : mode == 1 ? land[std::min(frame, lands - 1)] : on[std::min(frame, ons - 1)]; }
-    void tick() { if (mode) ++frame; }
-    void touched(bool pound) {
-        if (pound && mode < 2) mode = 2, frame = -1, stop = 2;
-        else if (!mode) mode = 1, frame = -1;
-    }
-};
 
 /// One route over the tree. After the fixed parts come the three leaves, then `tail` parts: with a button, the
 /// switch's frame, the button, and what the switch makes appear. wind: gusts before the first frame;
@@ -367,6 +353,53 @@ int kfr_export(const World* w, const char* path, const float* start, int terrain
     Player mario;
     ground_walk(w, start, int(Action::Still), nullptr, 0, 1, nullptr, nullptr, mario);
     return write_scene(w, path, {mario}, cuts, n, sticks, stickCount, n + 1, terrain);
+}
+int find_export(const World* w, const char* path, const float* start, int action, int terrain, int bands) {
+    if (!w->frames() || terrain < 0 || terrain >= int(w->meshes.size()) || bands < 1
+        || w->grids.size() != w->meshes.size() + bands - 1) return -1;
+    std::vector<int> sizes;
+    for (const auto& file : w->files) sizes.push_back(int(file->prisms().size()));
+    return write_scene(w, path, {player(start,action,0)}, sizes.data(), int(sizes.size()), nullptr, 0, bands, terrain);
+}
+/// Independent octree path for raw pad validation.
+int sim_replay(const World* w, const float* start, int action, const float* pads, int frames,
+               const Player::Joint* joints, int n, int* reason, float* out, const int* config, const float* data) {
+    std::vector<uint32_t> counts;
+    for (const auto& file : w->files) counts.push_back(uint32_t(file->prisms().size()));
+    Physics physics{shapes(0),shapes(1),shapes(2),joints,n,counts.data()};
+    Collider solver;
+    solver.octree = true;
+    Collider capSolver;
+    capSolver.octree = true;
+    Arena arena{physics, w->around(), config, data};
+    if (w->frames()) arena.timeline = w->timeline.data(), arena.ticks = w->frames();
+    Live live;
+    live.begin(arena,player(start,action,0));
+    Sim& sim = live.sim;
+    for (int i = 0; i < frames; ++i) {
+        const float* p = pads + 6*i;
+        const Controller input{{p[0],p[1]}, {p[2],p[3]}, int(p[4]),int(p[5])};
+        if (!live.step(arena,input,solver,capSolver)) { *reason = sim.reason; return i; }
+        const auto& m = sim.m;
+        float row[] = {m.p.x,m.p.y,m.p.z,m.v.x,m.v.y,m.v.z,float(m.action),float(m.age),float(sim.order),
+                       float(sim.cap.state),sim.cap.body.position.x,sim.cap.body.position.y,sim.cap.body.position.z,float(sim.unobserved)};
+        std::memcpy(out + 14*i,row,sizeof row);
+    }
+    return frames;
+}
+int cap_launch(const World* w, const V3* p, const V3* rest, const V3* dir, int order, int flags, V3* out) {
+    std::vector<uint32_t> counts;
+    for (const auto& file : w->files) counts.push_back(uint32_t(file->prisms().size()));
+    Collider solver;
+    solver.octree = true;
+    Cappy cap;
+    cap.launch({w->around(), counts.data()}, shapes(2), solver, *p, *rest, *dir, order, flags&1, flags&2);
+    *out = cap.body.position;
+    return int(cap.state) + 256*int(cap.issue);
+}
+int cap_contact(const V3* p, const V3* cap) {
+    const auto c = sensors(*p, *cap);
+    return c.foot | (c.body << 1) | (c.head << 2);
 }
 int sizes(int which) { return which ? int(sizeof(Outcome)) : int(sizeof(Program)); }
 }

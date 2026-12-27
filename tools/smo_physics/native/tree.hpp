@@ -31,7 +31,7 @@ struct Leaf1 {
     /// Joint turned about its own Z axis, then through PartsModel's pose in degrees, as in 1.3.0.
     /// The joint matrices were read from the game at angle 0. JointLocalAxisRotator uses fused
     /// multiply-adds, and the skeleton then scales the second column.
-    SMO_HD static M34 matrix(int index, float degrees) {
+    SMO_HD static M34 matrix(int index, float degrees, V3 origin = {2908.99536f,1077.27502f,8166.51025f}) {
         constexpr float joint[3][9] = {
             {0.456048191f, -0.21495156f, -0.863606274f, 0.519342303f, 0.852306008f, 0.0621123239f, 0.722705722f, -0.476833493f, 0.500326037f},
             {-0.763897121f, 0.639263332f, 0.0883370638f, 0.64279741f, 0.765861809f, 0.0163428448f, -0.057206668f, 0.0692671239f, -0.9959566f},
@@ -52,9 +52,9 @@ struct Leaf1 {
         const float x = atan2Game(m[2][1], m[2][2]) * deg * kRad, y = asinGame(-m[2][0]) * deg * kRad;
         const float z = atan2Game(m[1][0], m[0][0]) * deg * kRad;
         const float p = sinf_(x), q = sinf_(y), r = sinf_(z), u = cosf_(x), v = cosf_(y), w = cosf_(z);
-        return {{{v * w, p * q * w - r * u, p * r + q * (u * w), 2908.99536f},
-                 {r * v, p * q * r + u * w, q * (r * u) - p * w, 1077.27502f},
-                 {-q, p * v, u * v, 8166.51025f}}};
+        return {{{v * w, p * q * w - r * u, p * r + q * (u * w), origin.x},
+                 {r * v, p * q * r + u * w, q * (r * u) - p * w, origin.y},
+                 {-q, p * v, u * v, origin.z}}};
     }
 
 private:
@@ -83,23 +83,23 @@ struct Grove {
 
     SMO_HD void wind(int frames) { for (int f = 0; f < frames; ++f) for (int i = 0; i < 3; ++i) leaves[i].tick(seed, i); }
     /// Call before the player each frame. first: do not remember an earlier pose.
-    SMO_HD void place(bool first = false) {
+    SMO_HD void place(bool first = false, V3 origin = {2908.99536f,1077.27502f,8166.51025f}) {
         for (int i = 0; i < 3; ++i) {
             Part& part = parts[fixed + i];
-            const M34 m = Leaf1::matrix(i, leaves[i].angle);
+            const M34 m = Leaf1::matrix(i, leaves[i].angle, origin);
             if (first) part.place(part.mesh, m);
             else part.move(m);
         }
     }
     /// Call after the player each frame.
-    SMO_HD void weigh(const Player& mario) {
+    SMO_HD void weigh(const Player& mario, V3 origin = {2908.99536f,1077.275f,8166.51025f}) {
         const int on = mario.body.ground.depth >= 0 ? mario.body.ground.part - fixed : -1;
         int leaf = on >= 0 ? on : -1;
         if (mario.body.ground.depth >= 0) last = leaf;
         else if (mario.action != Action::Run) last = -1;
         if (leaf < 0 && mario.relaunch) leaf = last;
         float distance = -1;
-        if (leaf >= 0) distance = length(mario.p + mario.pose.up() * 75 - V3{2908.99536f, 1077.275f, 8166.51025f});
+        if (leaf >= 0) distance = length(mario.p + mario.pose.up() * 75 - origin);
         for (int i = 0; i < 3; ++i) leaves[i].tick(seed, i, i == leaf ? distance : -1, mario.relaunch, on >= 0);
     }
 };

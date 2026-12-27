@@ -1,0 +1,32 @@
+"""Replay controller input against the original octree."""
+import ctypes as C
+
+from .native import ACTIONS, floats
+from .skew import animation_joint
+
+REASONS = ('ok', 'unknown gesture', 'unsupported player motion', 'unverified JointRoot', 'launch',
+           'edge or seam', 'floor/ceiling', 'cap return or catch', 'ground transition', 'spin',
+           'vault', 'wall', 'outside', 'full', 'throw order', 'directional swing curve')
+
+
+def joint_table():
+    return [v for i in range(64) for v in animation_joint('Jump3', i)[0]]
+
+
+def control(p):
+    return p.control.real, p.control.imag, p.raw.real, p.raw.imag, p.buttons, p.gesture
+
+
+def simulate(terrain, start, action, pads, config=(-1, 0, 0, -1, 0, 0, 0, 0), data=(0, 0, 0)):
+    if (len(start) != 20 or len(config) != 8 or len(data) != 3+config[4]+config[5]
+            or not -1 <= config[0] <= 3 or (config[3] >= 0 and min(config[4:6]) <= 0)):
+        raise ValueError('invalid start or actor data')
+    pads = list(pads)
+    joints = joint_table()
+    out = (C.c_float * (14*len(pads)))()
+    reason = C.c_int()
+    n = terrain.lib.sim_replay(terrain.ptr, floats(*start), ACTIONS.index(action),
+                               floats(*(x for p in pads for x in control(p))), len(pads),
+                               floats(*joints), len(joints)//4, C.byref(reason), out,
+                               (C.c_int * len(config))(*config), floats(*data))
+    return [tuple(out[14*i:14*i+14]) for i in range(n)], REASONS[reason.value]

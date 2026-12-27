@@ -14,10 +14,41 @@ class Pad:
     throw: bool = False
     crouch: bool = False
     right_shake: bool = False
+    buttons: int = 0
+    motion: tuple = ()
+    raw: complex = 0j
+
+    @property
+    def gesture(self):
+        """Known isolated pulses. Keep unknown motion explicit."""
+        if not self.motion:
+            return 0
+        if self.motion == ('m-dd',):
+            return 2
+        acceleration = [t for t in self.motion if t.startswith(('al(', 'ar('))]
+        if not acceleration or any(t.startswith('m-') for t in self.motion):
+            return -1
+        if len(acceleration) != 1:
+            return -1
+        hand = acceleration[0][1]
+        if acceleration[0][2:] == '(3;3;0)':
+            gyro = [t for t in self.motion if t.startswith('g')]
+            if not gyro or gyro == [f'g{hand}(0;0;0;0;0;0)']:
+                return 4
+            if gyro in ([f'g{hand}(0;0;0;-3;-3;0)'], [f'g{hand}(0;0;0;3;-3;0)']):
+                return 3
+            return -1
+        if all(t[2:] in ('(0;3;0)', '(0;-2;0)') for t in acceleration):
+            return int(any(t[2:] == '(0;3;0)' for t in acceleration))
+        return -1
+
+
+BUTTONS = ('a', 'b', 'x', 'y', 'zl', 'zr', 'l', 'r', '+', '-')
 
 
 def _pad(tokens, camera):
     control = None
+    raw = 0j
     for token in tokens:
         if token.startswith('ls'):
             matched = re.fullmatch(r'(lsx?)\(([^()]*)\)', token)
@@ -28,17 +59,24 @@ def _pad(tokens, camera):
             if camera is None:
                 raise ValueError('use /absStick on or specify camera_yaw')
             if key == 'lsx' and len(values)==2:
-                control = stick_axes(*map(int, values), camera)
+                x, y = map(int, values)
+                control = stick_axes(x, y, camera)
             elif key == 'ls' and len(values) in (1, 2):
-                control = stick(float(values[-1]), float(values[0]) if len(values)==2 else 1., camera)
+                angle = float(values[-1])
+                radius = float(values[0]) if len(values)==2 else 1.
+                control = stick(angle, radius, camera)
+                x = int(32767*radius*math.cos(math.radians(angle)))
+                y = int(32767*radius*math.sin(math.radians(angle)))
             else:
                 raise ValueError('invalid stick field')
+            raw = complex(x, y)/32767
         elif token not in ('a','b','x','y','l','r','zl','zr','+','-','m') and not token.startswith(
                 ('m-', 'al(', 'gl(', 'ar(', 'gr(', 'rs(', 'rsx(')):
             raise ValueError(f'unrecognized token {token!r}')
-    # The Tree Triple records use this exact right Joy-Con pulse for Roll Boost.
+    keys = sum(1 << i for i, key in enumerate(BUTTONS) if key in tokens)
+    motion = tuple(t.replace(' ', '') for t in tokens if t.startswith(('al(', 'gl(', 'ar(', 'gr(', 'm-')))
     return Pad(control or 0j, 'a' in tokens or 'b' in tokens, 'y' in tokens or 'x' in tokens,
-               'zl' in tokens or 'zr' in tokens, 'ar(0;3;0)' in tokens)
+               'zl' in tokens or 'zr' in tokens, 'ar(0;3;0)' in tokens, keys, motion, raw)
 
 
 def window(lines, first, last, camera_yaw=None):

@@ -124,3 +124,28 @@ fsが成立するか、壁すべりに入るF、Dive中の激突（体の向き�
 - 最良の候補をそのまま流すと、壁まで約0.005 uのぎりぎりで激突した。探索の後に向きを少しずつ変え、381Fになる範囲（1.8度）の中央を選ぶこと。
 - Cap Bounceの当たりは実測から求めた範囲を使う。2投目（ST）として扱われるかは計算しない。
 - `nvcc` は `-Werror cross-execution-space-call` を必ず付ける。付けないと、GPU側に無い関数の呼び出しが警告だけで無視され、葉が動かないまま計算が進む。
+
+## TSVから動作を決める共通モデル（検証中）
+
+[sim.hpp](native/sim.hpp) は初期状態以降のスティック、ボタン、振りから動作を決める。[Cappy](native/cappy.hpp) の計算は [DSS](native/dss.hpp) と [Python版](cappy.py) も使う。旧ルートの `change` 列は読まない。コースは [滝の国](examples/course_cascade.json) と [失われた国](examples/course_lost.json) の例を参照。地形の範囲は `boxes` の各行が下限と上限のXYZ。動く足場は [replay.py](replay.py) と同じ `platforms` で指定する。葉の風、ボタンのアニメーションと暗転の区間はコース側の設定。目印を順に通り、ゴールの範囲と接地などの条件を満たしたFを評価する。
+
+リポジトリのルートで実行する。書き出した地形は公開しない。
+
+```sh
+D=tools/smo_physics
+T=$(mktemp -d)
+C=$D/examples/course_cascade.json
+I=research/kfr-cascade/results/rest-dss-779.tsv
+g++ -x c++ -std=c++17 -O2 -ffp-contract=off -DSMO_NO_OCTREE -pthread "$D/native/find.cu" -o "$T/find"
+python3 -m tools.smo_physics.find prepare "$C" "$I" "$T/map.bin"
+"$T/find" "$T/map.bin" check
+"$T/find" "$T/map.bin" trace > "$T/trace"
+python3 -m tools.smo_physics.find verify "$T/find" "$C" "$I" "$T/map.bin"
+python3 -m tools.smo_physics.find search "$T/find" "$T/map.bin" 12 30 7 > "$T/best.tsv"
+```
+
+[find](native/find.hpp) はTSV中の同じ入力が続く区間をまとめる。末尾の引数は探索本数、各探索の変更回数、乱数のseed。区間の長さを変え、スティックとボタン・振りの組を元のTSVから別々に選ぶ。共通の前半は探索ごとに保存し、最良候補は最初から再計算する。`stage` が分母に達したときだけゴール成立。GPU版は `nvcc -O3 -std=c++17 -fmad=false -Werror cross-execution-space-call "$D/native/find.cu" -o "$T/gpu"` でビルドし、`"$T/gpu" "$T/map.bin" same` で各Fの位置と速度をCPUと比較する。
+
+[10走の照合](sim_check.py) は `python3 -m tools.smo_physics.sim_check`。実測がないFは比較数に含めない。滝の国のTTはTJ開始からYを離すまでが4〜5F、振りまでが35〜40Fの実測区間に限る。RCの帰還軌道とCap Bounce後の再投げ中はMarioだけを検証しており、帽子の状態が未確認なら `sim.py` の各行の末尾に [Issue](native/cappy.hpp) を返す。帰還経路が動作の判定に必要な場合、面の境目、未検証のSkew、Vaultなどは停止する。
+
+失われた国は `C=$D/examples/course_lost.json` と `I=research/tree-triple/tt_goal_1683.tsv` に替える。6走ともF320の片手投げのカーブが未対応で、通しの照合は失敗を返す。手前だけを探索するときは `prepare` に `--end 319` を付ける。出力TSVの探索範囲より後ろは元の入力のままで、そこからの動作は未検証。

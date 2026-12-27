@@ -2,6 +2,7 @@
 // Cascade Kingdom race: from the rise of the Triple Jump at the rock over the Cap Throw, the Cap Bounce,
 // the wall jump, a second throw, the Ground Pound and the dive to the landing on the cliff corner.
 #include "route.hpp"
+#include "cappy.hpp"
 
 namespace smo {
 /// Angles in tenths of a degree of TSV ls, which the game rounds to whole stick steps.
@@ -45,28 +46,6 @@ struct DssRunner {
     Collider solver;
     long long frames = 0;
 
-    /// First triangle between two points, over the whole region.
-    SMO_HD static bool blocked(const Dss& c, V3 from, V3 along) {
-        const Part& part = c.parts[c.ground];
-        const Prism* prisms = c.meshes[part.mesh].prisms;
-        const V3 a = part.inverse.apply(from), d = part.inverse.rotate(along);
-        float rate;
-        for (int i = 0; i < c.wideCount; ++i)
-            if (hitArrow(prisms[c.wide[i]], a, d, rate)) return true;
-        return false;
-    }
-
-    /// Whether an edge or a corner of a triangle is about as near as the face Cappy touches.
-    SMO_HD static bool corner(const Dss& c, V3 center) {
-        const Part& part = c.parts[c.ground];
-        const Prism* prisms = c.meshes[part.mesh].prisms;
-        const V3 at = part.inverse.apply(center);
-        float depth;
-        for (int i = 0; i < c.wideCount; ++i)
-            if (hitSphere(prisms[c.wide[i]], at, 62, 1, depth) > Face) return true;
-        return false;
-    }
-
     template <class Log> SMO_HD DssResult all(const Dss& c, const DssGene& g, Log&& log) {
         const DssResult r = evaluate(c, g, log);
         return solver.status == Status::Fine ? r : DssResult{};
@@ -101,31 +80,19 @@ struct DssRunner {
         m.joint = c.joints[ct - 1 - rock - 36];
         for (int i = 0; i < 3; ++i) if (!step(c.full[g.aim], i ? 0 : kThrow, g.aim)) return r;
         // Cappy leaves on this frame.
-        const V3 ahead = unit(V3{c.full[g.aim].x, 0, c.full[g.aim].z}), from = m.p - m.skew * .7f + V3{0, 70, 0};
-        if (blocked(c, from - ahead * 5.f, ahead * 210.f)) return r;
-        Body cap;
-        cap.position = from + ahead * 150.f;
-        cap.pose = Pose::upright({0, 1, 0}, ahead * -1.f);
-        cap.size = 20;
-        const Quat pose = cap.pose;
-        solver.collide(cap, around, c.cappy, cap.position, pose, ahead * 64.f);
-        r.cappy = cap.position;
-        if (solver.status != Status::Fine) return r;
+        Cappy cap;
+        cap.launch({around, nullptr, c.wide, c.wideCount, c.ground, 62}, c.cappy, solver, m.p,
+                   Cappy::remaining(m.skew, 2), unit(V3{c.full[g.aim].x, 0, c.full[g.aim].z}), 3);
+        if (cap.state == Cappy::Blocked) return r;
+        r.cappy = cap.body.position;
         r.cost = 8000;
-        if (!cap.wallFace) return r;
-        // Where two faces meet, the game's Cappy may slide on although he stays here: take clear hits only.
-        if (corner(c, cap.position + V3{0, 10, 0})) return r;
-        const V2 n = unit(V2{cap.wall.normal.x, cap.wall.normal.z});
-        const float facing = std::fabs(n.x * ahead.x + n.z * ahead.z);
-        if (facing < .86602545f) return r.cost += 100 * (1 - facing), r;
-        // The bounce: Foot on Trample, or Body on Catch.
-        const V3 d = m.p - cap.position;
-        const float away = length(V2{d.x, d.z}), above = d.y + 20;
-        const float foot = least(least(70 - above, 200 - away), (above / std::sqrt(away * away + above * above) - .34202015f) * 150);
-        const float body = 150 - length(d + V3{0, 75, 0});
-        r.gap = most(foot, body);
+        if (cap.issue != Cappy::Known) return r;
+        if (cap.state == Cappy::Slide) return r.cost += 100 * (1 - cap.facing), r;
+        if (cap.state != Cappy::ThrowStay) return r;
+        const auto contact = sensors(m.p, r.cappy);
+        r.gap = contact.gap;
         r.cost = 7000 - most(-900.f, r.gap);
-        if (r.gap <= 0) return r;
+        if (!contact.bounce(true, true, false, false, false, false)) return r;
         if (!step(c.full[g.aim], kPound, g.aim)) return r;
         if (!step(c.full[g.way[0]], kBounce, g.way[0])) return r;
         r.cost = 6000;
