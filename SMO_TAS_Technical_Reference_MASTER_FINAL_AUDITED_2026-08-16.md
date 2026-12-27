@@ -3643,6 +3643,10 @@ Wiki の「perpendicular から30°以内で wall stop、通常より早く full
 
 **発射後**　[Game code 1.3.0] RE裏付け: 一致（通常の壁の面と30°の境界）。三角形の面に当たったFだけ、投げ方向と正規化した水平法線の内積の絶対値を比べる。cos 30°以上なら即座に `ThrowStay`、未満なら壁沿いに向きを変える。辺・頂点だけに触れたFは押し出されながら飛び続ける。[実行log 1.3.0] 面の境目では、計算で停止しても実際には滑った例が2本ある [要再検証]。
 
+**面の境目で滑る理由**　[実行log 1.3.0] 上の「計算で停止しても実際には滑った例」は解決した。計算側が、Cappyの1Fの移動をMario用の30 uごとに区切って当たりを調べていたため。Cappyでは35 uごとに調べると、発射後の位置も、境目で止まるか滑るかも記録と一致した。区切りの位置が変わると、先に深く当たるのが面か隣の三角形の辺かが変わる。辺が一番深いFは反応せず、次のFに面に当たれば、そこで止まる。`find778` ではF708に辺に当たって押され、約28 u進んだF709に面で止まった。
+
+元ソース: [探索の候補2本の毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2f709816d07effc961896742ccf14c767878fde2/tools/smo_physics/examples/blind/watch.csv)（`find778`・`find2`） / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2f709816d07effc961896742ccf14c767878fde2/research/kfr-cascade/README.md)
+
 元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/README.md)
 
 ### 8.5 Edge CT / Ground Pound timing
@@ -4570,6 +4574,14 @@ Cappy 側の受け付け（1P）:
 - 2P CB: vY **25**、height **325u**、initial horizontal cap **24**。Dive中に2P JumpならDive CBになる。
 
 [実行log 1.3.0] RE裏付け: 一致（通常CBのvY 24）。[Game code 1.3.0] 通常CBの初速25と重力1は `TrampleHighJumpPower` と `TrampleHighGravity` の既定値に一致する。最初のFにも重力を引くため、記録は24、23、…となる。GPの停止中から跳ねると直前の水平速度が0なので、体の前向きを基準に0から加速する。右手の斜め投げでは水平の速さがF712〜714に0 → 約0.47 → 約0.94 u/Fとなった。
+
+**CTからGPを選んだFのCap Bounce**　[実行log 1.3.0] 壁で止まったCappyには、**止まったそのFには触れても跳ねず、次のFから**跳ねる。空中CTの途中では跳ねないが、GPへの切り替えが決まったFはもうCTに数えない。そのため、Cappyが先に止まっていれば、GPの入力の次のFにvY 24になり、GPの停止（速度0）を1Fも挟まない（`find2`: F709にGPを選び、F710にvY 24）。同じFに止まった場合は1F遅れ、速度0から始まる。
+
+この早いCap Bounceは、CTの上昇中（vYが正）に起きると水平速度が0.3倍になってから、いつもの空中の加速（前0.5、横0.3）が加わる。スティックが中立なら水平速度は0になる [Game code 1.0.0]。どちらも§4.4の「上昇中の踏みつけ」と同じ規則で、`find2` の値と一致する（RE裏付け: 一致）。逆さで始まったCTでも、GPを選んだ時点で体は直立に戻っている。
+
+GPの次のFにYでDiveを選ぶと、Diveがまだ動いていなくても**Diveからの Cap Bounce**になり、記録の最初のvYは24ではなく21になる（`find778`: F709にGP、F710にDive、F711に跳ねる）。
+
+元ソース: [探索の候補2本の毎F記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2f709816d07effc961896742ccf14c767878fde2/tools/smo_physics/examples/blind/watch.csv)（`find778`・`find2`） / [滝の国の走行記録](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2f709816d07effc961896742ccf14c767878fde2/research/kfr-cascade/README.md)
 
 元ソース: [smo-practice-3 RE（1.3.0の空中投げ・Skew・壁際の移動）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/05f0cb277462b368ac5c3d4ca143322bb3185f94/docs/re/kfr_physics_130.md) / [投げ別の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/6dbd9ac815b78089a5c93520cbf91dd65474ff6a/research/kfr-cascade/results/fs-tt.csv)
 
