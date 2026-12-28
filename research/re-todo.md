@@ -73,6 +73,8 @@
 - Hothead RoomのMagmato: 100%セーブで乱数が9回多く引かれる出どころ（キャッピーの会話の効果音が候補。効果音は1要求で2〜3回引く、§30.6）と、読み込み中に3回ずれる処理（`al::BgmLine::update` が候補）。
 
 - **コード照合**　§8.11.5のPokioで1.3.0でも回転開始時に減速を通らないか確認する。§29.6.1のクッパ戦は1.3.0の調査メモからパンチ間隔と本物の帽子を決める元関数を再特定する。
+- **Uncapture（Appendix A.1）**　[未RE] 1.3.0で送電線の端と移動中の解除分岐を照合し、解除後に横入力が効き始めるFと速度上限を確認する。位置を変更した294.1/Fの例には入力記録がない。
+- **国の進行（1.3.0）**　§29.12.5の滝の国で通常操作からscenario 2に入る条件と、§29.13.1の森で支払い後に手持ちが残る場合の再操作を確認する。
 - **分岐の特定（1.3.0）**　§29.12.2の枚数表示を省くフラグの設定元、§29.12.3のcaptureと生身で記録から演出開始まで1Fずれる経路を調べる。[国別の記録処理](re-findings-2026-12.md#ムーンの加算先と重複判定)で扱う加算先と、表示の有無を区別する。
 - **実測**　セノビーの着地時の接触法線と速度（1.0.0）、カエルの旋回とShermの限界距離（1.3.0）、[通常操作でムーン取得演出中に死亡できる条件](moon-get-death.md)は未確認。
 
@@ -121,7 +123,7 @@
 
 | 項目 | MASTERの節 | 関係する関数・クラス | 現状 | Wiki |
 |---|---|---|---|---|
-| KFR Cascade 5 の F475〜477 の接触継続 | [§15.6.1](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1561-kfr-cascade-5) | `PlayerCollider`、`CollisionMultiShape::check` | 1.3.0 で [t1 と air133 の差](kfr-cascade/simulator/src/jumpfire-notes.md) を確認する。F476 開始点の検査、前脚の通常接触と支持、再掃引後の床と連続接地数、F477 の空中制御前に床が残る条件を追う。モデルの深さだけでは分離できない | — |
+| KFR Cascade 5 の F475〜477 の接触継続 | [§15.6.1](../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md#1561-kfr-cascade-5) | `PlayerCollider`、`CollisionMultiShape::check` | 1.3.0 で [t1 と air133 の差](kfr-cascade/simulator/src/jumpfire-notes.md) を確認する。F476 開始点の検査、前脚の通常接触と支持、再掃引後の床と連続接地数、F477 の空中制御前に床が残る条件を追う。旧試作モデルの深さだけでは分離できない。[共通モデル](../tools/smo_physics/README.md)ではair133の当該区間を再現済み。t1との分岐は未確認 | — |
 | Jumpfire / Vaultfireの着地時の速度変換 | §15.2〜§15.7 | 衝突後に actor 側で velocity を直す処理（`PlayerActorHakoniwa::updateCollider` L32270–32544 / `movement` L30331–31634、bulk で確認済み） | Run側（`alongVectorNormalH`・`appear`・`updateNormalAndSnap`）は解決（2026-12-07 Ghidra、§15.2: vYを捨て水平の大きさを保存）。速さの増分の出どころは未。`calcGroundNormalExceptJustLandOrGravityDir` は解決、`PlayerCollider` はvelocityを書かない（§15.2） → **部分解決**（2026-12-08 `re100_bulk.c`、`updateCollider` / `movement` もvelocityを書かない。Runの `appear` での直交射影の経路を推定、§15.2） | Discord観測のみ |
 | 姿勢補間の残り | §11.5 | `rs::slerpUp`（`0x55cf6c`、Stand-up・`UnRoll`・`Brake`） | `isOnGroundSlopeSlideStart`（>26°）/ `End`（≤10°）/ `isOnGroundLessAngle`・`rs::slerpUpFront`（球面補間・45°）・`al::addVectorLimit` は 2026-12-07 Ghidra で解決（§2.7、§11.5、§15.0）。`rs::slerpUp` も解決（Facingを回さない、§11.5） | — |
 | `PadGyroAddon` が読む `angle` の利用先（psyGamerの「angleは未使用」の確認）。投げの向きは角速度とロール角だけで決まり、姿勢行列は長さを変えないことは確認済み | §8.0, §25.2.1 | `PadGyroAddon`、`JoyPadAccelPoseAnalyzer` | 未 → **部分解決**（2026-12-08 `re100_alphys.c`、呼び出し元なし、§8.0） | — |

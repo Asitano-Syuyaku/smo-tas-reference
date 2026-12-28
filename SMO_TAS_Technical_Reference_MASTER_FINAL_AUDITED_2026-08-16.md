@@ -3772,6 +3772,10 @@ Cappy側の `Return` の速さ・向きは §8.11（Decomp PR #1415、Wip）。M
 - **1回だけのflag**（`PlayerCapActionHistory` の Cap Catch Pop 用flag、§10.3.1 補足）が立っている。Pop の最初のframeに倒れ、着地・壁すべり等で戻る。
 - そのframeに **Jump（A/B）のtrigger**。
 
+[実行log 1.3.0] 滝の国KFRの試行 `findab` では、F735にAでWall Kickを出し、F736にAを離すと同時にBを押すと `CapCatchPop` に入った。**AとBの間に無入力のFを挟まずに次のJumpを出せる**（§25.1.1）。ログの鉛直速度はF736で22.05、F737で9.2。F772着地に成功した走とは別の試行。
+
+元ソース: [F299から再生する入力](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/tools/smo_physics/examples/blind/findab.tsv#L91-L94)、[開始Fの定義](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/tools/smo_physics/examples/course_cascade.json#L52-L54)、[F734〜738の状態と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/tools/smo_physics/examples/blind/watch.csv#L237-L241)
+
 動き（最初のframeに空中移動を設定し直す。値は PlayerConst 既定値）:
 
 ```cpp
@@ -5752,9 +5756,15 @@ Placidが初期に「35.3°がmax slopeかも」と推測したが、後にposit
 
 [実測 1.0.0] 10.31 の参考走は 2 段の Jumpfire と Dive で換算 F518 に上段へ着く。参考走の処理前 F287 と 1.3.0 の watch F299 で XZ と速度がほぼ揃うため、参考走に 12F を足して比較した。230° 方向で参考走が F579 に 134.1 u 先行し、air133 は坂後半で F624 に 57.6 u 差まで縮めた。両走とも岩の TJ は F668 だが、踏切 F667 の XZ は参考走 (6174.61, −768.94)、air133 (6236.28, −751.53) で、参考走が 58.4 u 先にいる。
 
-[実行log 1.3.0] 早い QT の例では u1 が F522 に上段、F525 に初速 28.728 u/F を出したが F569 に被ダメージ。進路と振りを変えた u1k12 は被ダメージを回避した一方、F579 に 23.745 u/F まで落ち、岩の TJ は F680 推定（F679 と F681 の間が欠測）。この比較は岩の TJ まで。fs と完走タイムは未確認。[未RE] F475〜477 にほぼ同じ軌道でも接地継続が分かれる条件は、通常接触と支持の区別を含めて調査中。
+[実行log 1.3.0] 早い QT の例では u1 が F522 に上段、F525 に初速 28.728 u/F を出したが F569 に被ダメージ。進路と振りを変えた u1k12 は被ダメージを回避した一方、F579 に 23.745 u/F まで落ち、岩の TJ は F680 推定（F679 と F681 の間が欠測）。この比較は岩の TJ まで。後述の fs 後の足場への着地とは別の試走で、完走タイムは未確認。[未RE] F475〜477 にほぼ同じ軌道でも接地継続が分かれる条件は、通常接触と支持の区別を含めて調査中。
 
 元ソース: [実測比較と入力条件](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cfc424e49fa472234f40a804088b84d0aa79145e/research/kfr-cascade/results/dec21/README.md)、[10.31・右 DT・右 UT・F525 候補の位置と速度](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cfc424e49fa472234f40a804088b84d0aa79145e/research/kfr-cascade/results/dec21/checkpoints.csv)、[坂の振りと 133° の比較](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cfc424e49fa472234f40a804088b84d0aa79145e/research/kfr-cascade/roll-grid.md)、[F477 の接触判定の切り分け](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/cfc424e49fa472234f40a804088b84d0aa79145e/research/kfr-cascade/simulator/src/jumpfire-notes.md)
+
+[実行log 1.3.0] fs 後の dss の足場まで進んだ `find-772` は、F772 に (5440.43, 2649.65, −1549.96) に載った。このFの表示はまだ `Head` で、次のFに `RunH` になる。10.31 の参考走の同じ足場への到達は換算約F768で、差は約4F。
+
+[Current code] 共通モデルで静止状態のF298から入力だけを与えると、F299〜772のうち記録のある472Fで、位置・速度の各成分の絶対誤差は最大0.00037。旧試作モデルで外れた air133 のF475〜477も共通モデルでは再現できる。失敗例 t1 との接地判定の分岐は別途確認が必要。
+
+元ソース: [足場の位置と参考走](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/README.md#L37-L51)、[入力](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/results/find-772.tsv)、[着地前後の実測](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/results/find-772.csv)、[通し計算の比較方法](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/tools/smo_physics/sim_check.py#L9-L30)、[air133の照合](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/README.md#L5)
 
 ### 15.7 RF Jumpfire等
 
@@ -8887,6 +8897,28 @@ DemoEndは最初のframeにcameraと取得デモを終え（Marioがpuppetから
 
 元ソース: [砂の比較と湖の取得ログ](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/opus-results.md#L3-L35)、[砂のキラーでの追試](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a125532/docs/re/anyp-search-2026-12-24/opus-results.md#L37-L43)
 
+#### 29.12.4 ムーンの加算先と重複判定
+
+[Game code 1.3.0] `setGotShine` は登録上の国に加算する。ムーンの登録一覧に該当項目がない場合は現在の国に通常1個、マルチ3個を加算する。登録一覧と取得済み一覧は別で、この場合も取得済み記録は残る。ステージ名とObjIdが一致する通常ムーンの再取得では増えない。
+
+[Game code 1.3.0] 店のムーンには取得済みでも1個加算する例外があり、この加算処理自体はクリア状態を問わない。購入の印は `exeBuy` で支払い時に立つ。[Game code 1.0.0] 店側の `ShopItemState::isBuyAlreadyShineBeforeGameClear` は、クリア前にその店の購入印か取得済み記録のいずれかがあれば購入済みと判定する。クリア前の二重購入は実証されていない。
+
+元ソース: [国別の加算と店の購入判定](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a12553207a614bb120bf67c2cfaf6d2359500efe/docs/re/anyp-search-2026-12-24/opus-warp-extras.md#L3-L21)
+
+#### 29.12.5 滝の国のscenarioと自動取得
+
+[実行log 1.3.0] 滝の国の初回訪問（0/5）からF46240〜54537（8,298F）の記録。ステージのscenarioと、ムーンの自動補完が参照する本編進行の番号は別々に変わる。
+
+| 操作 | ステージ | 本編進行 |
+|---|---|---|
+| LunaKitで死亡させて復帰、または地図から旗へワープ | 1のまま | 0のまま |
+| LunaKitでセーブを再読込 | 1のまま | 0 → −1 → 5F後に0 |
+| LunaKitでscenario 2を指定して再入場 | 要求時に1 → 2 | 要求から43F後の開始処理で0 → 2 |
+
+表は毎Fの値の比較で、同じ値の再書き込みは区別できない。最後の例では `startStage` が「初めてのムーン」（`obj214`）とBroodeのマルチムーン（`obj21`）の2件を記録し、表示は **0/5 → 4/5**。開始位置はオデッセイ号前。通常操作によるscenario 2への変更、5個の支払いと出発は未確認。
+
+元ソース: [滝の国の自動取得と進行番号の記録](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a12553207a614bb120bf67c2cfaf6d2359500efe/docs/re/anyp-search-2026-12-24/opus-warp-results.md#L19-L44)
+
 ### 29.13 国間移動（Odyssey飛行）とHomeStatus（1.3.0 code）
 
 [Game code 1.3.0]（1.0.0名は照合による）
@@ -8938,6 +8970,12 @@ DemoEndは最初のframeにcameraと取得デモを終え（Marioがpuppetから
 **飛行中のCappy会話**（`TalkDemoMoveWorld`）: save dataの `WorldWarpTalkData`（Prev[国]・Next[国]・Tips）を読み、前の国の話（未話かつMoon数が条件以上）・次の国の話（初めてか）・豆知識を決める。話した後にPrev/Nextを立て、**Tipsを1増やす（16で止まる）**。Tipsが16のときは豆知識の番号を乱数で引く（乱数の系統は未確認。§30）。会話で次の国の話を出すかは、`isAlreadyGoWorld`（未訪問か）で決まる。LostへのCrash飛行とMoonへの飛行では会話が起きない。国別save（Sand→Lake→Wooded→Cloud→Lost→Metro→Snow→Seaside→Luncheon→Ruined→Bowser's→Moon）でのTipsの値は 1/2/3/4/4/5/6/7/8/9/10/10。 → 乱数はGlobalRandom [Game code 1.0.0]（§30.1.2 の「国間移動中のCappyの豆知識」の追記）。
 
 元ソース: [smo-practice-3 初到着の解析（HomeStatus）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_first_arrivals_fable.md) / [smo-practice-3 reset stage解析A1/A2/A7/A12（移動デモsceneと飛行の種類）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_analysis_a1_a2_a7_a12.md) / [smo-practice-3 reset stage第2段（A5 HomeStatus・A6 飛行会話）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_stage2.md) / [smo-practice-3 reset stage設計（国間移動の依頼）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/re/reset_stage_design_fable.md) / [smo-practice-3 NPC会話の調査（WorldWarpTalkData）](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/b8da10a/docs/npc-talk-refresh-research-2026-11-27.md)
+
+#### 29.13.1 地球儀の地図を閉じたときの国の解放
+
+[実行log 1.3.0] 湖を先に訪問し、森で16個支払った1例。地図が開いた時点の解放数は5。行き先を選ばずBで閉じると雲の国が解放されて6になった。手持ち0個で再度地球儀に帽子を投げると通常の移動確認になり、地図を開閉しても6のまま。支払い後に手持ちが残る条件は未測定。
+
+元ソース: [森での支払いと地球儀の再操作](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a12553207a614bb120bf67c2cfaf6d2359500efe/docs/re/anyp-search-2026-12-24/opus-warp-results.md#L3-L17)
 
 ### 29.14 初到着デモ・scenario camera・到着会話（1.3.0 code）
 
@@ -9851,6 +9889,27 @@ Discord slope-skew研究の大半は1.0で行われた。1.2以降で「なぜpr
 | Bonk/Damage | 2 | 2 | 2 | 2 | 0 / 0 / 0 | No | N/A | No | |
 
 RE裏付け: 一致（Jump系の `Initial v0 = min(v1,24)`・`Velocity cap = max(v0,14)`・`Total max = cap·√2`、Spin Jump 8、RF 38）— `PlayerActionAirMoveControl::setup` / `update`（§3.8）。
+
+### A.1 Uncaptureと送電線の解除初速
+
+[Game code 1.0.0] 速度指定がなく倍率1の通常解除では、水平5・上20から始まり、最初のFに重力1.5を引いて上18.5になる（Appendix B）。キラーもこの経路を使う。例外として、ワンワンをBroodeが叩くと水平40・上50、ワンワンが敵にぶつかると水平15・上15。送電線・ジッパー・発射装置には着地点との距離から速度を決める経路がある。
+
+[Game code 1.3.0] `PlayerStateEndHack::exeJump` が空中制御に渡す上限は10000。この値だけでは解除直前の速度を引き継ぐかは決まらない。上記の対象別初速は1.3.0では未照合。
+
+[Game code 1.0.0] 送電線を自分で解除するとき、端で待機中の `MoveEnd` では `rs::endHackElectricWireToDestination` が配置の着地点を使う。移動中に解除すると通常解除になる。式の座標は送電線の端と実際に飛び出す位置を区別する。
+
+- 水平速度ベクトル = 0.04 × (着地点のXZ − 飛び出す位置のXZ)
+- 初回の鉛直速度 = 8 − 重力1.5 = 6.5
+
+[実行log 1.3.0] 砂の国scenario 1の `rail15` で、キャプチャを保ったままLunaKitで端から遠ざけて解除。飛び出す位置XZ (24492.8, −13378.3)、着地点XZ (17150, −13750) から求めた水平成分 (−293.7, −14.9) は実測と一致。水平速度294.1/Fを壁に当たるまで6F維持した。入力記録がなく、Vectoringの効果は判定できない。
+
+[Game code推定] 1.3.0の44ステージの配置で、端から着地点へ50だけ進んで出ると近似した通常時の最大値は同じ砂の端の **26.8/F**。次点はクッパの国 `rail120` の20.0/F。向きのずれを無視した計算値で、全ステージの実測上限は未確定。
+
+[Game code 1.0.0] デモでキャプチャ対象ごと動かすには、対象側が `HackDemoStart` を受理し、`rs::replaceDemoPlayer` が対象を移す条件を満たす必要がある。受理を確認したのは肉・釣りのジュゲム・レースのユキマル。送電線・ジッパー・発射装置は受理しない。キャプチャ開始演出中にデモが始まって解除を免れても、この経路で移るのはMario側。通常操作で送電線の端から大きく離れて解除する方法は未確認。
+
+RE裏付け: 一致（表のUncaptureの既定水平初速5）。[未RE] 送電線から出た後に横入力が効き始めるFと、表の速度上限を適用できる範囲。
+
+元ソース: [解除初速の追跡結果](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a12553207a614bb120bf67c2cfaf6d2359500efe/docs/re/anyp-search-2026-12-24/queue.md#L58-L62)、[砂の送電線と配置比較](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a12553207a614bb120bf67c2cfaf6d2359500efe/docs/re/anyp-search-2026-12-24/opus-warp-results.md#L46-L55)、[デモ中の移動対象](https://github.com/Asitano-Syuyaku/smo-practice-3/blob/a12553207a614bb120bf67c2cfaf6d2359500efe/docs/re/anyp-search-2026-12-24/opus-warp-extras.md#L23-L30)
 
 ### Ground-state speed/decay
 

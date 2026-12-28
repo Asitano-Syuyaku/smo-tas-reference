@@ -26,7 +26,9 @@
 
 ## 滝の国 KFRCascade5
 
-[レース開始から fs 前の岩まで](kfr-cascade/README.md)の基準走は、[2026-12-21 の比較](kfr-cascade/results/dec21/README.md)で右 DT の air133 と右 UT の ru10 がともに F668 に TJ 上昇。1.3.0 の watch F にそろえるため、1.0.0 の 10.31 の元の F には 12 を足している。
+[レース開始から fs 後の足場まで](kfr-cascade/README.md)の[共通モデル](../tools/smo_physics/README.md)では、[F772着地の入力](kfr-cascade/results/find-772.tsv)と[実測](kfr-cascade/results/find-772.csv)を `python3 -m tools.smo_physics.sim_check` で照合できる。
+
+岩までの基準走は、[2026-12-21 の比較](kfr-cascade/results/dec21/README.md)で右 DT の air133 と右 UT の ru10 がともに F668 に TJ 上昇。1.3.0 の watch F にそろえるため、1.0.0 の 10.31 の元の F には 12 を足している。
 
 [保存済みの通過点](kfr-cascade/results/dec21/checkpoints.csv)の時刻・速度・先行量はリポジトリのルートから[検算](kfr-cascade/results/dec21/check.py)できる。ゲーム再生も RomFS も不要。
 
@@ -38,7 +40,7 @@ python3 research/kfr-cascade/results/dec21/check.py
 |---|---|
 | 試走を取り出す | [走行一覧](kfr-cascade/index.csv)から選び、[保存データ](kfr-cascade/trials.json.gz)を[展開スクリプト](kfr-cascade/unpack.py)で空ディレクトリに展開する。[初期モデルの再計算と照合](kfr-cascade/verify.sh)には展開済み RomFS が必要。 |
 | 区間ごとの探索を追う | [SJ で接地が続く条件](kfr-cascade/jumpfire-re.md) → [Jumpfire から岩まで](kfr-cascade/jumpfire-to-rock.md) → [坂の連続振り](kfr-cascade/roll-grid.md)。[VC の探索コード](kfr-cascade/vc/)と[個別の試走用スクリプト](kfr-cascade/experiments/)も残っている。 |
-| 予測の精度を判断する | [試作シミュレーター](kfr-cascade/simulator/README.md)の[検証結果](kfr-cascade/simulator/STATUS.md)では QT 区間の 3 本が合格。入力だけで通し計算する厳格な基準は未達。[検証方法](kfr-cascade/simulator/VALIDATION.md)・[比較ツール](kfr-cascade/simulator/validation/README.md)・[探索条件](kfr-cascade/simulator/SEARCH.md)を参照。 |
+| 旧試作モデルの精度を判断する | [試作シミュレーター](kfr-cascade/simulator/README.md)の[検証結果](kfr-cascade/simulator/STATUS.md)では QT 区間の 3 本が合格。入力だけで通し計算する厳格な基準は未達。[検証方法](kfr-cascade/simulator/VALIDATION.md)・[比較ツール](kfr-cascade/simulator/validation/README.md)・[探索条件](kfr-cascade/simulator/SEARCH.md)を参照。 |
 | 接地のずれを調べる | [1.3.0 の計測資料](kfr-cascade/simulator/trace130/README.md)から、[6 走の入力・カメラ](kfr-cascade/simulator/trace130/routes/README.md)、[着地時の衝突](kfr-cascade/simulator/trace130/landing/README.md)、[追加の Collider 計測](kfr-cascade/simulator/trace130/capture_1221/README.md)へ進める。 |
 
 ## RE の補足と用語の照合
