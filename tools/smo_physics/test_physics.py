@@ -354,12 +354,13 @@ class CloudTests(unittest.TestCase):
 
     def test_cloud_run(self):
         """Whole runs from the start by input alone, against the game: cloud boost, landing, QT Roll, the slope and the
-        triple jump off the rock (F659 and F665), then the Shirane Bounce onto the ledge platform (F784). button: a roll boosted with Y, and swings held for several frames."""
+        triple jump off the rock (F659 and F665), then the Shirane Bounce onto the ledge platform (F784). platform772: two Roll Cancels, Cappy called back between
+        them by a swing, and the Fake Shirane with a Triple Throw. button: a roll boosted with Y, and swings held for several frames."""
         import csv
         from .course import Course
 
         race = Course(EXAMPLES / "course_cascade_cloud_run.json")
-        for name, jump in (("rock659", 659), ("rock665", 665), ("platform784", 659), ("button", None)):
+        for name, jump in (("rock659", 659), ("rock665", 665), ("platform784", 659), ("platform772", 664), ("button", None)):
             with self.subTest(name=name), (EXAMPLES / "cloud_run" / f"{name}.csv").open() as source:
                 game = {int(r["frame"]): [float(r[k]) for k in ("x", "y", "z", "vx", "vy", "vz")]
                         for r in csv.DictReader(source)}

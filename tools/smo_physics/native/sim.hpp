@@ -330,7 +330,8 @@ struct Sim {
         // HipDropStart steps 0..24, then terminal speed from the first Fall step.
         if (!move && hipDrop && !supported && m.age >= 25) m.v.y = -45;
         if (move > 100) m.scripted(move,pad,env,c.normal,c.small,solver);
-        else if (!m.step(pad,env,c.normal,solver,move,&c.small,&wall)) return fail(Motion);
+        // The frame that turns a run into a crouch already moves with the small shapes.
+        else if (!m.step(pad,env,!move && old == Action::Run && down && supported ? c.small : c.normal,solver,move,&c.small,&wall)) return fail(Motion);
         if (solver.status != Status::Fine) return fail(solver.status == Status::Full ? Full : Outside);
         if (m.ledge) return fail(Ledge);
         if (m.returned) return fail(Input);  // Cap Return Jump from the ground: 22 up instead of the FJ, SJ or TJ
