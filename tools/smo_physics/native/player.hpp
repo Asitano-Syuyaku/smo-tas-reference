@@ -324,7 +324,8 @@ struct WallInput {
     }
 };
 
-struct Pad { V2 control; bool jump = false, shake = false; };
+/// shake: a swing while rolling. push: Y or X pressed while rolling.
+struct Pad { V2 control; bool jump = false, shake = false, push = false; };
 
 struct Player {
     V3 p, v;
@@ -338,6 +339,8 @@ struct Player {
     Body body;
     // Jump buffering and the SJ to FJ / TJ choice on landing.
     bool jumpHeld = true, chain = false, relaunch = false;
+    /// handy: Cappy came back at most 10 frames ago. returned: a jump off the ground began then, so it is a Cap Return Jump.
+    bool handy = false, returned = false;
     int buffered = 0;
     float power = 0;
     float height = -1;  // of the jump about to start, if already known
@@ -357,6 +360,8 @@ struct Player {
     float hill = 0, tilt = 0;
     // Rolling. boost: how strong the last one was, 0 to 3. shaken: the game sees a swing one frame late.
     int rollAge = 0, boost = 0, swung = 0;
+    // How long since the last roll input on the ground, and since the last charged boost.
+    int pushGap = 0, sinceCharged = 0;
     bool hopping = false, shaken = false;
 
     /// Start an accepted action at the transition frame. power < 0 selects the jump's own.
@@ -566,6 +571,7 @@ struct Player {
         landed = !takeoff && body.onGround(v);
         if (takeoff) {
             next = follow();
+            returned = handy;
             relaunch = true;
             chain = false;
         }
@@ -731,6 +737,7 @@ struct Player {
     SMO_HD void hop() {
         if (body.ground.depth >= 0 && body.grounded == 1) v = along(v, {0, 1, 0}, body.groundNormal) - body.groundNormal * 3;
         next = jumps == 0 ? Action::FJ : jumps == 1 ? Action::SJ : Action::TJ;
+        returned = handy;
         if (next == Action::TJ) {
             const V2 h{v.x, v.z}, f = unit(V2{pose.front().x, pose.front().z}), a = f * dot(f, h);
             if (length(a) < 14 * .99f || dot(unit(a), lastLanding) < .707106769f) next = Action::FJ;
@@ -822,7 +829,7 @@ struct Player {
             plane = body.grounded == 1 ? V3{0, 1, 0} : body.groundNormal;
             push(plane, 20.f);
             action = Action::Roll;
-            rollAge = boost = swung = 0;
+            rollAge = boost = swung = pushGap = sinceCharged = 0;
             hopping = true, shaken = pad.shake;
             used = &small;
             break;
@@ -882,7 +889,7 @@ private:
             plane = body.grounded == 1 ? V3{0, 1, 0} : body.groundNormal;
             push(plane, 20.f);
             action = Action::Roll;
-            rollAge = 15, boost = 1, swung = 0;
+            rollAge = 15, boost = 1, swung = 0, pushGap = 40, sinceCharged = 0;
             hopping = landed = false;
             solver.collide(body, around, *small, p, toQuat(pose.m), v);
             p = body.position;
@@ -979,10 +986,13 @@ private:
     SMO_HD bool roll(const Pad& pad, bool support, Surroundings around, const Shapes& shapes, const Shapes& small, Collider& solver, const WallInput* wall) {
         const bool contact = body.ground.depth >= 0;
         const V3 n = contact ? body.groundNormal : V3{0, 1, 0}, world{0, 1, 0};
-        const bool swing = shaken;
+        const bool swing = shaken && !pad.shake;  // a swing held for several frames counts once, when it ends
         shaken = pad.shake;
-        swung = swing ? 5 : swung ? swung - 1 : 0;
+        const bool input = swing || pad.push;  // a button counts at once
+        swung = input ? 5 : swung ? swung - 1 : 0;
         ++rollAge;
+        if (pushGap < 41) ++pushGap;
+        if (sinceCharged < 60) ++sinceCharged;
         bool held = support;
         if (hopping) {
             V3 launch = n;
@@ -1053,14 +1063,17 @@ private:
             turn = Turn();
             age = 0;
             used = &shapes;
-        } else if (swing && contact && rollAge >= 15) {
-            // restartRolling
-            boost += boost < 3;
-            const float speed = length(verticalize(n, v)), m = float(boost);
+        } else if (input && contact && rollAge >= 15) {
+            // restartRolling. A button gives at most the second step, and none at all too soon after the last input.
+            const bool charged = swing || sinceCharged >= 60 || pushGap >= 40;
+            const int most_ = swing ? 3 : 2;
+            if (charged) boost += (boost < most_) - (boost > most_), sinceCharged = 0;
+            const float speed = length(verticalize(n, v)), m = charged ? float(boost) : 0.f;
             push(body.grounded == 1 ? world : n, most(20.f, least(speed + m * 6, most(20 + m * 3, speed))));
             hopping = true;
             rollAge = 0;
         }
+        if (input && contact) pushGap = -1;
         solver.collide(body, around, *used, p, toQuat(pose.m), v);
         p = body.position;
         return true;

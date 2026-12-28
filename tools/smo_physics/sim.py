@@ -27,8 +27,8 @@ def control(p):
     return p.control.real, p.control.imag, p.raw.real, p.raw.imag, p.buttons, p.gesture
 
 
-def simulate(terrain, start, action, pads, config=(-1, 0, 0, -1, 0, 0, 0, 0), data=(0, 0, 0), goal=None):
-    if (len(start) != 20 or len(config) != 8 or len(data) != 3+config[4]+config[5]
+def simulate(terrain, start, action, pads, config=(-1, 0, 0, -1, 0, 0, 0, 0, -1, 0), data=(0, 0, 0), goal=None):
+    if (len(start) != 20 or len(config) != 10 or len(data) != 3+config[4]+config[5]
             or not -1 <= config[0] <= 3 or (config[3] >= 0 and min(config[4:6]) <= 0)):
         raise ValueError('invalid start or actor data')
     pads = list(pads)

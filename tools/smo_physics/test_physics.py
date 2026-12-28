@@ -308,6 +308,104 @@ class CloudTests(unittest.TestCase):
         self.assertGreaterEqual(exact, 75)
         self.assertAlmostEqual(sum(v*v for v in states[29][3:6:2])**.5, 42.43, delta=.01)
 
+    def test_spinthrow(self):
+        """Two Spinthrows (both hands swung right) on the start platform of the Cloud Kingdom, measured on 1.3.0. The cap
+        watch is one update ahead of Mario's. In the first the cap hits a cloud target, and stays where it was. The
+        second was recorded with that cloud still there, and the cap slides along it."""
+        import csv
+        from .scene import Terrain
+
+        world = Terrain((), "CloudWorldHomeStageMap", 1, ["CloudWorldHomeGround000"]).world
+        world.part("CloudWorldHomeStep000", [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
+        rows = {}
+        with (EXAMPLES / "spinthrow.csv").open() as source:
+            for r in csv.DictReader(source):
+                name, f = r.pop("run"), int(r.pop("frame"))
+                rows.setdefault(name, {})[f] = {k: float(v) for k, v in r.items()}
+        self.assertEqual(world.part("CapAppearTargetStepC", [1, 0, 0, 0, 0, 1, 0, -250, 0, 0, 1, 8650], False), 2)
+        # At most this many units off. A missing sample of Mario is interpolated, which is felt for a while.
+        for name, last, gap in (("hit", 118, .2), ("still", 120, .6)):
+            with self.subTest(name=name):
+                world.activate(2, name == "still")
+                seen = rows[name]
+                first = min(seen)
+                mario = []
+                for f in range(first+1, last+2):
+                    a, b = (seen[f], seen[f]) if f in seen else (seen[f-1], seen[f+1])
+                    mario.append([(a[k]+b[k])/2 for k in "xyz"])
+                path = world.spinthrow(mario, [seen[first][k] for k in ("dx", "dy", "dz")],
+                                       [seen[first][k] for k in ("ux", "uy", "uz")])
+                self.assertEqual(len(path), last-first+1)
+                lost = {f+d for f in range(first, last+2) if f not in seen for d in (-1, 0, 1)}
+                for f, (cap, tail) in enumerate(path, first):
+                    if f not in seen or f in lost or f > last:
+                        continue
+                    exact = f < min(lost)
+                    for x, k in zip(cap, ("cx", "cy", "cz")):
+                        self.assertAlmostEqual(x, seen[f][k], delta=.003 if exact else gap, msg=f"F{f} {k}")
+                    if f >= first+10:
+                        for x, k in zip(tail, ("tx", "ty", "tz")):
+                            self.assertAlmostEqual(x, seen[f][k], delta=.003 if exact else gap, msg=f"F{f} {k}")
+        target = (0, -250, 8650)
+        away = [sum((a+b-c)**2 for a, b, c in zip((r["cx"], r["cy"], r["cz"]), (0, 20, 0), target))**.5
+                for f, r in sorted(rows["hit"].items()) if f in (117, 118)]
+        self.assertTrue(away[1] < 220 < away[0])
+        self.assertEqual([rows["hit"][f]["cx"] for f in (118, 119, 121)], [rows["hit"][118]["cx"]]*3)
+
+    def test_cloud_run(self):
+        """Whole runs from the start by input alone, against the game: cloud boost, landing, QT Roll, the slope and the
+        triple jump off the rock (F659 and F665). button: a roll boosted with Y, and swings held for several frames."""
+        import csv
+        from .course import Course
+
+        race = Course(EXAMPLES / "course_cascade_cloud_run.json")
+        for name, jump in (("rock659", 659), ("rock665", 665), ("button", None)):
+            with self.subTest(name=name), (EXAMPLES / "cloud_run" / f"{name}.csv").open() as source:
+                game = {int(r["frame"]): [float(r[k]) for k in ("x", "y", "z", "vx", "vy", "vz")]
+                        for r in csv.DictReader(source)}
+                lines = (EXAMPLES / "cloud_run" / f"{name}.tsv").read_text().splitlines()
+                states, why = race.replay([*window(lines, race.frame+1, max(game), 180)])
+                self.assertEqual(why, "ok")
+                rows = dict(enumerate(states, race.frame+1))
+                for f, measured in game.items():
+                    for x, y in zip(rows[f][:6], measured):
+                        self.assertAlmostEqual(x, y, delta=.01, msg=f"F{f}")
+                if jump:
+                    self.assertEqual(next(f for f in rows if f > 600 and ACTIONS[int(rows[f][6])] == "TJ"), jump)
+
+    def test_cloud_from_input(self):
+        """Roll, Spinthrow, the cloud Cappy calls up, SJ, landing on it: Cascade, from F399 by input alone. The frame of the
+        hit is the one before the measured appearance. Mario's lean at F399 was not recorded and is taken from the floor."""
+        import csv
+        import sys
+        from .course import Course
+
+        folder = EXAMPLES.parents[2] / "research/kfr-cascade/cloud"
+        sys.path.insert(0, str(folder))
+        try:
+            from inputs import build
+        finally:
+            sys.path.remove(str(folder))
+        race = Course(EXAMPLES / "course_cascade_cloud.json")
+        with (folder / "watch.csv").open() as source:
+            watch = {}
+            for r in csv.DictReader(source):
+                watch.setdefault(r["run"], {})[int(r["frame"])] = [float(r[k]) for k in "xyz"]
+        for name, hit, jump, last, error in (("m417", 451, 473, 0, 0), ("m418", 451, None, 0, 0), ("m419", 452, None, 540, .5),
+                                             ("m420", 452, None, 540, .5), ("p147", 459, None, 0, 0),
+                                             ("p154", 451, 473, 540, 1), ("p157", 451, 473, 540, .1)):
+            with self.subTest(name=name):
+                lines = [line for line in build(name).splitlines() if not line.startswith("$")]
+                pads = [*window(lines, race.frame+1, 540, 225.5)]
+                states, _ = race.replay(pads)
+                rows = dict(enumerate(states, race.frame+1))
+                self.assertEqual(next(f for f in rows if rows[f][9] == 7), hit)  # Cappy rebounds
+                self.assertEqual(next((f for f in rows if ACTIONS[int(rows[f][6])] == "TJ"), None), jump)
+                for f in range(race.frame+1, last+1):
+                    if f in watch[name]:
+                        for x, y in zip(rows[f][:3], watch[name][f]):
+                            self.assertAlmostEqual(x, y, delta=error, msg=f"F{f}")
+
     def test_ledge_stops(self):
         """Falling at a wall whose top is near may end on the ledge. Lower on a cliff Mario slides."""
         import math

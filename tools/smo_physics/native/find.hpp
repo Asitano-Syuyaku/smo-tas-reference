@@ -14,6 +14,7 @@ struct Task {
     const Controller* pads;
     const Dial* dials;
     int frame, goals, count;
+    int last = 1 << 30;  // a candidate ends here at the latest: how far does it get by then?
 };
 struct Score {
     int frame = 0, stage = 0, reason = 0, capIssue = 0;
@@ -130,7 +131,7 @@ struct Experiment {
                             m.p.x,m.p.y,m.p.z,m.v.x,m.v.y,m.v.z);
             }
 #endif
-            ended = state.score.stage == t.goals;
+            ended = state.score.stage == t.goals || state.score.frame >= t.last;
         }
         if (ended) {
             if (first && segment < at) at = -1;

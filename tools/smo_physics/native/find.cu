@@ -70,10 +70,10 @@ int main(int argc, char** argv) {
         || file.counts[0] > Live::capacity || file.parts.size()!=size_t(file.counts[0]*file.counts[1])) return 2;
     std::vector<uint32_t> prisms(file.offsets.begin(),file.offsets.end());
     prisms.resize(file.records.size(),prisms[ground]);
-    std::vector<int> cfg(8);
+    std::vector<int> cfg(10);
     for (auto& x : cfg) stream >> x;
     if (cfg[0] > Grove::kFixed || (cfg[0]+3 > file.counts[0] && cfg[0]>=0) || cfg[3]>=file.counts[0]
-        || (cfg[3]>=0 && (cfg[4]<=0 || cfg[5]<=0))) return 2;
+        || (cfg[3]>=0 && (cfg[4]<=0 || cfg[5]<=0)) || cfg[9]<0 || cfg[9]>Live::kClouds) return 2;
     std::vector<float> data(3+cfg[4]+cfg[5]);
     for (auto& x : data) stream >> x;
     std::vector<Player::Joint> joints(n);
@@ -93,13 +93,15 @@ int main(int argc, char** argv) {
               >> dials[i].degrees >> dials[i].radius)
             || original[i].duration < 1) return 2;
     }
+    const char* cutoff = std::getenv("SMO_LAST");
+    const int last = cutoff ? std::atoi(cutoff) : 1 << 30;
     const auto build = [&](auto place) {
         const Part* parts = place(file.parts);
         const Physics physics{Shapes::make(false),Shapes::make(true),Shapes::cappy(),place(joints),n,place(prisms),
                               place(boxes),ground,int(file.offsets.size()),regions};
         const Arena arena{physics,{file.meshes(place),parts,file.counts[0]},place(cfg),place(data),
                           file.counts[1]>1 ? parts : nullptr,file.counts[1]};
-        return Task{arena,place(file.seeds),place(targets),place(original),place(pads),place(dials),frame,goals,size};
+        return Task{arena,place(file.seeds),place(targets),place(original),place(pads),place(dials),frame,goals,size,last};
     };
     std::vector<std::shared_ptr<void>> copies;
     const auto host = [&] {

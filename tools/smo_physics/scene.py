@@ -52,11 +52,15 @@ class Terrain:
     switched maps an object name to [first, last]: the frames in which it can be touched.
     """
 
-    def __init__(self, tracks=(), stage=None, scenario=1, objects=(), switched=None):
+    def __init__(self, tracks=(), stage=None, scenario=1, objects=(), switched=None, boxes=None):
         self.world = World()
         self.tracks = tuple(tracks)
         self.frame = None
         for name, matrix in placements(stage, scenario, tuple(objects)) if stage else ():
+            # Leave out copies far from the course. The map itself has its origin anywhere.
+            if boxes and name != tuple(objects)[0] and not any(
+                    all(lo-1500 <= x <= hi+1500 for lo, x, hi in zip(b[:3], matrix[3::4], b[3:])) for b in boxes):
+                continue
             self.world.part(name, matrix)
         self.switched = []
         for name, matrix in placements(stage, scenario, tuple(switched), True) if switched else ():

@@ -29,11 +29,11 @@ class Course:
             raise ValueError('invalid initial player')
         stage, scenario = cfg['stage'], cfg['scenario']
         tracks = [track(p) for p in cfg.get('platforms', ())]
-        scene = Terrain(tracks, stage, scenario, cfg['objects'])
+        scene = Terrain(tracks, stage, scenario, cfg['objects'], boxes=cfg.get('boxes'))
         self.world = w = scene.world
         for obj in cfg.get('parts', ()):
             w.part(obj['mesh'], obj['matrix'])
-        self.config = [-1, 0, 0, -1, 0, 0, 0, 0]
+        self.config = [-1, 0, 0, -1, 0, 0, 0, 0, -1, 0]
         self.data = [0, 0, 0]
         if leaf := cfg.get('leaves'):
             first = w.part(leaf['mesh'], leaf['matrix'], True, True)
@@ -48,13 +48,26 @@ class Course:
             w.part(switch['base'], base)
             button = w.part(switch['body'], base, True, True)
             land, on = (joint_heights(switch['animation'], a, switch['joint']) for a in ('ReactionLand', 'On'))
-            self.config[3:] = button, len(land), len(on), *switch['cutscene']
+            self.config[3:8] = button, len(land), len(on), *switch['cutscene']
             self.data.extend((*land, *on))
             for name, matrix in placements(stage, scenario, tuple(switch['enables']), True):
                 if name in switch.get('quarterTurns', ()):
                     c = f32(math.cos(f32(math.pi / 2)))
                     matrix = (c, *matrix[1:10], c, matrix[11])
                 w.part(name, matrix)
+        if clouds := cfg.get('clouds'):
+            if len(clouds) > 3 or cfg.get('leaves') or cfg.get('button'):
+                raise ValueError('at most three clouds, without leaves or a button')
+            for cloud in clouds:
+                # The appearance of CapAppearTargetStepB is not checked.
+                if cloud['object'] not in ('CapAppearTargetStepA', 'CapAppearTargetStepC'):
+                    raise ValueError(f"unsupported cloud {cloud['object']}")
+                key = dict(frame=0, center=cloud['center'], yaw=cloud.get('yaw', 0))
+                full = track(dict(name='cloud', object=cloud['object'], keys=[key])).poses[0].matrix()
+                index = w.part(cloud['object'], full, False, True)
+                if self.config[8] < 0:
+                    self.config[8] = index
+            self.config[9] = len(clouds)
         if tracks:
             for f in range(self.frame, self.end+1):
                 scene.step(f)

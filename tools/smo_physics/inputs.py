@@ -23,8 +23,8 @@ class Pad:
         """Known isolated pulses. Keep unknown motion explicit."""
         if not self.motion:
             return 0
-        if self.motion == ('m-dd',):
-            return 2
+        if self.motion in (('m-dd',), ('m-rr',), ('m-ll',)):  # both hands: down, right, left
+            return dict(d=2, r=9, l=10)[self.motion[0][-1]]
         acceleration = [t for t in self.motion if t.startswith(('al(', 'ar('))]
         if not acceleration or any(t.startswith('m-') for t in self.motion):
             return -1

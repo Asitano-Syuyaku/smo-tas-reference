@@ -233,7 +233,17 @@ SMO_HD SMO_INLINE bool reachable(const P& t, V3 middle, V3 half, float r = 55) {
 #ifndef SMO_GRID_WIDE  // larger for Mario upside down
 #define SMO_GRID_WIDE 130
 #define SMO_GRID_TALL 150
+#endif
+// Clouds that Cappy can call up, and room for the contacts on one. Only for courses with clouds in a search.
+#if !defined(SMO_CLOUDS) && !defined(SMO_NO_OCTREE)
+#define SMO_CLOUDS 3
+#endif
+#ifndef SMO_NEAR
+#ifdef SMO_CLOUDS
+#define SMO_NEAR 256
+#else
 #define SMO_NEAR 80
+#endif
 #endif
 struct Grid {
     static constexpr float cell = 64, wide = SMO_GRID_WIDE, tall = SMO_GRID_TALL;  // half sizes of the listed box
@@ -403,13 +413,15 @@ struct Surroundings {
     int count = 0;
     const Part* groveParts = nullptr;
     const Part* buttonPart = nullptr;
+    const Part* cloudParts = nullptr;
     const Part* meshParts = nullptr;
-    int groveAt = -1, buttonAt = -1;
+    int groveAt = -1, buttonAt = -1, cloudAt = -1, clouds = 0;
     int groundBase = -1, groundLimit = 0, groundMesh = -1;
 
     SMO_HD const Part& part(int i) const {
         if (groveParts && i >= groveAt && i < groveAt + 3) return groveParts[i - groveAt];
         if (buttonPart && i == buttonAt) return *buttonPart;
+        if (cloudParts && i >= cloudAt && i < cloudAt + clouds) return cloudParts[i - cloudAt];
         return parts[i];
     }
     SMO_HD int meshOf(int i, const Part& p) const {
@@ -610,7 +622,7 @@ public:
     }
 
 private:
-#ifdef SMO_NO_OCTREE
+#ifndef SMO_CLOUDS
     static constexpr int kArrows = 8, kSupports = 12, kSpheres = 16;  // to save GPU memory; more is Status::Full
 #else
     // CollisionShapeKeeper(5, 64, 32) of PlayerColliderHakoniwa. Arrows and spheres share the 64.

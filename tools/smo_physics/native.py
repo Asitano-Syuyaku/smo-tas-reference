@@ -65,6 +65,13 @@ class World:
             self.meshes[name] = index
         return self.meshes[name]
 
+    def spinthrow(self, mario, direction, up, hand=-1):
+        """Cappy around Mario's positions, one a frame from the launch: [(cap, first tail)]. hand: -1 for a swing right."""
+        out = (C.c_float * (19*len(mario)))()
+        n = self.lib.cap_spiral(self.ptr, floats(*(x for p in mario for x in p)), len(mario),
+                                floats(*direction), floats(*up), hand, out)
+        return [(tuple(out[19*i:19*i+3]), tuple(out[19*i+3:19*i+6])) for i in range(n)]
+
     def part(self, name, matrix, active=True, dynamic=False):
         index = self.lib.world_part(self.ptr, self.mesh(name), floats(*matrix), int(dynamic))
         self.lib.part_active(self.ptr, index, int(active))

@@ -10,7 +10,7 @@ struct CapTerrain {
     int count = 0, part = -1;
     float edgeRadius = 60;
 
-    SMO_HD bool test(V3 from, V3 along, bool corner, V3& normal) const {
+    SMO_HD bool test(V3 from, V3 along, bool corner, V3& normal, float* rate = nullptr) const {
         float best = 2;
         uint64_t bestKey = ~uint64_t(0);
         for (int i = 0; i < around.count; ++i) {
@@ -105,6 +105,7 @@ struct CapTerrain {
                 }
             }
         }
+        if (rate) *rate = best;
         return best <= 1;
     }
 };
@@ -128,7 +129,7 @@ SMO_HD inline CapContact sensors(V3 mario, V3 cap) {
 }
 
 struct Cappy {
-    enum State { Flying, ThrowStay, Slide, Blocked, Trample, Return, Catch, Rebound };
+    enum State { Flying, ThrowStay, Slide, Blocked, Trample, Return, Catch, Rebound, Spiral };
     enum Issue { Known, Seam, Tilt, Swing, TwoPlayers, ReturnPath, Collision, UnknownChain };
     State state = Catch;
     Issue issue = Known;
@@ -138,6 +139,8 @@ struct Cappy {
     float speed = 0, facing = 0;
     int age = 0, chain = 0;
     float side = 0, range = 500, dist = 0, roll = 0, angular = 0;
+    V3 ring, tail[5];  // Spinthrow: the direction the angles count from, and the sensors that trail inwards
+    int hand = 0, high = 0;  // Spinthrow: -1 for a swing to the right; frames in a row far above the ground
 
     SMO_HD float initialSpeed() const { return vertical ? 30.f : chain == 3 ? 64.f : 32.f; }
     SMO_HD int brakeTime() const { return vertical < 0 ? 30 : vertical > 0 ? 5 : 10; }
@@ -297,6 +300,100 @@ struct Cappy {
         }
         velocity = dir*length(velocity);
     }
+
+    /// HackCap::exeThrowStart for a Spinthrow. The cap leaves from Mario and shows up diagonally in front of him.
+    SMO_HD void launchSpiral(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 p, V3 rest, V3 ahead,
+                             V3 top, int swing) {
+        *this = Cappy{};
+        state = Spiral;
+        age = -1;
+        hand = swing;
+        dir = ahead;
+        up = top;
+        body.position = p - rest + top*70;
+        body.pose = Pose::upright(up, dir * -1.f);
+        body.size = 20;
+        const V3 at = body.position + unit(cross(dir,up)*float(hand) + dir)*150.f;
+        solver.collide(body, scene.around, shape, at, body.pose, {});
+        if (solver.status != Status::Fine) issue = Collision;
+    }
+    SMO_HD static float easeOut(float t) { return (t*-.5f*t+1.5f)*t; }
+    /// HackCap::calcThrowMove without the velocity, which a Spinthrow sets itself. Returns a correction of the position.
+    SMO_HD V3 follow(const CapTerrain& scene) {
+        V3 shift, n;
+        float rate = 0;
+        const V3 ray = up * -200.f;
+        const bool hit = scene.test(body.position,ray,false,n,&rate);
+        const V3 above = ray * -rate;
+        if (hit && (dot(above,up)-70 <= .001f || (dir.y < 0 && dot(dir,n) > 0))) high = 0;
+        else {
+            high = high < 5 ? high+1 : 5;
+            const V3 world{0,up.y < 0 ? -1.f : 1.f,0};
+            V3 axis = cross(up,world), u = up;
+            const float angle = atan2Game(length(axis),dot(up,world));
+            if (tryNormalize(axis)) u = unit(rotate(axisAngle(axis,angle*most(0,float(high-2)/3)*.5f),up));
+            const V3 d = unit(along(dir,up,u));
+            if (hit && dir.y >= -.001f && std::fabs(dot(u,n)) < .9961947f && std::fabs(u.y) < n.y)
+                shift = n*(easeOut(float(high)/5)*least(0,70-dot(above,n)));
+            dir = d;
+            up = u;
+        }
+        const V3 wall = body.wall.normal;
+        const bool slope = body.wall.depth >= 0 && body.wallFace && dot(wall,up) >= .5f && wall.y > .087155744f;
+        const V3 floor = slope ? wall : body.ground.normal;
+        if ((slope || body.ground.depth >= 0) && dot(floor,up) > 0) {
+            dir = unit(along(dir,up,floor));
+            up = floor;
+            high = 0;
+        }
+        return shift;
+    }
+    /// HackCap::exeThrowSpiral: out to a circle of 750 in front, then a circle around Mario that widens to 450.
+    SMO_HD void orbit(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 mario) {
+        const int n = ++age + 1;
+        if (!age) ring = dir;
+        const V3 centre = mario + up*70, before = up;
+        const V3 at = body.position + follow(scene);
+        ring = along(ring,before,up);
+        if (n == 10) for (V3& t : tail) t = at;
+        else if (n > 10) {
+            for (int i = 4; i > 0; --i) {
+                V3 in = mario - tail[i-1];
+                tail[i] = tail[i-1] + (tryNormalize(in) ? in*40.f : V3{});
+            }
+            tail[0] = at;
+        }
+        const float late = float(most(0,float(age-9)));
+        const V3 axis = up*float(hand);
+        const auto turned = [&](float degrees) { return rotate(axisAngle(axis,degrees*kRad),ring); };
+        V3 target = centre + turned(330 + 3*least(float(n),10) + 8*late)*least(float(n)*60+175,750);
+        if (age > 8) {
+            const V3 inner = centre + turned(19*late)*least(50+6*late,450);
+            target = target + (inner-target)*easeOut(least(1,late*.125f));
+        }
+        velocity = target - at;
+        const float far = length(velocity);
+        if (far > 200) velocity = velocity*(200/far);
+        V3 flat = verticalize(up,velocity);
+        if (tryNormalize(flat)) dir = flat;
+        const Quat pose = Pose::upright(up, dir * -1.f);
+        if (n > 104) { recall(); dir = dir * -1.f; }
+        solver.collide(body, scene.around, shape, at, pose, velocity);
+        if (solver.status != Status::Fine) issue = Collision;
+    }
+
+    /// The nearest of the "Attack" sensors, radius 100, to a point. The tails count from step 9 on.
+    SMO_HD float attack(V3 target, V3& from) const {
+        from = body.position + Pose::quatUp(body.pose)*20.f;
+        float best = length(target-from);
+        if (state == Spiral && age >= 9) for (V3 t : tail) {
+            t = t + V3{0,20,0};
+            const float d = length(target-t);
+            if (d < best) best = d, from = t;
+        }
+        return best;
+    }
+    SMO_HD bool attacking() const { return state == Spiral || state == Flying || state == ThrowStay || state == Slide || state == Return; }
 
     SMO_HD void advance(const CapTerrain& scene, const Shapes& shape, Collider& solver, bool held, V3 head) {
         if (issue != Known || state == Catch) return;

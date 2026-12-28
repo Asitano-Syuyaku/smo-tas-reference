@@ -404,6 +404,24 @@ int cap_launch(const World* w, const V3* p, const V3* rest, const V3* dir, int o
     *out = cap.body.position;
     return int(cap.state) + 256*int(cap.issue);
 }
+/// A Spinthrow around measured positions of Mario, one a frame from the launch. A row: cap, five tails, state.
+int cap_spiral(const World* w, const V3* mario, int frames, const V3* dir, const V3* top, int hand, float* out) {
+    std::vector<uint32_t> counts;
+    for (const auto& file : w->files) counts.push_back(uint32_t(file->prisms().size()));
+    Collider solver;
+    solver.octree = true;
+    const CapTerrain scene{w->around(), counts.data()};
+    Cappy cap;
+    for (int i = 0; i < frames; ++i) {
+        if (i) cap.orbit(scene, shapes(2), solver, mario[i]);
+        else cap.launchSpiral(scene, shapes(2), solver, *mario, {}, *dir, *top, hand);
+        std::memcpy(out + 19*i, &cap.body.position, 12);
+        std::memcpy(out + 19*i + 3, cap.tail, 60);
+        out[19*i + 18] = float(cap.state);
+        if (cap.issue != Cappy::Known || cap.state != Cappy::Spiral) return i + 1;
+    }
+    return frames;
+}
 int cap_contact(const V3* p, const V3* cap) {
     const auto c = sensors(*p, *cap);
     return c.foot | (c.body << 1) | (c.head << 2);

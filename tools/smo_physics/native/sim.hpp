@@ -102,7 +102,10 @@ struct Sim {
     Mode mode = Normal;
     Reason reason = Ok;
     int keys = 0, pending = 0, delay = 0, order = 0;
-    int throwAge = -1, caught = 11, buffer = 0, gesture = 0, rollMotion = 0, vertical = 0, motionBefore = 0;
+    int hand = 0;  // Spinthrow, see Cappy::hand
+    int throwAge = -1, caught = 11, buffer = 0, gesture = 0, rollMotion = 0, vertical = 0, motionBefore = 0, quiet = 99;
+    bool muted = false;   // the swing being held began too soon after another
+    bool ducked = false;  // the last frame was already spent in Run or Wait with crouch held
     bool hipDrop = false, canPop = true, ability = true, motionThrow = false, air = true;
     V3 aim, top;
     V2 swing;
@@ -112,6 +115,7 @@ struct Sim {
         caught = 11;
         air = airborne;
         vertical = motion == 2 ? -1 : motion == 8 ? 1 : 0;
+        hand = motion == 9 ? -1 : motion == 10 ? 1 : 0;
         swing = direction(motion);
         motionThrow = motion != 0;
         throwAge = -1;
@@ -164,14 +168,19 @@ struct Sim {
         if (tap) m.jumpHeld = false;
         const bool roll = m.action == Action::Roll;
         const bool shake = (roll || (m.action == Action::Dive && m.landed && down)) && (in.motion || press);
-        const Pad pad{in.stick,jump,shake};
+        // A swing that starts two still frames after another is not seen, one after seven is. Between them the limit
+        // is a guess: here a swing needs four still frames before it.
+        if (in.motion && !motionBefore) muted = quiet < 4;
+        const Pad pad{in.stick,jump,shake && in.motion && !muted,shake && press};
         spin.update(in.raw);
         if (caught < 11) ++caught;
+        m.handy = caught <= 10;
         if (buffer) --buffer;
         const bool squat = keys & Controller::Squat;
         keys = in.keys;
         // One frame of a throwing swing is known. In a longer one the throw starts later than its first frame.
         const bool heldSwing = motionBefore >= 2 && in.motion >= 2;
+        quiet = in.motion ? 0 : quiet < 99 ? quiet+1 : quiet;
         motionBefore = in.motion;
         if (frozen) return true;
         if (heldSwing && !cutscene) return fail(Gesture);
@@ -179,6 +188,8 @@ struct Sim {
         if (!contact(old)) return false;
         const bool supported = m.body.ground.depth >= 0;
         const bool crouch = down && !squat;
+        const bool ready = ducked;
+        ducked = down && supported && (old == Action::Run || old == Action::Still);
         if (!cutscene) {
             if (old == Action::Dive && mode == Normal && !m.landed && in.motion) return fail(Input);
             if (old == Action::WallSlide && (press || in.motion || crouch)) return fail(Input);
@@ -203,6 +214,8 @@ struct Sim {
         if (supported && old != Action::Dive) ability = true;
         int move = pending;
         pending = 0;
+        // Crouch on the very frame of a landing: the landing wins and there is no ground pound.
+        if (move == action(Action::Still) && old <= Action::CRJ && m.landed) move = 0;
         if (!move && old == Action::Dive && m.diveBonk()) move = action(Action::Damage);
         if (old == Action::Damage || move == action(Action::Damage)) {
             if (supported || length(in.stick) || tap || press || in.motion || down) return fail(DamageExit);
@@ -247,8 +260,11 @@ struct Sim {
             }
         } else if (!move && old == Action::Still && m.landed) {
             return fail(PoundLand);
-        } else if (!move && supported && (old == Action::Still || old == Action::Run) && down && press)
+        } else if (!move && supported && (old == Action::Still || old == Action::Run) && down && press) {
+            // The first frame of Run only turns into the crouch. Y or X on it throws Cappy.
+            if (old == Action::Run && !ready) return fail(Ground);
             move = Player::SquatRoll;
+        }
         else if (!move && mode == Normal && old == Action::Still && supported) {
             if (press || in.motion) return fail(Ground);
             if (tap) { m.start(Action::FJ); m.landed = false; }
@@ -300,6 +316,7 @@ struct Sim {
         else if (!m.step(pad,env,c.normal,solver,move,&c.small,&wall)) return fail(Motion);
         if (solver.status != Status::Fine) return fail(solver.status == Status::Full ? Full : Outside);
         if (m.ledge) return fail(Ledge);
+        if (m.returned) return fail(Input);  // Cap Return Jump from the ground: 22 up instead of the FJ, SJ or TJ
         if (roll && m.action == Action::Roll && m.buffered && supported && !m.swung)
             return fail(RollExit);  // no model for Roll Jump without a throw
         if (old == Action::WallSlide && m.action == Action::Fall) return fail(SlideExit);
@@ -332,15 +349,19 @@ struct Sim {
                 const V3 rest = air ? Cappy::remaining(m.skew,frame) : V3{};
                 if (!c.select(m.p-rest+top*70+aim*150,env)) return fail(Outside);
                 const CapTerrain capEnv{env,c.counts};
-                cap.launch(capEnv,c.cap,capSolver,m.p,rest,
-                           aim,order,false,false,vertical,top);
-                cap.swing(swing);
+                if (hand) cap.launchSpiral(capEnv,c.cap,capSolver,m.p,rest,aim,top,hand), cap.chain = order;
+                else {
+                    cap.launch(capEnv,c.cap,capSolver,m.p,rest,
+                               aim,order,false,false,vertical,top);
+                    cap.swing(swing);
+                }
                 throwAge = -1;
             }
         } else if (cap.state != Cappy::Catch) {
             if (!c.select(cap.body.position,env)) return fail(Outside);
             const CapTerrain capEnv{env,c.counts};
-            cap.advance(capEnv,c.cap,capSolver,held,head);
+            if (cap.state == Cappy::Spiral) cap.orbit(capEnv,c.cap,capSolver,m.p);
+            else cap.advance(capEnv,c.cap,capSolver,held,head);
             if (cap.state == Cappy::Catch) caught = 0;
         }
         if (capSolver.status != Status::Fine) return fail(capSolver.status == Status::Full ? Full : Outside);
