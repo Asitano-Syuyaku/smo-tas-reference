@@ -342,6 +342,7 @@ struct Player {
     /// handy: Cappy came back at most 10 frames ago. returned: a jump off the ground began then, so it is a Cap Return Jump.
     bool handy = false, returned = false;
     uint8_t wait = 8;  // frames of a throw on the ground before a jump
+    uint8_t span = 0;  // its length until Mario runs again, 0 where that is not known
     int buffered = 0;
     float power = 0;
     float height = -1;  // of the jump about to start, if already known
@@ -877,6 +878,14 @@ struct Player {
         if (length(verticalize(n, v)) <= 3.5f) v.x = v.z = 0;  // on to exeWait
     }
 
+    /// A throw out of a run, at the end of the running frame.
+    SMO_HD void groundThrow() {
+        action = Action::SpinGround;
+        turn = Turn();
+        age = buffered = 0;
+        landed = false;
+    }
+
 private:
     /// The frame on which a jump lands: its last air update, then a jump or the first running frame.
     SMO_HD bool touchDown(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, const Shapes* small) {
@@ -1056,7 +1065,8 @@ private:
             pose.approach(up, f, .15f);
         }
         const Shapes* used = &small;
-        if (buffered && swung && support) {
+        // For the seven frames of RollingStart, after every boost too, there is no jump and so no throw out of it.
+        if (buffered && swung && support && rollAge > 7) {
             action = Action::SpinGround;
             buffered = swung = 0;
             v = along(v, body.grounded == 1 ? world : n, n) - n * 7;
@@ -1112,7 +1122,16 @@ private:
     SMO_HD bool spin(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, const WallInput* wall) {
         const bool contact = body.ground.depth >= 0;
         const V3 n = contact ? body.groundNormal : pose.up();
-        if (++age > 14) return false;
+        if (++age > 15) {
+            // From step 15 on PlayerActionGroundMoveControl moves him as in a run: his speed snaps to where he faces.
+            if (!span) return false;
+            const int step = age;
+            age = step == 16 ? 0 : step;
+            if (!run(pad, around, shapes, solver, V3{}, wall)) return false;
+            age = step;
+            if (action == Action::SpinGround && step >= span) action = Action::Run, age = 0;
+            return true;
+        }
         V3 stick = onSlope(pad.control, n, wall);
         bool turnedOver = false;
         if (age == 1) {
@@ -1183,7 +1202,10 @@ private:
 
     /// PlayerStateRunHakoniwa::exeRun while the stick keeps Mario going. False: it would brake or turn back.
     SMO_HD bool run(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, V3 inertia, const WallInput* wall) {
-        if (age++ == 0) follow(around, solver), turn = Turn(), tilt = 0;
+        if (age++ == 0) {
+            if (action != Action::SpinGround) follow(around, solver);
+            turn = Turn(), tilt = 0;
+        }
         V3 w = follow(around, solver);
         const V3 n = plane;
         float speed = std::sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
@@ -1219,7 +1241,8 @@ private:
             const float power = turn.power(limit), change = least(1.f, most(0.f, power - tilt));
             tilt = tilt * (1.f - .15f) + .15f * power;
             V3 side = verticalize(f, heading);
-            if (tryNormalize(side)) {
+            // A throw on the ground does not carry the old direction along as a run does.
+            if (action != Action::SpinGround && tryNormalize(side)) {
                 const float keep = .3f * (1.f - change) + change * .9f, slip = dot(heading, side);
                 const V3 mixed = f * most(3.f, speed * dot(f, heading)) + side * slip * speed * keep;
                 const float len = length(mixed);
@@ -1233,7 +1256,11 @@ private:
             if (rise >= -.001f) u.y -= rise;
         }
         v = u - n * 7;
-        pose.approach(n, f, .15f);
+        // A throw on the ground leans him into the turn; a run leaves that to the joints.
+        V3 lean = n;
+        if (action == Action::SpinGround && turn.sign)
+            lean = rotate(axisAngle(f, turn.power(limit) * 20.f * kRad * float(-turn.sign)), n);
+        pose.approach(lean, f, .15f);
         offFloor = body.ground.depth >= 0 && body.groundNormal.y >= .5f ? 0 : offFloor + 1;
         if (buffered) {
             hop();

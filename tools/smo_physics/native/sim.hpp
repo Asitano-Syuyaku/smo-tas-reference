@@ -108,8 +108,9 @@ struct Sim {
     bool ducked = false;  // the last frame was already spent in Run or Wait with crouch held
     bool hipDrop = false, canPop = true, ability = true, motionThrow = false, air = true;
     V3 aim, top;
-    V2 swing;
+    V2 swing, lens;
     SMO_HD void beginThrow(int motion, bool airborne) {
+        if (motion > 10) { reason = Gesture; return; }  // one hand straight to the side: known for calling Cappy only
         // Count the last launched throw (including RC) at the trigger, before step zero.
         order = caught <= 10 && cap.chain < 3 ? cap.chain+1 : 1;
         caught = 11;
@@ -171,6 +172,10 @@ struct Sim {
         // A swing that starts two still frames after another is not seen, one after seven is. Between them the limit
         // is a guess: here a swing needs four still frames before it.
         if (in.motion && !motionBefore) muted = quiet < 4;
+#ifdef SMO_MARGIN
+        // Searches keep to what the game is known to read: one frame, and six still ones before it.
+        if (in.motion && (motionBefore || quiet < 6)) return fail(Gesture);
+#endif
         const Pad pad{in.stick,jump,shake && in.motion && !muted,shake && press};
         spin.update(in.raw);
         if (caught < 11) ++caught;
@@ -180,6 +185,14 @@ struct Sim {
         keys = in.keys;
         // One frame of a throwing swing is known. In a longer one the throw starts later than its first frame.
         const bool heldSwing = motionBefore >= 2 && in.motion >= 2;
+        // Cappy, too, sees a swing on the frame after it.
+        const V2 seen = !motionBefore || in.motion || muted ? V2{} : motionBefore == 2 ? V2{0,-1} : motionBefore == 11 ? V2{1,0} :
+            motionBefore == 12 ? V2{-1,0} : motionBefore == 5 || motionBefore == 7 ? V2{0,-1} : V2{0,1};
+        // The camera from the raw stick and its direction in the world.
+        if (length(in.raw) > .5f && length(in.stick) > .5f) {
+            const float k = 1/(in.raw.x*in.raw.x + in.raw.z*in.raw.z);
+            lens = {(in.raw.x*in.stick.x + in.raw.z*in.stick.z)*k, (in.raw.x*in.stick.z - in.raw.z*in.stick.x)*k};
+        }
         quiet = in.motion ? 0 : quiet < 99 ? quiet+1 : quiet;
         motionBefore = in.motion;
         if (frozen) return true;
@@ -196,7 +209,7 @@ struct Sim {
             if (old == Action::SpinGround && (in.motion || crouch)) return fail(Input);
             if (old == Action::CT && in.motion) return fail(Input);
             if (old == Action::Still && in.motion) return fail(Input);
-            if (old == Action::Run && (in.motion || (press && !down))) return fail(Input);
+            if (old == Action::Run && ((in.motion && down) || (press && !down && !delay))) return fail(Input);
             if (old == Action::Run && down && (tap || !supported || (squat && !press))) return fail(Ground);
             if (old == Action::Run && !length(in.stick) && !press && !tap && !m.relaunch)
                 return fail(Ground);  // braking to Wait
@@ -226,6 +239,9 @@ struct Sim {
             if (down || in.motion) return fail(Input);
         }
         if (delay && !--delay) buffer = 10;
+        const bool sweep = buffer && cap.state == Cappy::Catch && old == Action::Run && supported && !move && !down;
+        if (sweep) buffer = 0;
+        else if (buffer && old == Action::Run) return fail(Ground);  // off the edge it becomes a throw in the air
         if (buffer && cap.state == Cappy::Catch && caught && !supported && !move) pending = action(Action::CT), buffer = 0;
         if (!move && mode == Normal && m.landed && old <= Action::CRJ && spin.timer && !jump)
             move = Player::LandToSpin, mode = Spinning;
@@ -278,9 +294,10 @@ struct Sim {
                 if (old != Action::CT || m.age >= Cappy::delay(order,true,motionThrow))
                     pending = action(Action::Still);
             } else if (old == Action::Still && !supported && press) pending = action(Action::Dive);
-            else if (old != Action::CT && old != Action::Still && !delay && !buffer && !pending && (in.motion || press)) {
+            else if (old != Action::CT && old != Action::Still && !delay && !buffer && !pending && !sweep && (in.motion || press)) {
                 if (in.motion && (in.motion < 3 || in.motion > 7)) return fail(Gesture);
-                if (supported) return fail(Ground);
+                // A swing on the frame of a landing is remembered and becomes a throw out of the first running frame.
+                if (supported && (press || !(old == Action::Run || (old <= Action::CRJ && m.landed)))) return fail(Ground);
                 gesture = in.motion;
                 if (gesture) delay = 1;
                 else if (cap.state == Cappy::Catch) pending = action(Action::CT);
@@ -322,10 +339,21 @@ struct Sim {
         if (old == Action::WallSlide && m.action == Action::Fall) return fail(SlideExit);
         if (m.action == Action::WallSlide || m.landed) canPop = true;
         if (m.action == Action::CapCatchPop) canPop = false;
+        // Y or X makes it a throw by button unless a swing came on this frame or the one before.
+        if (roll && press && quiet > 1) rollMotion = 0;
         if (roll && m.action == Action::SpinGround) {
             if (cap.state != Cappy::Catch) return fail(Return);
             beginThrow(rollMotion,false);
+            m.span = order != 1 ? 0 : !rollMotion ? 24 : rollMotion == 1 || (rollMotion >= 3 && rollMotion <= 7) ? 19
+                : rollMotion == 2 || rollMotion == 8 ? 28 : 0;
             m.wait = uint8_t(Cappy::delay(order,false,rollMotion != 0)+1);  // a first throw with Y takes longer
+        }
+        if (sweep) {
+            if (m.action != Action::Run) return fail(Ground);
+            m.groundThrow();
+            beginThrow(gesture,false);
+            m.wait = uint8_t(Cappy::delay(order,false,true)+1);
+            m.span = order == 1 && gesture >= 3 && gesture <= 7 ? 19 : 0;  // the length of one hand's first throw
         }
         if (shake) rollMotion = in.motion;
         if (old == Action::SpinGround && m.action == Action::SpinGround && m.age == 1) {
@@ -362,7 +390,7 @@ struct Sim {
             if (!c.select(cap.body.position,env)) return fail(Outside);
             const CapTerrain capEnv{env,c.counts};
             if (cap.state == Cappy::Spiral) cap.orbit(capEnv,c.cap,capSolver,m.p);
-            else cap.advance(capEnv,c.cap,capSolver,held,head);
+            else cap.advance(capEnv,c.cap,capSolver,held,head,seen,length(in.stick) >= .1f,lens);
             if (cap.state == Cappy::Catch) caught = 0;
         }
         if (capSolver.status != Status::Fine) return fail(capSolver.status == Status::Full ? Full : Outside);

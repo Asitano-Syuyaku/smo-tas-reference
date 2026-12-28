@@ -129,7 +129,7 @@ SMO_HD inline CapContact sensors(V3 mario, V3 cap) {
 }
 
 struct Cappy {
-    enum State { Flying, ThrowStay, Slide, Blocked, Trample, Return, Catch, Rebound, Spiral };
+    enum State { Flying, ThrowStay, Slide, Blocked, Trample, Return, Catch, Rebound, Spiral, Append };
     enum Issue { Known, Seam, Tilt, Swing, TwoPlayers, ReturnPath, Collision, UnknownChain };
     State state = Catch;
     Issue issue = Known;
@@ -393,12 +393,45 @@ struct Cappy {
         }
         return best;
     }
-    SMO_HD bool attacking() const { return state == Spiral || state == Flying || state == ThrowStay || state == Slide || state == Return; }
+    SMO_HD bool attacking() const { return state == Spiral || state == Flying || state == ThrowStay || state == Slide || state == Return || state == Append; }
 
-    SMO_HD void advance(const CapTerrain& scene, const Shapes& shape, Collider& solver, bool held, V3 head) {
+    /// tryAppendAttack without a target: a swing once he slows down or stays sends him 300 further and then home, along
+    /// the stronger axis of the swing (vertical if equal), and ahead as well unless the stick is neutral.
+    /// swung: x to the right of the camera, z up. right: the camera's right in the world.
+    SMO_HD void advance(const CapTerrain& scene, const Shapes& shape, Collider& solver, bool held, V3 head, V2 swung = {}, bool steered = false, V2 right = {}) {
         if (issue != Known || state == Catch) return;
         if (state == Return) { home(scene,shape,solver,head); return; }
+        if (!nearZero(V3{swung.x,0,swung.z}) && !vertical && (state == ThrowStay || (state == Flying && age+1 >= brakeAge()))) {
+            V3 way = up * swung.z;
+            if (std::fabs(swung.x) > std::fabs(swung.z)) {
+                const V3 lens = unit(verticalize(up,{right.x,0,right.z})), depth = cross(lens,up);
+                V3 side = unit(cross(dir,up));
+                if (dot(side,lens) < 0 && std::fabs(dot(side,depth)) < .9659258f) side = side * -1.f;
+                way = side * swung.x;
+            }
+            if (steered) way = way + dir;
+            way = unit(way);
+            const V3 axis = cross(dir,way);
+            if (!nearZero(axis)) up = unit(rotate(axisAngle(unit(axis),atan2Game(length(axis),dot(dir,way))),up));
+            dir = way;
+            velocity = dir * initialSpeed();
+            state = Append, age = 0;
+            return;
+        }
         ++age;
+        if (state == Append) {
+            if (age > 9) { recall(); return; }
+            // The ground does not end it, only a wall he flies straight into.
+            const V3 was = velocity;
+            solver.collide(body,scene.around,shape,body.position,Pose::upright(up,dir * -1.f),velocity);
+            velocity = was;
+            if (solver.status != Status::Fine) issue = Collision;
+            else if (body.wall.depth >= 0 && body.wallFace) {
+                V3 n{body.wall.normal.x,0,body.wall.normal.z};
+                if (tryNormalize(n) && dot(n,dir) <= -.86602545f) recall();
+            }
+            return;
+        }
         if (state == Trample || state == Rebound) {
             if (age >= (state == Trample ? 16 : 4)) recall();
         } else if (state == ThrowStay) {

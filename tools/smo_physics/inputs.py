@@ -39,8 +39,8 @@ class Pad:
             gyro = [t for t in self.motion if t.startswith('g')]
             if not gyro or gyro == [f'g{hand}(0;0;0;0;0;0)']:
                 return 4
-            # Isolated diagonal swings, zero roll. Direction is (-gyro.y, -gyro.x).
-            for x, y, code in ((-3,-3,3), (3,-3,5), (-3,3,6), (3,3,7)):
+            # Isolated swings, zero roll: diagonal, then straight to the side. Direction is (-gyro.y, -gyro.x).
+            for x, y, code in ((-3,-3,3), (3,-3,5), (-3,3,6), (3,3,7), (0,-3,11), (0,3,12)):
                 if gyro == [f'g{hand}(0;0;0;{x};{y};0)']:
                     return code
             return -1
