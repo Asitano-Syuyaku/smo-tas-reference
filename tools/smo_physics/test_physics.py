@@ -266,6 +266,28 @@ class CloudTests(unittest.TestCase):
                         for x, y in zip(states[f-race.frame-1][10:13], cap):
                             self.assertAlmostEqual(x, y, delta=.001)
 
+    def test_switch_cutscene(self):
+        """Measured on 1.3.0, switch pounded on F628: B on F630, F634, F637 and F734 is ignored, on F735 Mario jumps.
+        find1106 is the search's 1106F candidate, which pressed B on F734 and never left the switch."""
+        from dataclasses import replace
+        from .course import Course
+
+        race = Course(EXAMPLES / "course_lost.json")
+        record = race.pads(EXAMPLES.parents[2] / "research/tree-triple/tt_goal_1681.tsv", 740)
+        expected, reason = race.replay(record)
+        self.assertEqual(reason, "ok")
+        height = {f: m[1] for f, m in enumerate(expected, race.frame+1)}
+        self.assertEqual(height[735], height[734])
+        self.assertAlmostEqual(height[736]-height[735], 38.5, places=3)
+        for f in (630, 634, 637):
+            with self.subTest(frame=f):
+                pads = record.copy()
+                pads[f-race.frame-1] = replace(pads[f-race.frame-1], held=True)
+                self.assertEqual(race.replay(pads), (expected, "ok"))
+        states, reason = race.replay(race.pads(EXAMPLES / "blind/find1106.tsv"))
+        self.assertEqual((race.frame+len(states), reason), (734, "ground transition"))
+        self.assertEqual(states[-1][1], states[-2][1])
+
     def test_ledge_stops(self):
         """Falling at a wall whose top is near may end on the ledge. Lower on a cliff Mario slides."""
         import math

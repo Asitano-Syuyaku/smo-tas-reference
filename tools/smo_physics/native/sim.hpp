@@ -149,18 +149,18 @@ struct Sim {
     }
 
     // Action requests are private to this frame update. The caller supplies only the pad.
-    SMO_HD bool step(const Physics& c, const Mesh* meshes, Part* parts, int count, Controller in, Collider& solver, Collider& capSolver, bool frozen = false, bool cutscene = false) {
+    SMO_HD bool step(const Physics& c, const Mesh* meshes, Part* parts, int count, Controller in, Collider& solver, Collider& capSolver, bool frozen = false, bool cutscene = false, bool locked = false) {
         Surroundings env{meshes,parts,count};
-        return step(c,env,in,solver,capSolver,frozen,cutscene);
+        return step(c,env,in,solver,capSolver,frozen,cutscene,locked);
     }
-    SMO_HD bool step(const Physics& c, Surroundings env, Controller in, Collider& solver, Collider& capSolver, bool frozen = false, bool cutscene = false) {
+    SMO_HD bool step(const Physics& c, Surroundings env, Controller in, Collider& solver, Collider& capSolver, bool frozen = false, bool cutscene = false, bool locked = false) {
         if (reason != Ok) return false;
         if (in.motion < 0) return fail(Gesture);
         if (!c.select(m.p,env)) return fail(Outside);
         const int edge = in.keys & ~keys;
         const bool jump = (in.keys & Controller::Jump), down = (in.keys & Controller::Squat);
         const bool held = in.keys & Controller::Throw, press = edge & Controller::Throw;
-        const bool tap = edge & Controller::Jump;  // B pressed as A is released counts
+        const bool tap = !locked && (edge & Controller::Jump);  // B pressed as A is released counts
         if (tap) m.jumpHeld = false;
         const bool roll = m.action == Action::Roll;
         const bool shake = (roll || (m.action == Action::Dive && m.landed && down)) && (in.motion || press);
@@ -227,7 +227,7 @@ struct Sim {
             move = Player::WaitFirst, mode = Waiting;
         } else if (mode == Waiting) {
             move = cutscene || tap ? Player::Rest : Player::Wait;
-            if (tap && !cutscene) pending = action(Action::GroundPoundJump), mode = Normal;
+            if (tap) pending = action(Action::GroundPoundJump), mode = Normal;
         } else if (mode == DiveStop) {
             move = Player::Stop, mode = Resting;
         } else if (mode == Resting || mode == Squatting) {

@@ -138,7 +138,9 @@ struct Live {
             }
         }
         const bool cutscene = button.mode == 2 && button.frame >= cfg[6] && button.frame < cfg[7];
-        if (!sim.step(a.physics,env,pad,solver,capSolver,stopped,cutscene)) return false;
+        // Mario ignores B from the pound until one frame after the cutscene, while his pose still turns.
+        const bool locked = button.mode == 2 && button.frame <= cfg[7];
+        if (!sim.step(a.physics,env,pad,solver,capSolver,stopped,cutscene,locked)) return false;
         const auto& m = sim.m;
         if (pressed >= 0 && m.body.ground.depth >= 0 && m.body.ground.part == pressed)
             button.touched(sim.mode == Sim::Pounding);
