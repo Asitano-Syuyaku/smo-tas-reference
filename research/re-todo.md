@@ -80,6 +80,8 @@
 
 ## 一人称からの会話（1.3.0）
 
+- [未RE] 1.0.0の `PlayerJudgeActiveCameraSubjective::judge` は補間後のWaitを要求する（§29.16.2）。1.3.0の会話開始側が参照する判定と、そのFのnerveを照合する。
+
 - [森の国での実測](side-techniques.md#会話カメラ)で、A の1F前と2F前の押し込みで会話カメラの補間時間が変わる条件を調べる。会話以外のデモでも同じ判定を通るか確認する。
 
 ## 優先度A（高）の調査履歴
@@ -197,4 +199,4 @@
 
 ## 次にやること（RE以外）
 
-- Vector Calculator の計算の正確性を検証した（2026-12-07、[research/vector-calculator-accuracy.md](vector-calculator-accuracy.md)、MASTER §23.7・§23.8）。差異3件（後ろ向きFacingのjump初速、月面GP Bounce、月面Flip Forward）をVC作者へ伝えるかはユーザーが判断する。
+- Vector Calculator の計算の正確性を検証した（2026-12-07、[research/vector-calculator-accuracy.md](vector-calculator-accuracy.md)、MASTER §23.7・§23.8）。差異3件（後ろ向きFacingのjump初速、月面GP Bounce、月面Flip Forward）を記録した。

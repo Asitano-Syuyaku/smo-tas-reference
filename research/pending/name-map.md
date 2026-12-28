@@ -1,4 +1,22 @@
-# 独自名 → OdysseyDecomp名 対応表（途中で打ち切り版）
+# 独自名とOdysseyDecomp名の対応
+
+## 2026-12-28 の照合
+
+[master の関数表](https://github.com/MonsterDruide1/OdysseyDecomp/blob/696db2ff5ed558b053c753de420504b8682f24b0/data/file_list.yml)を再取得し、同梱版と同一であることを確認した。人が付けた名前を優先し、元の `FUN_` は検索用の別名に残す。master が空欄のときだけPR名を使い、名前が一致しても未完成の実装をMatchingとは扱わない。
+
+[1.0.0の関数別名表](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/5b61077f4cf5c461fdf128173be82166c182b498/research/re/ghidra100/function_names.tsv)はmaster 1件、PR #1404 の15件、#1415 の9件。17件はGhidraの関数見出しと開始位置・サイズが一致し、残り8件は見出し未照合。[照合方法と疑似Cの表示手順](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/5b61077f4cf5c461fdf128173be82166c182b498/research/re/ghidra100/README.md)を参照。[PR #1422](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1422)の対象はデータシンボルで、関数名には反映していない。
+
+旧調査で不一致候補となった次の3件は、関数名の取り違えを防ぐため資料の表記を修正した。
+
+| 呼び出し元・本体 | 区別する名前 | 根拠 |
+|---|---|---|
+| `PlayerSpinCapAttack::startCapThrow` | 呼び出し先は `HackCap::startThrow` | [帽子投げ](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/5b61077f4cf5c461fdf128173be82166c182b498/research/re/re-batch/player-input/CapThrow.md#L17) |
+| `al::updateKitList` | 3引数版を介して `al::executeUpdateList` を呼ぶ | [SceneUtil.cpp](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/5b61077f4cf5c461fdf128173be82166c182b498/research/OdysseyDecomp/lib/al/Library/Scene/SceneUtil.cpp#L768-L774) |
+| `al::ExecuteTableHolderDraw::init` | `$registerDrawListHook` は関数内に置くLunaKit側のフック | [描画リスト](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/5b61077f4cf5c461fdf128173be82166c182b498/research/re/re-batch2/actor-system/02_execute.md#L24) |
+
+## 旧調査の対応表
+
+以下の行番号と置換例は調査時点の記録。すでに旧名を併記した箇所があるため一括で再適用しない。
 
 - 照合先: OdysseyDecomp master `696db2f`（`data/file_list.yml` の label = text offset、`src/`・`lib/al` のヘッダー）、未マージPRは `OdysseyDecomp-prs/pr-*/files/`（「PR #番号」と明記）。
 - 区分: **一致**（変更不要）/ **decomp名あり**（置換対象）/ **PR名**（未マージPRにだけある名前）/ **decomp仮名**（decompにもオフセット名 `_88`・`gap00`・`unknown0` などしかない。こちらの名前を残し仮名を併記）/ **decomp未命名**（label `''`・ヘッダーなし。こちらの名前を残す）。
@@ -121,7 +139,7 @@ decomp ヘッダーの名前は意味が誤っているもの（`mAccel*` は実
 
 ---
 
-## C. sed 用ペア（機械置換してよいもの）
+## C. 当時の置換例（再適用しない）
 
 MASTER 用（`SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md` のみ）:
 ```
@@ -178,10 +196,10 @@ s/\bActionKeeper::updatePrev\b/al::ActorActionKeeper::updatePrev/g
 
 ---
 
-## 未着手（今回確認していない範囲）
+## 未照合の範囲
 
 - MASTER の地の文（コードブロック・backtick 外）の識別子。`PlayerActionAirMoveControl::update` 抜粋の `counter` / `holding` / `extendFrame`、`updateCollider` 抜粋の `externalVelocity` / `worldEndPushBack` と、decomp master `PlayerActionAirMoveControl.h` との照合。
 - `re-batch2/player-physics/states.md` §3.5 の AirMoveControl のオフセット名（`+0x34 extendFrame` など）。
 - `re-batch/frame-loop/frame-loop.md` の `mCurrentStageScene`、`re-batch2/scene-stop/{lunakit-frame-control,pause-menus}.md` の `EffectSystem::mIsUpdateKit`、`scene-stop/demo.md` の `mWipe` / `mWorldMap`、`StageSceneNrvStagePause` / `StageSceneStateStagePause::exeWait` / `WindowStagePause::tryPauseScene` / `ProjectNfpDirector::start` / `StageScene::movement` / `Tsukkun::trySpin` / `YukimaruRacePlayer::isSwingDir`（file_list に完全一致なし。`isSwingDirLeft/Right` の略記と思われる）。
 - `re-batch2/actor-system/*`（`Octree::*`、`CalcView::execute`、`MovementCalcAnim::execute`、`Update::createExecutorListTable` などの略記）、`re-batch2/stage-gamedata/*`、`re-batch2/hackcap/`、`.s` / `.tsv` ファイル全般。
-- 名前とアドレスの組の自動照合（84件）で出た `HackCap::startThrow`（`0x46516c`）、`executeUpdateList`（`0x9d0a6c`）、`registerDrawListHook`（`0x892240`）などの個別確認（多くは列挙表記による誤検出の見込み）。
+- 旧調査の名前とアドレスの自動照合で出た84件のうち、冒頭の3件以外は今回個別に再確認していない。

@@ -3431,7 +3431,7 @@ frame数への影響: 等速が N+1 frame なので、`ThrowStart` のframeか�
 
 元ソース: [HackCap.cpp L2091–2180（`calcThrowMove`）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L2091-L2180) / [L215–253（地面を探す helper）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/3e71f89/research/OdysseyDecomp-prs/pr-1415/files/src/Player/HackCap.cpp#L215-L253)
 
-[Game code 1.0.0]（Ghidra decompile、HackCap.o の名前の無い関数 `0x401d0c`（PR #1415 の `calcThrowMove`）と、地面を探す `0x409f20`）: `Throw`・`ThrowBrake`・`ThrowSpiral`・`ThrowTornado`・`ThrowAppend` が毎frame、§8.4 の壁の処理が反応しなかったときに呼ぶ。形は PR #1415 と一致する（RE裏付け: 一致）。`投げる高さ` は投げのparamの値（[romfs 1.3.0] 70）。
+[Game code 1.0.0]（Ghidra decompile、`HackCap::calcThrowMove`（名前はPR #1415、実装はWip）と、地面を探す補助関数）: `Throw`・`ThrowBrake`・`ThrowSpiral`・`ThrowTornado`・`ThrowAppend` が毎frame、§8.4 の壁の処理が反応しなかったときに呼ぶ。形は PR #1415 と一致する（RE裏付け: 一致）。`投げる高さ` は投げのparamの値（[romfs 1.3.0] 70）。
 
 ```cpp
 // 1) 投げの上方向を重力の上へ戻す・地面からの高さを保つ
@@ -3468,7 +3468,7 @@ if (面がある && 法線·投げの上 > 0) {
 - `cos(0.0871557)` の疑い: バイナリの比較値は **0.9961947 = cos 5°**（5° = 0.0872665 rad を定数にしたもの）。PR の `cos(0.08715574)`（sin5° の値を角度として渡したもの、≈ 0.996204）とは小数第5位だけ違う。RE裏付け: 差異（PR の定数がわずかに違う。意味はどちらも「5°」）。
 - 床として扱う壁の条件（60°以内・上向き5°超、`−0.087155744` = −sin5° と重力の内積で判定）と、2の「velocity を面に沿わせ、上方向を面の法線にする」は、上の「床・坂に沿って進む処理」の記述と一致（RE裏付け: 一致）。
 
-元ソース: [LunaKit Ghidra 1.0.0（`calcThrowMove` = 無名関数 0x401d0c）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L2017-L2272) / [LunaKit Ghidra 1.0.0（地面を探す 0x409f20）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L2658-L2718) / [LunaKit Ghidra 1.0.0（`exeThrow` からの呼び出し）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L20385-L20457)
+元ソース: [LunaKit Ghidra 1.0.0（`HackCap::calcThrowMove` と地面の探索）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L2017-L2272) / [LunaKit Ghidra 1.0.0（地面を探す 0x409f20）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/01176cd/research/re/ghidra100/re100_player.c#L2658-L2718) / [LunaKit Ghidra 1.0.0（`exeThrow` からの呼び出し）](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/d6214cb/research/re/ghidra100/re100_bulk.c#L20385-L20457)
 
 **home-able / fully thrownとnerve**（[Decomp PR #1415 / Wip]）: HCTの処理 `tryAppendAttack()` を呼ぶのは `exeThrowBrake`・`exeThrowStay`・`exeThrowRollingBrake` だけで、等速の `exeThrow` と `exeThrowSpiral`・`exeThrowTornado` からは呼ばれない。したがって **HCT可能になるのは早くても `ThrowBrake` の開始から**で、Discordの「home-able ≈ ThrowBrake、fully thrown ≈ ThrowStay」という対応と合う。§8.2の Fully Thrown − Home-able は Single 10 / Double 10 / Motion 10 / Triple 10 / Up 5 / Down 30 で、[romfs 1.3.0] のブレーキ時間（通常10、転がし[上]5・[下]30）と一致する（上の検算表）。`tryAppendAttack` が最初に見る `HackCapStateThrowStay::isEnableAppendAttack()`（decomp未実装）は、1Pでは追加条件がない（下の [Game code 1.0.0]）。
 
@@ -9206,6 +9206,8 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 
 #### 29.16.2 一人称からの会話とカメラ補間
 
+[Game code 1.0.0] 一人称に入っても、カメラの補間中はまだ `PlayerJudgeActiveCameraSubjective::judge` が真にならない。判定先の `PlayerStateCameraSubjective::isStateActiveCamera` が真になるのは、状態が終了しておらず、nerve が `Wait` のときだけ。開始時の `Start` ではカメラを起動し、補間が終わると `Wait` に移る。RE裏付け: 一致（PR #1416 の判定先）。[未RE] 1.3.0 の会話開始時に同じ判定を使うかは未確認。以下の実測からは、短縮が生じる理由までは決まらない。
+
 [実行log 1.3.0] 森の国で会話のAをF0、B連打をF+10から2F周期とし、右スティックを1Fだけ押し込む。数字はAからsceneのPlay復帰まで。押し込むために事前に立ち止まる時間は含まない。
 
 | 相手 | 通常 | F−1に押す | F−2に押す | 補間終了F（通常 → F−2） |
@@ -9218,7 +9220,7 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 
 店員はAからShopまでを比較した。カメラ約72°、Mario 145°からAの4F前に押し込みを始めると8Fから4Fに短縮した。逆にカメラ145°、Mario 72°から同じ操作をすると1Fから4Fに延びた。向きも変わるため、会話相手ごとに同じ開始姿勢で比較する。[未RE] 補間時間を決める分岐と、会話以外のデモに適用できる条件は未確認。
 
-元ソース: [森の国の25試行](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/5e0deb0/research/side-techniques/wooded-talk-130.csv)、[入力と計測条件](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/5e0deb0/research/side-techniques.md#L102-L116)
+元ソース: [主観カメラ判定の実装](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/5b61077f4cf5c461fdf128173be82166c182b498/research/OdysseyDecomp/src/Player/PlayerStateCameraSubjective.cpp#L86-L103)、[判定の呼び出し先](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/5b61077f4cf5c461fdf128173be82166c182b498/research/re/ghidra100/re100_bulk.c#L59852-L59880)、[OdysseyDecomp PR #1416](https://github.com/Asitano-Syuyaku/Lunakit-private/blob/5b61077f4cf5c461fdf128173be82166c182b498/research/OdysseyDecomp-prs/pr-1416/files/src/Player/PlayerJudgeActiveCameraSubjective.cpp#L6-L11)、[森の国の25試行](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/5e0deb0/research/side-techniques/wooded-talk-130.csv)、[入力と計測条件](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/5e0deb0/research/side-techniques.md#L102-L116)
 
 ### 29.17 60 FPS clip timing cue（外部資料）
 

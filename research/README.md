@@ -47,4 +47,4 @@ python3 research/kfr-cascade/results/dec21/check.py
 
 [2026年12月のRE補足](re-findings-2026-12.md)に、乱数消費・キャプチャ解除・国の進行についての調査結果がある。
 
-[独自名と OdysseyDecomp 名の対応表](pending/name-map.md)は照合途中の記録。未マージ PR にだけある名前や未着手の項目も含む。
+[独自名と OdysseyDecomp 名の対応表](pending/name-map.md)には更新済みの関数名、未マージPR由来の別名、未照合の範囲を分けて記載した。
