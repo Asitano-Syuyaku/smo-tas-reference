@@ -341,6 +341,7 @@ struct Player {
     bool jumpHeld = true, chain = false, relaunch = false;
     /// handy: Cappy came back at most 10 frames ago. returned: a jump off the ground began then, so it is a Cap Return Jump.
     bool handy = false, returned = false;
+    uint8_t wait = 8;  // frames of a throw on the ground before a jump
     int buffered = 0;
     float power = 0;
     float height = -1;  // of the jump about to start, if already known
@@ -1165,7 +1166,7 @@ private:
         }
         v = heading * speed + vertical;
         pose.approach(n, ahead, .15f);
-        if (buffered && age >= 8 && contact) jumps = 0, hop();
+        if (buffered && age >= wait && contact) jumps = 0, hop();
         if (turnedOver) {
             body.size = 82.9120483f;
             body.position = p;

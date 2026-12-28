@@ -325,6 +325,7 @@ struct Sim {
         if (roll && m.action == Action::SpinGround) {
             if (cap.state != Cappy::Catch) return fail(Return);
             beginThrow(rollMotion,false);
+            m.wait = uint8_t(Cappy::delay(order,false,rollMotion != 0)+1);  // a first throw with Y takes longer
         }
         if (shake) rollMotion = in.motion;
         if (old == Action::SpinGround && m.action == Action::SpinGround && m.age == 1) {
@@ -385,6 +386,11 @@ struct Sim {
             // A ground pound chosen on this frame already ends the throw. Cappy answers from the frame after he stopped.
             const bool attack = m.action == Action::CT && m.age <= 23 && pending != action(Action::Still);
             const bool stopped = cap.state == Cappy::ThrowStay && !cap.age;
+#ifdef SMO_MARGIN
+            // For searching: the edge of the trample range came out differently in the game once, 0.3 inside it.
+            if (!stopped && cap.state == Cappy::ThrowStay && !rolling && !hit.touch() && hit.gap < SMO_MARGIN
+                && hit.bounce(held,ability,m.jumped,m.body.ground.depth >= 0,attack,false)) return fail(Return);
+#endif
             if (stopped) {}
             else if (cap.state == Cappy::ThrowStay && held && rolling && squatBody && ability) {
                 pending = action(Action::Vault);
