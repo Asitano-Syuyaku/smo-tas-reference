@@ -7,6 +7,7 @@ from .inputs import read_trace, window
 from .native import ACTIONS
 from .replay import compare, replay, run_native
 from .romfs import root
+from .vector import f32
 
 EXAMPLES = Path(__file__).resolve().parent / 'examples'
 
@@ -287,6 +288,25 @@ class CloudTests(unittest.TestCase):
         states, reason = race.replay(race.pads(EXAMPLES / "blind/find1106.tsv"))
         self.assertEqual((race.frame+len(states), reason), (734, "ground transition"))
         self.assertEqual(states[-1][1], states[-2][1])
+
+    def test_cloud_boost(self):
+        """Mario lands on the cloud of the Cloud Kingdom as it grows, which carries him up to 140 units a frame into a TJ
+        at 42.4. Many contacts at once: the game keeps 64 and 32. Not recorded, so chosen: the frame the cloud appears
+        and the 0.01 degree lean at the start. Without the lean the feet miss the cloud on F27 by one rounding step."""
+        from .course import Course
+
+        race = Course(EXAMPLES / "course_cloud_boost.json")
+        states, reason = race.replay(race.pads(EXAMPLES / "cloud_boost.tsv"))
+        self.assertEqual((len(states), reason), (82, "ok"))
+        watch = read_trace(EXAMPLES / "cloud_boost.csv", 1, 82)
+        exact = 0
+        for f, row in watch.items():
+            error = max(abs(x-f32(row[k])) for x, k in zip(states[f-1], ("x", "y", "z", "vx", "vy", "vz")))
+            self.assertLess(error, .001, f"F{f}")
+            exact += error == 0
+        self.assertEqual(len(watch), 81)
+        self.assertGreaterEqual(exact, 75)
+        self.assertAlmostEqual(sum(v*v for v in states[29][3:6:2])**.5, 42.43, delta=.01)
 
     def test_ledge_stops(self):
         """Falling at a wall whose top is near may end on the ledge. Lower on a cliff Mario slides."""

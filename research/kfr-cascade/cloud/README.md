@@ -1,6 +1,6 @@
 # 滝の国 KFR・切り株手前の Cloud boost
 
-2026-12-27。WaterfallWorldHomeStage scenario 5 の `CapAppearTargetStepA` obj1819（10394.47, 600, 3323.40）。転がり → 回転投げ RC → FJ → SJ → 雲から TJ で、CB・Dive を使わず Y=1000 の上段を狙う。**雲から TJ は実測できた。Cloud boost による速度の増加と上段着地は未確認。**
+2026-12-27。WaterfallWorldHomeStage scenario 5 の `CapAppearTargetStepA` obj1819（10394.47, 600, 3323.40）。転がり → 回転投げ RC → FJ → SJ → 雲から TJ で、CB・Dive を使わず Y=1000 の上段を狙う。**雲から TJ は実測できた。Cloud boost による速度の増加と上段着地は未確認。** 速度の増加は、雲の国では確認できた（2026-12-29、TJの横速度42.4。[詳細](../../../tools/smo_physics/README.md)）。滝の国では未確認。
 
 ## 雲TJの実測再現と探索の再開点（2026-12-27）
 

@@ -610,7 +610,13 @@ public:
     }
 
 private:
-    static constexpr int kNear = SMO_NEAR, kArrows = 8, kSupports = 12, kSpheres = 16;
+#ifdef SMO_NO_OCTREE
+    static constexpr int kArrows = 8, kSupports = 12, kSpheres = 16;  // to save GPU memory; more is Status::Full
+#else
+    // CollisionShapeKeeper(5, 64, 32) of PlayerColliderHakoniwa. Arrows and spheres share the 64.
+    static constexpr int kArrows = 64, kSupports = 32, kSpheres = 64;
+#endif
+    static constexpr int kNear = SMO_NEAR;
     template <class T, int N> struct List {
         T data[N];
         int count = 0;
@@ -1010,15 +1016,17 @@ private:
         if (arrow) {
             hit.point = part.world.apply(from + along * depth);
             hit.depth = (1.f - depth) * length(vector);
-            if (!(hit.depth < shapes_->arrows[index].margin ? supports_.push(hit) : arrows_.push(hit)))
-                status = Status::Full;
+            keepHit(hit.depth < shapes_->arrows[index].margin ? supports_.push(hit) : room() && arrows_.push(hit));
         } else {
             hit.point = part.world.apply(contactPoint(t, local, hit.region));
             hit.center = part.world.apply(local);
             hit.depth = part.grow * depth;
-            if (!spheres_.push(hit)) status = Status::Full;
+            keepHit(room() && spheres_.push(hit));
         }
     }
+    SMO_HD bool room() const { return arrows_.count + spheres_.count < 64; }
+    /// The game drops a hit that finds its list full. The smaller lists of a search stop instead.
+    SMO_HD void keepHit(bool kept) { if (!kept && !octree) status = Status::Full; }
 
     SMO_HD void shape(int owner, int meshIdx, int index, bool arrow, V3 center, V3 start, V3 vector, float radius,
                V3 shift, V3 approach, int begin, int end) {

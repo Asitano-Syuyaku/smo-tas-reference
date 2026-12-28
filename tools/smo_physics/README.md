@@ -51,6 +51,8 @@ SMO 1.3.0、yuzu。計算を終えてから比較CSVを読む。数字は float3
 - [Game code 1.3.0] [衝突](native/collider.hpp)は PlayerCollider と KCollisionServer の手順を再現する。足の矢印3本と体・頭の球、床・壁・天井の分類（70°）、足場の移動の分割、固定地形と動く足場の押し出しの合成を含む。地形と足場の三角形はRomFSのKCLをそのまま読む。円盤（2D）と `Press` の挟み込み判定は未実装。
 - [Game code 1.0.0] 壁に触れた次のFの減速は rs::scaleVelocityInertiaWallHit。**水平速度の向きと壁の法線の内積が −0.5 未満（正面から60°以内）のときだけ**、水平速度を1/4（下限1、上限14）にする。斜めに押されただけでは減速しない。
 - 1.3.0の既存解析に基づき、[旋回](air.py)は PlayerActionTurnControl の入力の再正規化、内積と外積、回転量の制限を扱う。[姿勢](pose.py)は al::alongVectorNormalH と rs::slerpUpFront の通常重力下の処理を使う。
+- [実行log 1.3.0] 雲の国のcloud boost（[入力](examples/cloud_boost.tsv) / [実測](examples/cloud_boost.csv)、`test_cloud_boost`）は、2段目のジャンプの踏切から82Fのうち記録できた81Fで差0.001未満、75Fは位置・速度ともビット一致。広がる雲に1Fで最大約140 u運ばれ、TJの横速度は42.4になる。雲の出現Fと、開始姿勢の0.01°の傾きは記録になく、実測に合うように選んだ。傾きを0にすると、足のめり込み量（しきい値20）が丸め1回分だけ足りず、雲に運ばれない。
+- [Game code 1.0.0] 当たりの記録は、矢印と球の合計で64個、支持だけの矢印が32個まで（`PlayerColliderHakoniwa::init` の `CollisionShapeKeeper(5, 64, 32)`）。超えた分は捨てて計算を続ける。照合用の版はこれに従う。探索用の版（`SMO_NO_OCTREE`、GPU）はメモリのため上限が小さく、超えると `full` で止まる。
 - 開始直前の位置・速度・姿勢・足元の法線と、SJから続ける場合は前回着地の水平速度を与える。雲の出現時刻も入力条件で、Cappyとの接触からは予測しない。**出現した足場は、出現した次のFから当たる。** throw のCT開始と姿勢補正も与える。
 - 木の上のRunは [ground の処理](native/player.hpp)（`Action::Run`）で、スティックを倒し続けて進む場合だけ計算する。ブレーキ・折り返しに入る入力はそこで打ち切る。式は1.0.0の解析で読み、1.3.0の命令と照らし、1.3.0の実測で確かめた。
 - Rollは [roll と spin の処理](native/player.hpp)（`Action::Roll`・`SpinGround`）で、振りでの加速、坂、RC、RCからのジャンプまで計算する。RollからRCに入るFの形の拡大と、姿勢と地面が離れているときのやり直しも含む。やり直しの境目15°は実測からの推定（12.9°では起きず15.7°で起きた）。
