@@ -45,6 +45,8 @@ SZS の内容は [szs.py](tools/romfs/szs.py) で一覧にできる（`python3 -
 
 ### TAS入力を総当たりするとき
 
+[総当たりツールの改善案と Cascade KFR の検証項目](TODO.md) に、10.18 の走りを基にした比較条件をまとめている。
+
 [入力候補の作り方と採点方法](tools/search.md)。角度、ボタン、フレーム数を変えたTSVはPythonだけで生成できる。滝の国のKFRとTree Tripleの序盤は、同梱のC++探索器でも計算できる。ローカルの[GPUで入力生成や接触候補の計算をする](tools/search.md#gpuを使う)場合は `--gpu` を付ける。
 [空中区間をTSVから再計算してwatchと照合する](tools/smo_physics/README.md)。滝の国の雲と失われた国のTree Tripleに検証例がある。
 
