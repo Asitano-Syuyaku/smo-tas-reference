@@ -163,6 +163,8 @@ T4（2026-12-28）では、`sample 4096 4 77` の全行がCPUと一致した（�
 
 `SMO_LAST=F` を付けると、候補をF番目で打ち切る。目標に届かない段階で「そのFでどこまで近づいたか」を比べるときに使う。Playerの大きさが変わったら `prepare` で場面（`.bin`）を作り直す（`bad scene` で止まる）。 `-DSMO_MARGIN=3.f` を付けると、踏みつけの範囲の端から3u以内のCBを捨てる（端の0.3u内側のCBがゲームで出なかったため）。
 
+[雲ルートのF765着地](../../research/kfr-cascade/cloud/README.md)は、`test_cloud_run` で静止したF298から接地までの467Fを照合する。次の入力で `dive landing on edge or slope` を返すため、[Sideflip](examples/cloud_run/platform765.tsv)・[Backflip](examples/cloud_run/platform765-backflip.tsv)の分岐はゲームで再生した。`test_cascade_platform_jumps` は両入力が着地まで共通であること、分岐の操作、[yuzuで記録した初速と上昇量](examples/cloud_run/platform765-jumps.csv)を検査する。
+
 **2026-12-29の修正**（滝の国の雲ルートをyuzuで再生して見つけた。記録は [cloud_run](examples/cloud_run)、照合は `test_cloud_run`）:
 
 - 地上の帽子投げは16F目から走りと同じ移動制御になる（速度が顔の向きに揃い、横の成分は残らない）。この間だけ、曲がる強さ×20度、体が進行方向を軸に傾き、坂との当たりが変わる。姿勢を直接記録して一致を確認した。

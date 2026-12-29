@@ -96,6 +96,31 @@ class ReplayTests(unittest.TestCase):
         config = scenario('lost')
         self.check_segment(config, (EXAMPLES / config['initial']['csv']).with_suffix('.tsv'))
 
+    def test_cascade_platform_jumps(self):
+        """Check the two input branches and yuzu observations beyond the model's edge stop."""
+        import csv
+        import math
+
+        folder = EXAMPLES / 'cloud_run'
+        with (folder / 'platform765-jumps.csv').open() as stream:
+            rows = {(r['run'], int(r['frame'])): r for r in csv.DictReader(stream)}
+        prefix = None
+        for name, suffix, tail, speed in (
+            ('Sideflip', '', ['2\tls(325)', '1\tb\tls(325)'], 9),
+            ('Backflip', '-backflip', ['1', '1\tzl', '1\tzl\tb'], 5),
+        ):
+            lines = (folder / f'platform765{suffix}.tsv').read_text().splitlines()
+            pads = list(window(lines, 1, 800, 180))
+            if prefix is None:
+                prefix = pads[:765]
+            self.assertEqual(pads[:765], prefix)
+            self.assertEqual(pads[765:], list(window([*tail, '32'], 1, 35, 180)))
+            jump = rows[name, 769]
+            self.assertEqual(rows[name, 768]['state'], 'Jump')
+            self.assertEqual(float(jump['vy']), 31)
+            self.assertAlmostEqual(math.hypot(float(jump['vx']), float(jump['vz'])), speed, delta=.0001)
+            self.assertAlmostEqual(float(rows[name, 800]['y']) - float(rows[name, 768]['y']), 496, delta=.001)
+
 
 @unittest.skipUnless(root(), 'needs a local RomFS')
 class CloudTests(unittest.TestCase):
@@ -354,38 +379,46 @@ class CloudTests(unittest.TestCase):
 
     def test_cloud_run(self):
         """From rest via the cloud and QT Roll to the rock, then Shirane Bounce (F784) or Triple Throw
-        Fake Shirane (F772, F766). The overhang run loses all upward speed on the wall kick.
+        Fake Shirane (F772, F766, F765). The overhang run loses all upward speed on the wall kick.
         The button run uses Y to boost a roll and holds swings for several frames."""
         import csv
         from .course import Course
 
         race = Course(EXAMPLES / "course_cascade_cloud_run.json")
+        # Edge contact ends the simulation. Record the actual event times, not a uniform shift.
+        edge = {
+            "platform766": (701, 705, 726, 728, 755, 766),
+            "platform765": (700, 704, 724, 726, 754, 765),
+        }
         for name, jump in (("rock659", 659), ("rock665", 665), ("platform784", 659), ("platform772", 664),
-                           ("platform766", 663), ("overhang", 664), ("button", None)):
+                           ("platform766", 663), ("platform765", 662), ("overhang", 664), ("button", None)):
             with self.subTest(name=name), (EXAMPLES / "cloud_run" / f"{name}.csv").open() as source:
                 game = {int(r["frame"]): [float(r[k]) for k in ("x", "y", "z", "vx", "vy", "vz")]
                         for r in csv.DictReader(source)}
                 lines = (EXAMPLES / "cloud_run" / f"{name}.tsv").read_text().splitlines()
-                # One more neutral input checks that the edge landing was detected on F766.
-                landing = name == "platform766"
-                states, why = race.replay([*window(lines, race.frame+1, 767 if landing else max(game), 180)])
+                # One more input checks that the previous frame was an edge landing.
+                landing = name in edge
+                states, why = race.replay([*window(lines, race.frame+1, max(game)+int(landing), 180)])
                 self.assertEqual(why, "dive landing on edge or slope" if landing else "ok")
                 rows = dict(enumerate(states, race.frame+1))
                 tolerance = .001 if landing or name == "overhang" else .03
+                if name == "platform765":
+                    tolerance = .0012  # max |dz| = 0.001099 during the dive
                 for f, measured in game.items():
                     for x, y in zip(rows[f][:6], measured):
                         self.assertAlmostEqual(x, y, delta=tolerance, msg=f"F{f}")
                 if jump:
                     self.assertEqual(next(f for f in rows if f > 600 and ACTIONS[int(rows[f][6])] == "TJ"), jump)
                 if landing:
-                    self.assertEqual(list(game), list(range(299, 767)))
-                    self.assertEqual(max(rows), 766)
-                    self.assertEqual(rows[701][8], 3)  # Triple Throw
-                    for f, action in ((701, "CT"), (705, "CatchBounce"), (726, "WallSlide"),
-                                      (728, "WallJump"), (755, "Dive")):
+                    throw, bounce, wall, kick, dive, end = edge[name]
+                    self.assertEqual(list(game), list(range(299, end+1)))
+                    self.assertEqual(max(rows), end)
+                    self.assertEqual(rows[throw][8], 3)  # Triple Throw
+                    for f, action in ((throw, "CT"), (bounce, "CatchBounce"), (wall, "WallSlide"),
+                                      (kick, "WallJump"), (dive, "Dive")):
                         self.assertNotEqual(ACTIONS[int(rows[f-1][6])], action)
                         self.assertEqual(ACTIONS[int(rows[f][6])], action)
-                    self.assertAlmostEqual(rows[728][4], 22.05, delta=.001)
+                    self.assertAlmostEqual(rows[kick][4], 22.05, delta=.001)
                 elif name == "overhang":
                     self.assertEqual(ACTIONS[int(rows[728][6])], "WallSlide")
                     self.assertEqual(ACTIONS[int(rows[729][6])], "WallJump")

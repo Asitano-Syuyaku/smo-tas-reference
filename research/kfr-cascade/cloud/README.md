@@ -2,9 +2,24 @@
 
 2026-12-27 に調べ始めた WaterfallWorldHomeStage scenario 5 の `CapAppearTargetStepA` obj1819（10394.47, 600, 3323.40）。転がり → 回転投げ RC → FJ → SJ → 雲から TJ で、CB・Dive を使わず Y=1000 の上段に F521 で着地できた。雲の拡大による変位と、翌Fに持ち越す速度の増加は別に扱う。後者は[雲の国で確認済み](../../../tools/smo_physics/README.md)（TJの横速度42.4）。滝の国では未確認。
 
+## F765着地からSideflipとBackflip（2026-12-29）
+
+[実行log 1.3.0] yuzuで[反転ジャンプ（Sideflip）](../../../tools/smo_physics/examples/cloud_run/platform765.tsv)と[バク宙（Backflip）](../../../tools/smo_physics/examples/cloud_run/platform765-backflip.tsv)を各2回再生。どちらも **F765でdssの足場に載り、F768に `Jump`、F769にvY=31で上昇**した。F766着地の走より1F、[10.31の参考走](../README.md)（1.0.0、換算F768着地）より約3F早い。比較したのは着地までで、完走タイムは未計測。
+
+[共通区間の実測](../../../tools/smo_physics/examples/cloud_run/platform765.csv)では、雲からTJ F469 → 上段F521 → QT Roll F523 → RC① F545 → 転がり直しF566 → RC② F610。F618にBを1F、F641〜645にBを5F入れ、F619にFJ、F645にSJ、F662に岩のTJ（6279.68, 1225, −825.03）。F699の振りからF700にTT、F703にZL、F704にCB。F724に壁（5415.16, 2163.62, −1450.31）、F726にWall Jump、F745にCT、F754にDive。F764のY=2632.80からF765に（5441.30, 2646.01, −1548.43）へ押し上がる。このFの表示はまだ `HeadSliding`。F766着地の走に対して壁で2F、着地で1F先行する。
+
+| F765まで同じ通し入力 | F766 | F767 | F768 | F769の水平速度・顔の向き | 最高Y（F799〜800） |
+|---|---|---|---|---|---|
+| Sideflip | `ls(325)` | `ls(325)` | `ls(325)`＋B | 9.00、55.06° | 3131.00 |
+| Backflip | 無入力 | ZL | ZL＋B | 5.00、235.06° | 3138.97 |
+
+[分岐ごとの実測](../../../tools/smo_physics/examples/cloud_run/platform765-jumps.csv)では、どちらもF769から無入力。スティックは `/absStick on`。SideflipはRunで切り返し、顔が約180°反転する。BackflipはF766に `Wait`、F767に水平速度0の `Squat` を経て、顔を変えず後ろへ跳ぶ。状態名だけだと両方とも `Jump` なので、直前の状態、向き、水平初速を併せて区別する。CSVのstateは `PlayerState` を除いた先頭最大13文字。F768からの上昇量はどちらも496uで、Backflipの頂点が約7.97u高いのはF768のYの差による。別の試走ではF766からZLを押すとRollに入り、逆入力をF766から入れてF767にBを押すと通常ジャンプになった。
+
+[Current code] [共通モデル](../../../tools/smo_physics/README.md)はF298の静止からF765の接地まで再生。4回の重複Fは位置・速度の6成分が一致し、欠測を相互に補った467Fで各軸の最大誤差は位置0.00110u未満、速度0.000084u/F未満。F766以降は縁へのDive着地でモデルが停止するため、ジャンプ2種はyuzuの実測で判定した。
+
 ## TTのfsでdssの足場にF766着地（2026-12-29）
 
-[実行log 1.3.0] [通し入力](../../../tools/smo_physics/examples/cloud_run/platform766.tsv)をyuzuで2回再生し、どちらも **F766で足場の縁に載った**。従来の雲ルートのF770から4F短縮し、[10.31の参考走](../README.md)（1.0.0、換算F768）より約2F早い。F765以前の着地は未確認。比較の終点は足場への初接触で、完走タイムは未計測。
+[実行log 1.3.0] [通し入力](../../../tools/smo_physics/examples/cloud_run/platform766.tsv)をyuzuで2回再生し、どちらも **F766で足場の縁に載った**。従来の雲ルートのF770から4F短縮し、[10.31の参考走](../README.md)（1.0.0、換算F768）より約2F早い。この試走の後に上記のF765着地を確認した。比較の終点は足場への初接触で、完走タイムは未計測。
 
 | 区間 | 入力と到達F |
 |---|---|
