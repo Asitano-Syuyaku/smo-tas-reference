@@ -80,6 +80,6 @@ class Course:
             return list(window(src, self.frame+self.offset+1, (end or self.end)+self.offset,
                                self.spec.get('camera_yaw')))
 
-    def replay(self, pads):
+    def replay(self, pads, *, detail=False):
         return simulate(self.world, self.start['state'], self.start['action'], pads, self.config, self.data,
-                        target(self.spec["goal"]))
+                        target(self.spec["goal"]), detail=detail)

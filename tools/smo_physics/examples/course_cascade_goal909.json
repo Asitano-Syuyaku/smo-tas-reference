@@ -1,0 +1,99 @@
+{
+ "stage": "WaterfallWorldHomeStageMap",
+ "scenario": 5,
+ "objects": [
+  "WaterfallWorldHomeGround000",
+  "WaterfallWorldBreakParts006",
+  "WaterfallWorldBreakParts005",
+  "WaterfallWorldBreakParts003"
+ ],
+ "ground": "WaterfallWorldHomeGround000",
+ "boxes": [
+  [
+   4300,
+   3000,
+   -2700,
+   6000,
+   4300,
+   -900
+  ],
+  [
+   2700,
+   2900,
+   -3900,
+   4700,
+   4300,
+   -2100
+  ]
+ ],
+ "starts": {
+  "default": {
+   "frame": 803,
+   "action": "Dive",
+   "state": [
+    5588.02002,
+    3280.11523,
+    -1448.68286,
+    0,
+    0,
+    0,
+    -0.6846526988380225,
+    0,
+    -0.728869454685688,
+    0,
+    1,
+    0,
+    0.728869454685688,
+    0,
+    -0.6846526988380225,
+    0,
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "rock_roll": {
+   "frame": 861,
+   "action": "Roll",
+   "state": [
+    4425.9751,
+    3427.9375,
+    -2304.89575,
+    -27.7684746,
+    -7,
+    -18.2880554,
+    -0.5502257246426121,
+    0,
+    -0.835015959093904,
+    0,
+    1,
+    0,
+    0.835015959093904,
+    0,
+    -0.5502257246426121,
+    0,
+    1,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "end": 909,
+ "platforms": [],
+ "milestones": [],
+ "goal": {
+  "center": [
+   2899,
+   3423,
+   -3394
+  ],
+  "radius": 590,
+  "horizontal": 300,
+  "sensorY": 40,
+  "capture": true
+ },
+ "clouds": [],
+ "camera_yaw": 180
+}

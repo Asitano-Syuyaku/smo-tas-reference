@@ -132,6 +132,34 @@ fsが成立するか、壁すべりに入るF、Dive中の激突（体の向き�
 - Cap Bounceの当たりは実測から求めた範囲を使う。2投目（ST）として扱われるかは計算しない。
 - `nvcc` は `-Werror cross-execution-space-call` を必ず付ける。付けないと、GPU側に無い関数の呼び出しが警告だけで無視され、葉が動かないまま計算が進む。
 
+## 空中Rollの入力整理
+
+[find clean](find.py) は、既存の TSV から空中の Roll で不要な左スティックの変更を減らし、結果を標準出力に書く。`find search` と `find tsv` にも `--clean-roll COURSE` を付ければ、同じ処理を探索後の出力に適用できる。探索中の候補や採点は変わらない。元の TSV と出力先は分ける。
+
+[10.18 の元入力](examples/cloud_run/goal909.tsv)から[整理済みの入力](examples/cloud_run/goal909-clean.tsv)を作る例。リポジトリのルートで、`SMO_ROMFS` を設定して実行する。
+
+```sh
+E=tools/smo_physics/examples
+T=$(mktemp -d)
+W="$E/cloud_run/goal909.csv"
+python3 -m tools.smo_physics.find clean "$E/course_cascade_cloud_run.json" "$E/cloud_run/goal909.tsv" --end 763 --watch "$W" > "$T/a.tsv"
+python3 -m tools.smo_physics.find clean "$E/course_cascade_goal909.json" "$T/a.tsv" --end 861 --watch "$W" > "$T/b.tsv"
+python3 -m tools.smo_physics.find clean "$E/course_cascade_goal909.json" "$T/b.tsv" --start rock_roll --watch "$W" > "$T/clean.tsv"
+cmp "$T/clean.tsv" "$E/cloud_run/goal909-clean.tsv"
+```
+
+[整理処理](roll_cleanup.py)は連続する空中 Roll の最初の F と接地 F を残す。間の左スティックを最初の値で保持する案、ニュートラルにする案の順に試す。変更回数が減るか、同数で方向の変化量が減る場合に限り再計算する。位置・速度・Facing・動作・接地・帽子の位置と状態・連投段数・スピン判定タイマーなど、再計算範囲の全 F の出力が元と一致した案だけ採用する。空中でもスピン入力の履歴は更新されるため、検証区間は次の着地や投げを含む長さにする。モデルが未対応の動作で止まった場合は出力せずに停止する。
+
+`--watch` は元の走りの [CSV](examples/cloud_run/goal909.csv) による追加の絞り込み。連続する2Fがともに `Rolling` で、vx・vz が同じ、vy が 1.5 減った F に限定する。これだけで接地状態を断定せず、シミュレーターの接地判定も使う。`--end` はコースの F（その F を含む）。角度が小数5桁以上の `ls` は、TSV-TAS-2 の整数 X・Y がともに同じになる場合だけ小数4桁以内に短縮する。例えば `ls(0.44764)` は前後の4桁の角度で座標が変わるため保持する。
+
+| 計算範囲 | 左スティックを変更した F 数 | 削減した変更回数 |
+|---|---:|---:|
+| F299〜763 | 39 | 30 |
+| F804〜861 | 21 | 7 |
+| F862〜909 | 21 | 10 |
+
+[モデル上] 全944Fで左スティックの変更は304回から257回に減った。F764〜803の縁への着地はモデルの対応範囲外なので、その区間の入力は維持した。[終盤の開始状態](examples/course_cascade_goal909.json)は F803 の Dive 直前と、F861 の位置・F862 の跳ね始めの水平速度と向きからそれぞれ再構成した。区間を分けると、最後の RC と F909 の停止まで比較できる。整理後の入力はゲームでの通し再生が未確認。再現テストは `python3 -m unittest tools.smo_physics.test_roll_cleanup`。
+
 ## TSVから動作を決める共通モデル（検証中）
 
 [sim.hpp](native/sim.hpp) は初期状態以降のスティック、ボタン、振りから動作を決める。[Cappy](native/cappy.hpp) の計算は [DSS](native/dss.hpp) と [Python版](cappy.py) も使う。旧ルートの `change` 列は読まない。コースは [滝の国](examples/course_cascade.json) と [失われた国](examples/course_lost.json) の例を参照。地形の範囲は `boxes` の各行が下限と上限のXYZ。動く足場は [replay.py](replay.py) と同じ `platforms` で指定する。葉の風、ボタンのアニメーションと暗転の区間はコース側の設定。目印を順に通り、ゴールの範囲と接地などの条件を満たしたFを評価する。

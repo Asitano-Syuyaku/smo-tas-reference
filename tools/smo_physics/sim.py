@@ -27,16 +27,20 @@ def control(p):
     return p.control.real, p.control.imag, p.raw.real, p.raw.imag, p.buttons, p.gesture
 
 
-def simulate(terrain, start, action, pads, config=(-1, 0, 0, -1, 0, 0, 0, 0, -1, 0), data=(0, 0, 0), goal=None):
+def simulate(terrain, start, action, pads, config=(-1, 0, 0, -1, 0, 0, 0, 0, -1, 0), data=(0, 0, 0), goal=None, *, detail=False):
     if (len(start) != 20 or len(config) != 10 or len(data) != 3+config[4]+config[5]
             or not -1 <= config[0] <= 3 or (config[3] >= 0 and min(config[4:6]) <= 0)):
         raise ValueError('invalid start or actor data')
     pads = list(pads)
     joints = joint_table()
     out = (C.c_float * (14*len(pads)))()
+    extra = (C.c_float * (5*len(pads)))() if detail else None
     reason = C.c_int()
-    n = terrain.lib.sim_replay(terrain.ptr, floats(*start), ACTIONS.index(action),
+    n = terrain.lib.sim_replay_detail(terrain.ptr, floats(*start), ACTIONS.index(action),
                                floats(*(x for p in pads for x in control(p))), len(pads),
                                floats(*joints), len(joints)//4, C.byref(reason), out,
-                               (C.c_int * len(config))(*config), floats(*data), floats(*goal) if goal else None)
-    return [tuple(out[14*i:14*i+14]) for i in range(n)], REASONS[reason.value]
+                               (C.c_int * len(config))(*config), floats(*data), floats(*goal) if goal else None, extra)
+    rows = [tuple(out[14*i:14*i+14]) for i in range(n)]
+    if detail:  # Facing vector, spin input timer, ground contact
+        rows = [row + tuple(extra[5*i:5*i+5]) for i, row in enumerate(rows)]
+    return rows, REASONS[reason.value]

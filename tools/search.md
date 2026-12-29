@@ -56,6 +56,8 @@ python3 tools/sim_search.py tree --romfs "/path/to/romfs" --seconds 5 --count 2 
 
 結果はID別の `run-*.txt`、一覧の `ranked.txt`、条件と候補数の `summary.json`。kfr と tree は候補があれば最上位のパラメータを再生して `best.csv` を作る。いずれも近似計算で、ゲームでの成立確認は別途必要。次回は `--mesh` と `--binary` で同じコースの地形と同じモードの実行ファイルを再利用できる。
 
+探索後の TSV は [空中Rollの入力整理](smo_physics/README.md#空中rollの入力整理)で左スティックの余分な変更を減らせる。
+
 ## GPUを使う
 
 `--gpu` はローカルの OpenCL 1.2 対応 GPU を使う。省略時は従来の CPU 版。どちらも入力の候補数と探索範囲は同じ。

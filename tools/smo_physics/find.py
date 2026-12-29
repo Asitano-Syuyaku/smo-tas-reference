@@ -9,6 +9,7 @@ from unittest.mock import patch
 from . import native
 from .course import Course, target
 from .dss_scene import library
+from .roll_cleanup import compact, simplify
 from .sim import REASONS, control, joint_table
 
 
@@ -103,7 +104,7 @@ def tsv(path, result):
             radius = dial(runs[stick][1])[1]
             fields.append(f'ls({angle/10:g})' if radius in (0, 1) else f'ls({radius:g};{angle/10:g})')
         else:
-            fields.extend(v for v in runs[stick][1] if v.lower().startswith('ls'))
+            fields.extend(compact(v) for v in runs[stick][1] if v.lower().startswith('ls'))
         rows.append('\t'.join([str(n), *fields]))
     return '\n'.join([*rows, *tail])+'\n'
 
@@ -157,20 +158,36 @@ def main():
     search.add_argument('rounds', type=int)
     search.add_argument('seed', type=int)
     search.add_argument('waves', nargs='?', default='1', help='how many, or seconds as 60s')
+    clean = commands.add_parser('clean', help='simplify airborne Roll inputs in an existing TSV')
+    clean.add_argument('course', type=Path)
+    clean.add_argument('source', type=Path)
+    for command in (clean, render, search):
+        if command != clean:
+            command.add_argument('--clean-roll', type=Path, dest='course', metavar='COURSE')
+        command.add_argument('--start', default='default')
+        command.add_argument('--end', type=int)
+        command.add_argument('--watch', type=Path)
     args = parser.parse_args()
+    if args.command in ('search', 'tsv') and not args.course and (args.watch or args.end or args.start != 'default'):
+        parser.error('--watch, --start and --end require --clean-roll COURSE')
     if args.command == 'prepare':
-        prepare(args.course, args.source, args.scene, args.start, args.end, args.longest)
+        return prepare(args.course, args.source, args.scene, args.start, args.end, args.longest)
     elif args.command == 'search':
         run = subprocess.run([args.exe, args.scene, 'search', str(args.chains), str(args.rounds), str(args.seed),
                               str(args.waves)],
                              stdout=subprocess.PIPE, text=True)
         if run.returncode:
             raise SystemExit(run.returncode)
-        print(tsv(args.scene, run.stdout.splitlines()[0]), end='')
+        text = tsv(args.scene, run.stdout.splitlines()[0])
     elif args.command == 'verify':
         raise SystemExit(verify(args.exe, args.course, args.source, args.scene, args.start))
+    elif args.command == 'clean':
+        text = args.source.read_bytes().decode('utf-8')
     else:
-        print(tsv(args.scene, args.result.read_text().splitlines()[0]), end='')
+        text = tsv(args.scene, args.result.read_text().splitlines()[0])
+    if args.course:
+        text = simplify(Course(args.course, args.start), text, args.end, args.watch)
+    print(text, end='')
 
 
 if __name__ == '__main__':

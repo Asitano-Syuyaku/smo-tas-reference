@@ -362,9 +362,9 @@ int find_export(const World* w, const char* path, const float* start, int action
     return write_scene(w, path, {player(start,action,0)}, sizes.data(), int(sizes.size()), nullptr, 0, bands, terrain);
 }
 /// Independent octree path for raw pad validation.
-int sim_replay(const World* w, const float* start, int action, const float* pads, int frames,
+int sim_replay_detail(const World* w, const float* start, int action, const float* pads, int frames,
                const Player::Joint* joints, int n, int* reason, float* out, const int* config, const float* data,
-               const float* goal) {
+               const float* goal, float* detail) {
     Target target{};
     if (goal) target = {{goal[0],goal[1],goal[2]},goal[3],goal[4],goal[5],goal[6],int(goal[7]),int(goal[8]),int(goal[9])};
     bool capture = false;
@@ -389,10 +389,20 @@ int sim_replay(const World* w, const float* start, int action, const float* pads
         float row[] = {m.p.x,m.p.y,m.p.z,m.v.x,m.v.y,m.v.z,float(m.action),float(m.age),float(sim.order),
                        float(sim.cap.state),sim.cap.body.position.x,sim.cap.body.position.y,sim.cap.body.position.z,float(sim.unobserved)};
         std::memcpy(out + 14*i,row,sizeof row);
+        if (detail) {
+            const V3 f = m.pose.front();
+            const float extra[] = {f.x, f.y, f.z, float(sim.spin.timer), float(m.body.ground.depth >= 0)};
+            std::memcpy(detail + 5*i, extra, sizeof extra);
+        }
         if (capture) return i+1;
         capture = target.capture && target.reached(m,target.gap(m));
     }
     return frames;
+}
+int sim_replay(const World* w, const float* start, int action, const float* pads, int frames,
+               const Player::Joint* joints, int n, int* reason, float* out, const int* config, const float* data,
+               const float* goal) {
+    return sim_replay_detail(w, start, action, pads, frames, joints, n, reason, out, config, data, goal, nullptr);
 }
 int cap_launch(const World* w, const V3* p, const V3* rest, const V3* dir, int order, int flags, V3* out) {
     std::vector<uint32_t> counts;
