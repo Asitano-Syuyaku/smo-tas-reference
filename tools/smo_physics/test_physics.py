@@ -379,7 +379,7 @@ class CloudTests(unittest.TestCase):
 
     def test_cloud_run(self):
         """From rest via the cloud and QT Roll to the rock, then Shirane Bounce (F784) or Triple Throw
-        Fake Shirane (F772, F766, F765). The overhang run loses all upward speed on the wall kick.
+        Fake Shirane (F772, F766, F765, F764). The overhang run loses all upward speed on the wall kick.
         The button run uses Y to boost a roll and holds swings for several frames."""
         import csv
         from .course import Course
@@ -389,20 +389,23 @@ class CloudTests(unittest.TestCase):
         edge = {
             "platform766": (701, 705, 726, 728, 755, 766),
             "platform765": (700, 704, 724, 726, 754, 765),
+            "platform764": (699, 703, 723, 725, 753, 764),
         }
         for name, jump in (("rock659", 659), ("rock665", 665), ("platform784", 659), ("platform772", 664),
-                           ("platform766", 663), ("platform765", 662), ("overhang", 664), ("button", None)):
+                           ("platform766", 663), ("platform765", 662), ("platform764", 661), ("overhang", 664), ("button", None)):
             with self.subTest(name=name), (EXAMPLES / "cloud_run" / f"{name}.csv").open() as source:
                 game = {int(r["frame"]): [float(r[k]) for k in ("x", "y", "z", "vx", "vy", "vz")]
                         for r in csv.DictReader(source)}
-                lines = (EXAMPLES / "cloud_run" / f"{name}.tsv").read_text().splitlines()
+                # The input of platform764 goes on to the goal. A swing in the air calls Cappy back at F658-659.
+                source = "goal910" if name == "platform764" else name
+                lines = (EXAMPLES / "cloud_run" / f"{source}.tsv").read_text().splitlines()
                 # One more input checks that the previous frame was an edge landing.
                 landing = name in edge
                 states, why = race.replay([*window(lines, race.frame+1, max(game)+int(landing), 180)])
                 self.assertEqual(why, "dive landing on edge or slope" if landing else "ok")
                 rows = dict(enumerate(states, race.frame+1))
                 tolerance = .001 if landing or name == "overhang" else .03
-                if name == "platform765":
+                if name in ("platform765", "platform764"):
                     tolerance = .0012  # max |dz| = 0.001099 during the dive
                 for f, measured in game.items():
                     for x, y in zip(rows[f][:6], measured):

@@ -295,7 +295,9 @@ struct Sim {
                     pending = action(Action::Still);
             } else if (old == Action::Still && !supported && press) pending = action(Action::Dive);
             else if (old != Action::CT && old != Action::Still && !delay && !buffer && !pending && !sweep && (in.motion || press)) {
-                if (in.motion && (in.motion < 3 || in.motion > 7)) return fail(Gesture);
+                // One hand straight up, down or to the side calls a Cappy that is out. As a throw it is unknown.
+                const bool calls = cap.state != Cappy::Catch && (in.motion == 1 || in.motion > 10);
+                if (in.motion && (in.motion < 3 || in.motion > 7) && !calls) return fail(Gesture);
                 // A swing on the frame of a landing is remembered and becomes a throw out of the first running frame.
                 if (supported && (press || !(old == Action::Run || (old <= Action::CRJ && m.landed)))) return fail(Ground);
                 gesture = in.motion;
@@ -325,7 +327,10 @@ struct Sim {
             top = {0,1,0};
             throwAge = 0;
         }
-        if (pending == action(Action::CT)) beginThrow(gesture,true);
+        if (pending == action(Action::CT)) {
+            if (gesture == 1) return fail(Gesture);
+            beginThrow(gesture,true);
+        }
         if (old == Action::SpinGround && supported) top = m.body.groundNormal;
         // HipDropStart steps 0..24, then terminal speed from the first Fall step.
         if (!move && hipDrop && !supported && m.age >= 25) m.v.y = -45;
