@@ -5766,10 +5766,11 @@ Placidが初期に「35.3°がmax slopeかも」と推測したが、後にposit
 
 元ソース: [足場の位置と参考走](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/README.md#L37-L51)、[入力](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/results/find-772.tsv)、[着地前後の実測](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/results/find-772.csv)、[通し計算の比較方法](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/tools/smo_physics/sim_check.py#L9-L30)、[air133の照合](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/README.md#L5)
 
-**足場の後の2回目のfsとゴール** [実行log 1.3.0]。雲ルートの完走（表示10.20、F910に停止）では、F764に足場へ載り、F768にSideflipで上昇、F795に2回目のfs、F805にDive、F824にRollとなる。足場の前に投げたCappyは壁沿いに離れていくため、何もしないとF808まで次を投げられない。F765着地の走でF770にスティックをニュートラルにして横へ振ると、F782から投げられた。1回目のfsの前でも、F658の横振りで帽子を呼び戻し、3投目を1F早めている。投げの振りからGPを受け付けるのは9F後で、ZLと同時に押したYを保持し、fsの前にYを押し直さない（押し直すとDiveになる）。Backflipは後ろへの速度が5で、壁との距離が足りずfsが成立しなかった。
+**足場の後の2回目のfsとゴール** [実行log 1.3.0]。雲ルートの完走（表示10.18、F909に停止）では、F763に足場へ載り、F767にSideflipで上昇、F794に2回目のfs、F804にDive、F823にRollとなる。足場の前に投げたCappyは壁沿いに離れていくため、何もしないとF808まで次を投げられない。F765着地の走でF770にスティックをニュートラルにして横へ振ると、F782から投げられた。1回目のfsの前でも、F657の横振りで帽子を呼び戻し、3投目を1F早めている。投げの振りからGPを受け付けるのは9F後で、ZLと同時に押したYを保持し、fsの前にYを押し直さない（押し直すとDiveになる）。Backflipは後ろへの速度が5で、壁との距離が足りずfsが成立しなかった。
 
 **ノコノコレースのゴール判定** [Game code 1.3.0]。`RaceManGoal::receiveMsg` は、Mario側のセンサーの中心とゴールの水平距離が「250u + センサーの半径」未満になると成立する。半径は [romfs 1.3.0] `InitSensor` の `Body` が50、`SquatBody` が40なので、**Roll中は290u、立ち姿勢（RCの投げの間を含む）は300u**。ゴールの直前にRCすると、Rollのままより10u手前で入れる。[実行log 1.3.0] Rollでは289.7uで成立、296.6uで不成立。[実測 1.0.0] RC中は296.9uで成立。成立の次のFに位置が進み、速度が0になる。[実行log 1.3.0] RC中は296.8uで成立し、Rollのままの別の走より1F早く止まった（表示10.24 → 10.21）。
 
+元ソース: [入力と区間の比較](research/kfr-cascade/cloud/README.md#完走-1018足場f763着地2026-12-29)、[ゴール判定のコード確認](research/tree-triple/goal-results.md)、[実測](tools/smo_physics/examples/cloud_run/goal909.csv)
 
 ### 15.7 RF Jumpfire等
 
@@ -7622,7 +7623,7 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 
 [Current code]（eden-tas `feat/mcp-control`、yuzu v1.0.0 fork + LunaKit `port/smo130`）+ [実測 1.3.0]
 
-エージェント（Claude Code など）が、yuzuとLunaKitを非対話で操作し、毎frameの値を記録するための仕組み。yuzuの中の制御server、WSLのMCP bridge（`tools/yuzu-mcp/`）、LunaKitの命令の受け口（mailbox）の3つでできている。
+エージェントがyuzuとLunaKitを非対話で操作し、毎frameの値を記録するための仕組み。yuzuの中の制御server、MCP bridge（`tools/yuzu-mcp/`）、LunaKitの命令の受け口（mailbox）の3つでできている。
 
 **準備**
 
@@ -7648,6 +7649,7 @@ LunaKit `port/smo130`（SMO 1.0.0 / 1.3.0 共通実装）では、目標TAS fram
 **記録の取り方（TASの毎frameの位置を比べる）**
 
 - mailboxの場所は**yuzuを起動するたびに変わる**（例: `0x82482b10`、`0x828f7b10`）。`yuzu_lunakit_status` の `address_hex` から毎回計算する。mailbox内のoffset: TAS frame u32 `+0x1B4`、位置 f32[3] `+0x2E0`、速度 `+0x2EC`、向き `+0x2F8`、state名 char[64] `+0x310`（先頭8byteを u64 でwatchすると区別に使える）、heartbeat `+0x1A8`。
+- `yuzu_watch_add` で上のアドレスを登録してから `start`。終わったら `yuzu_watch_export`（JSONL形式で出力、1行1表示frame）。
 - exportには**前の再生の分も入っている**。TAS frameが0に戻るところで区切り、最後の再生だけを使う。`since` は表示frameではなくsampleの番号。大きく取るときは `limit` を増やす。
 - 計画（debug CSV）と記録を比べるときは、記録の方が1frame後ろにずれる（`tas_compare` の既定 `frame_offset` +1、bridge README）。
 
@@ -9287,9 +9289,10 @@ RE裏付け: 一致（psyGamerの「取得済みMoonのflagが必要scoreと会�
 
 #### VCの総当たり
 
-[Current code: VC 0fa6d00 + ローカルのheadless実行]
+[Current code: VC 0fa6d00 + headless実行]
 
-- VCの1回のSolveは **single-thread** で、CPU時間は約28.5秒。coreを増やしても速くならない（1 core 28.8秒、8 core 22.8秒）。総当たりは、1 core のJVM（`-XX:ActiveProcessorCount=1`）を並列に多数起動する。
+- VCのSolveは **single-thread** で動く。独立した入力候補は複数のJVMで並列に計算できる。
+- 今回は、midair preset（6種）× `framesMoonwalk`（4/5）× `rightVector` × `tripleThrow` × `hctType`（3）× `vectorAngle`（60/75/90）× `diveTurn` × `optimizeCT1Falling` × turnarounds の3456通りを比較した。
 - 結果（この足場）: 最良は MCCT First・5f・`tripleThrow` YES・`diveTurn` YES・`optimizeCT1Falling` YES・turnarounds あり。CB Firstは約5u短く、Simple Tech / Rainbow / Spinless は target高さに届かなかった。midair「None」はすべてエラーになった（`Index 0 out of bounds`）。`hctType`・`vectorAngle` は結果に影響しなかった。
 - 総当たりは、踏み切りを決めてから1回やれば足りる。踏み切りの小さな変化では、最良の設定は入れ替わらなかった。
 

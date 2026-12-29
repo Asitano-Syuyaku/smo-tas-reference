@@ -1,6 +1,6 @@
 # KFRCascade5 レース開始から fs 後の dss の足場まで
 
-**2026-12-29 の完走**　[スタートからゴールまでの入力](../../tools/smo_physics/examples/cloud_run/goal910.tsv)を1.3.0のyuzuで2回再生し、どちらも **10.20**（停止F910、10.31の換算F916より6F早い）。足場着地は **F764**（10.31は換算F768）。最初のRollの振りを接地に合わせて1F稼ぎ、TJの前に帽子を振りで呼び戻して3投目を間に合わせた。[区間の比較と入力の理由](cloud/README.md#完走-1020足場f764着地2026-12-29)。
+**2026-12-29 の完走**　[スタートからゴールまでの入力](../../tools/smo_physics/examples/cloud_run/goal909.tsv)を1.3.0のyuzuで再生し、**10.18**（停止F909、10.31の換算F916より7F早い）。足場着地は **F763**（10.31は換算F768）。最初のRollの振り、雲の乗り方、上の段のRCの進路、帽子の呼び戻しで稼いだ。[区間の比較と入力の理由](cloud/README.md#完走-1018足場f763着地2026-12-29)。
 
 **2026-12-29 の更新**　[雲ルートでTTのfsからF765着地](cloud/README.md)。[Sideflip](../../tools/smo_physics/examples/cloud_run/platform765.tsv)も[Backflip](../../tools/smo_physics/examples/cloud_run/platform765-backflip.tsv)も、1.3.0のyuzuで各2回、F769にvY=31で上昇した。[足場までの実測](../../tools/smo_physics/examples/cloud_run/platform765.csv)・[着地から頂点までの比較](../../tools/smo_physics/examples/cloud_run/platform765-jumps.csv)。10.31の参考走より着地が約3F早い。完走タイムは未計測。
 
@@ -71,6 +71,7 @@
 
 続けてF776の入力から約17億F探し、**F775の着地**も確認した（[入力](results/find-775.tsv)、[実測](results/find-775.csv)、475Fで最大0.0008 u）。
 
+**F772の着地（2026-12-28）**　F775の入力を基に約881億Fを探索した。乱数を変えた5回のうち2回でF772が出て、[1本](results/find-772.tsv)をyuzuで確認した（[実測](results/find-772.csv)、472Fで最大0.0004 u）。この時点でゲーム確認済みの最速。F773の2本を出発点にした4回は縮まなかった。もう1つのF772は、A→Bの持ち替えの扱いが違っていて失敗した（計算は修正済み）。10.31の参考走は、同じ数え方で約F768。
 
 それまでの候補3本はゲームで失敗した。帽子が三角形の境目で滑る動き、GPを選んだFに帽子を踏む条件と減速、2F続く振りの扱いが計算と違っていたため。前の2つは計算を直して実測と一致し、2F続く振りは計算できないものとして候補から外した。
 
@@ -85,11 +86,6 @@ F775の走りと比べると、壁キック（F733）までは同じで、2投�
 [実行log 1.3.0] スタートの静止（F298）から足場への着地（F779）までを、途中の実測なしで計算した [入力](results/rest-dss-779.tsv) を yuzu で流し、同じ位置に着地した（[実測](results/rest-dss-779.csv)）。初期状態のF298を含めると478F中466Fが完全一致。共通モデルの検算では初期状態を除く477F中465Fが完全一致し、残り12Fの位置・速度の成分差は最大0.000855。台本はリトライのあとから `/absStick on` で、カメラに左右されない。
 
 この走で確認できたのは静止から着地までの経路。敵との接触や2F続く振りを含む経路には未対応の部分がある。前半と後半の探索は [smo_physicsのREADME](../../tools/smo_physics/README.md) を参照。
-
-
-現在は共通モデルでG4探索とyuzuでの確認まで終えた。以下は着手時の計画で、実施結果は上の各試走を参照。
-
-1. dssの足場への着地までを近似なしで計算できるようにする。残りは **Cappyの飛び方と、触れる・戻るF**（fsの帽子に乗る判定を含む）、敵との接触（u1系の被ダメージ。原因物は未特定）、技が切り替わるFをボタンから決めること。
 
 対象は滝の国 WaterfallWorldHomeStage、scenario 5 のノコノコレース。基準走は SMO 1.3.0 の yuzu / LunaKit。10.31 の記録だけは SMO 1.0.0 での別計測。以下は特記しない限り watch F。
 
@@ -115,6 +111,7 @@ F775の走りと比べると、壁キック（F733）までは同じで、2投�
 
 以下は保存した試走と初期の地形探索の再現手順。旧試作モデルの再現には [C++ の手順](simulator/README.md)、現在の軌道計算には[共通モデル](../../tools/smo_physics/README.md)を使う。
 
+リポジトリのルートで Python 3.11 以降、NumPy 1.26.4、bash を使用。オフラインで動く。yuzu、GPU は不要。
 
 ```sh
 python3 research/kfr-cascade/results/dec21/check.py
@@ -215,12 +212,16 @@ F615 に左振りで RC。F616 は B + ls(132.5)、F617 は ls(42.5)、F618〜67
 2. **接触の継続**　Python 版は上昇中の接地を仮定し、成功 3 本に加え失敗 3 本も拾った。C++ 版では 30 u 刻みの掃引、姿勢補間、接地支持、押し戻し後の再判定、連続接地と Run 遷移を実装した。[前脚の 20 u 境界](simulator/src/jumpfire-notes.md) は未解決。
 3. **TJ**　初期の左岩探索は右岩の Run から外挿した。`--measured` は SJ 1F 目の速度、`--v19` は v19 の TJ 速度と Facing を使う。v19 自身や分岐前の同じ軌道を独立の検証例に数えない。
 4. **QT Roll**　初期の TSV 生成は QT 付近が v19 固定。[平地モデル](../qt-roll/route.py) と [実測](../qt-roll/README.md) は 1.0.0 が中心。1.3.0 での弱入力・旋回・斜面の結果は [坂の試走](roll-grid.md) を参照。
+5. **本番検証**　最終判定は yuzu / LunaKit の再生で行う。保存済み入力と比較し、未検証の候補で動作中のスクリプトを置き換えない。
 
 ## 実装と資料の所在
 
+- [OdysseyDecomp 保存版](https://github.com/Asitano-Syuyaku/Lunakit-private/tree/a3c56f170dc1a642e23fc5445960f7a8618743f6/research/OdysseyDecomp) と [未マージPR 14件・作業枝2件](https://github.com/Asitano-Syuyaku/Lunakit-private/tree/a3c56f170dc1a642e23fc5445960f7a8618743f6/research/OdysseyDecomp-prs) は非公開の Lunakit にある。公開元は [本体](https://github.com/MonsterDruide1/OdysseyDecomp/tree/696db2f)、[Jump](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1327)、[Collision](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1404)、[Run関連](https://github.com/MonsterDruide1/OdysseyDecomp/pull/1205)、[Collider](https://github.com/MonsterDruide1/OdysseyDecomp/tree/c4e882f9c7691f13a9b1de0a63087c31a2d78125)。保存版は参照用。未マージ箇所の一致は保証されない。資料は [MASTER](../../SMO_TAS_Technical_Reference_MASTER_FINAL_AUDITED_2026-08-16.md) §13、§15.2、§20.9 と [RE手順](../re-todo.md)。
 - [VC探索](vc/Sweep.java) は [公開Vector Calculator](https://github.com/xiivler/vector-calculator/tree/0fa6d00b850138378597e3ff4dccd3723caf7008) の Triple Jump で水平24・B 8F、入力角2区間を各−90°〜90°、0.5°刻みで列挙する。横移動0.1u単位で終速最大を保存。表の列は F数、角1、角2、切替F、前進、横移動、終速。展開先の pub に保存済み。[518F](vc/rank.py) と [519F](vc/rank519.py) の比較は展開先 pub を作業ディレクトリにして実行する。衝突は含まない。
+- [ビルド](vc/build.sh) は上記の VC clone を引数に取り、JDK 25、Maven キャッシュの Lombok と Jakarta XML Bind API を使う。
 - [試作一式](experiments/) は開発途中の補助スクリプト。オフライン解析は `unpack.py` に `--romfs "$r"` を追加し、展開先に experiments の Python と [finalgrid.csv](results/finalgrid.csv) をコピー、PYTHONPATH に tools/romfs の絶対パスを入れ、展開先で [validate.py](experiments/validate.py) を実行する。ログの探索順で重複の代表名は変わりうる。末尾の Run 延長試験は地面の支持を無視した到達距離の目安。
-- **yuzuに接続する試作に注意**　[watch](experiments/qtwatch.py)、[通し計測](experiments/racewatch.py)、[連続試走](experiments/scan.py)、[復元](experiments/finalcheck.py) などはローカルの yuzu MCP 用 control / lunakit、TSV-TAS-2-GUI に依存する。再生、速度、watch、作業ファイル、yuzu の STAS を変更する。接続なしの開発は上の verify.sh だけでよい。元環境固有の保存先は KFR_STAS（ファイル）と KFR_SCRIPTS（親ディレクトリ）に置換した。試走時は専用のコピーで使用し、元の入力と録画を保つ。配布物には本体、MOD、認証情報、解析バイナリ、動画、RomFS は含めていない。
+- **yuzuに接続する試作に注意**　[watch](experiments/qtwatch.py)、[通し計測](experiments/racewatch.py)、[連続試走](experiments/scan.py)、[復元](experiments/finalcheck.py) などはローカルの yuzu MCP 用 control / lunakit、TSV-TAS-2-GUI に依存する。再生、速度、watch、作業ファイル、yuzu の STAS を変更する。接続なしの開発は上の verify.sh だけでよい。保存先は KFR_STAS（ファイル）と KFR_SCRIPTS（親ディレクトリ）で指定する。試走時は専用のコピーで使用し、元の入力と録画を保つ。配布物には本体、MOD、認証情報、解析バイナリ、動画、RomFS は含めていない。
+- [一括試走](experiments/batch_run.py) は `KFR_YUZU_SERVER` に yuzu-mcp の server.py、`KFR_TSV_TAS` に tsv-tas.py、`KFR_SCRIPTS` に SD の smo/tas/scripts を指定して使う。`python3 experiments/batch_run.py OUTDIR a.tsv b.tsv` で各走の watch を JSON に保存する。試走時は kfr_qt.stas を上書きする。[VC 連携](experiments/landingvc.py) は `KFR_VC_JAR` に vector-calculator.jar を指定する。
 
 ## TSV の生成例
 
