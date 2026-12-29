@@ -1,5 +1,7 @@
 # KFRCascade5 レース開始から fs 後の dss の足場まで
 
+**2026-12-29 の完走**　[スタートからゴールまでの入力](../../tools/smo_physics/examples/cloud_run/goal912.tsv)を1.3.0のyuzuで2回再生し、どちらも **10.24**（停止F912、10.31の換算F916より4F早い）。F765の足場から Sideflip → STの斜め投げのfs（F796）→ Dive（F806）→ Roll（F825）。[区間の比較・入力の理由・ゴール判定](cloud/README.md#完走-10242026-12-29)。
+
 **2026-12-29 の更新**　[雲ルートでTTのfsからF765着地](cloud/README.md)。[Sideflip](../../tools/smo_physics/examples/cloud_run/platform765.tsv)も[Backflip](../../tools/smo_physics/examples/cloud_run/platform765-backflip.tsv)も、1.3.0のyuzuで各2回、F769にvY=31で上昇した。[足場までの実測](../../tools/smo_physics/examples/cloud_run/platform765.csv)・[着地から頂点までの比較](../../tools/smo_physics/examples/cloud_run/platform765-jumps.csv)。10.31の参考走より着地が約3F早い。完走タイムは未計測。
 
 **2026-12-29 の到達点**　[雲ルートでTTのfsを使う入力](../../tools/smo_physics/examples/cloud_run/platform766.tsv)を1.3.0のyuzuで2回再生し、**dssの足場にF766で着地**した。10.31（1.0.0）の換算F768より約2F早い。[実測468F](../../tools/smo_physics/examples/cloud_run/platform766.csv)では岩のTJがF663、壁がF726。着地の次のF767に `Wait`、無操作のままだとF772に縁から落ちる。[区間ごとの入力・比較と失敗例](cloud/README.md)。完走タイムは未確認。

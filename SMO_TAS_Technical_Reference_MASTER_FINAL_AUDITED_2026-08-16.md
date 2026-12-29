@@ -5766,6 +5766,11 @@ Placidが初期に「35.3°がmax slopeかも」と推測したが、後にposit
 
 元ソース: [足場の位置と参考走](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/README.md#L37-L51)、[入力](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/results/find-772.tsv)、[着地前後の実測](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/results/find-772.csv)、[通し計算の比較方法](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/tools/smo_physics/sim_check.py#L9-L30)、[air133の照合](https://github.com/Asitano-Syuyaku/smo-tas-reference-private/blob/2e8caca42dbb4b5dbe2613edd3912c9aaa95c099/research/kfr-cascade/README.md#L5)
 
+**足場の後の2回目のfsとゴール** [実行log 1.3.0]。雲ルートの完走（表示10.24、F912に停止）では、F765に足場へ載り、F769にSideflipで上昇、F796に2回目のfs、F806にDive、F825にRollとなる。足場の前に投げたCappyは壁沿いに離れていくため、何もしないとF808まで次を投げられない。F770にスティックをニュートラルにして横へ振ると、F782から投げられる。投げの振りからGPを受け付けるのは9F後で、ZLと同時に押したYを保持し、fsの前にYを押し直さない（押し直すとDiveになる）。Backflipは後ろへの速度が5で、壁との距離が足りずfsが成立しなかった。
+
+**ノコノコレースのゴール判定** [Game code 1.3.0]。`RaceManGoal::receiveMsg` は、Mario側のセンサーの中心とゴールの水平距離が「250u + センサーの半径」未満になると成立する。半径は [romfs 1.3.0] `InitSensor` の `Body` が50、`SquatBody` が40なので、**Roll中は290u、立ち姿勢（RCの投げの間を含む）は300u**。ゴールの直前にRCすると、Rollのままより10u手前で入れる。[実行log 1.3.0] Rollでは289.7uで成立、296.6uで不成立。[実測 1.0.0] RC中は296.9uで成立。成立の次のFに位置が進み、速度が0になる。立ち姿勢の300uは1.3.0の実走では未確認。
+
+
 ### 15.7 RF Jumpfire等
 
 Rocket Flower中はforward speedを保持しやすいが、あるtestではslope上を飛び越してJF成立しなかった。一般可否は未確定。「buffer jump + jumpfire」「perfect jumpfire」の完全条件も未整理。

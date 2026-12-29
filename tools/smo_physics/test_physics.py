@@ -424,6 +424,23 @@ class CloudTests(unittest.TestCase):
                     self.assertEqual(ACTIONS[int(rows[729][6])], "WallJump")
                     self.assertAlmostEqual(rows[729][4], -.95, delta=.001)
 
+    def test_cascade_goal(self):
+        """The second dive (F806), its Roll and the goal sensor (F911) of the 10.24 run, from the measured halt."""
+        import csv
+        from .course import Course
+
+        race = Course(EXAMPLES / "course_cascade_goal.json")
+        folder = EXAMPLES / "cloud_run"
+        with (folder / "goal912.csv").open() as source:
+            game = {int(r["frame"]): r for r in csv.DictReader(source)}
+        states, why = race.replay(race.pads(folder / "goal912.tsv"))
+        self.assertEqual(why, "ok")
+        self.assertEqual(race.frame+len(states), 912)
+        self.assertEqual([float(game[912][k]) for k in ("vx", "vy", "vz")], [0]*3)
+        for f, row in enumerate(states, race.frame+1):
+            for x, k in zip(row[:3], "xyz"):  # the lean and the exact facing at F805 were not recorded
+                self.assertAlmostEqual(x, float(game[f][k]), delta=3.1, msg=f"F{f}")
+
     def test_cloud_from_input(self):
         """Roll, Spinthrow, the cloud Cappy calls up, SJ, landing on it: Cascade, from F399 by input alone. The frame of the
         hit is the one before the measured appearance. Mario's lean at F399 was not recorded and is taken from the floor."""

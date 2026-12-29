@@ -165,6 +165,8 @@ T4（2026-12-28）では、`sample 4096 4 77` の全行がCPUと一致した（�
 
 [雲ルートのF765着地](../../research/kfr-cascade/cloud/README.md)は、`test_cloud_run` で静止したF298から接地までの467Fを照合する。次の入力で `dive landing on edge or slope` を返すため、[Sideflip](examples/cloud_run/platform765.tsv)・[Backflip](examples/cloud_run/platform765-backflip.tsv)の分岐はゲームで再生した。`test_cascade_platform_jumps` は両入力が着地まで共通であること、分岐の操作、[yuzuで記録した初速と上昇量](examples/cloud_run/platform765-jumps.csv)を検査する。
 
+[ゴールまでのコース設定](examples/course_cascade_goal.json)は、[10.24の走](examples/cloud_run/goal912.tsv)のDive直前（F805）の実測から始まり、着地・Roll・ゴール判定（水平290u）まで計算する。`test_cascade_goal` は停止がF912になることと、位置の差が3.1u以内であることを検査する。
+
 **2026-12-29の修正**（滝の国の雲ルートをyuzuで再生して見つけた。記録は [cloud_run](examples/cloud_run)、照合は `test_cloud_run`）:
 
 - 地上の帽子投げは16F目から走りと同じ移動制御になる（速度が顔の向きに揃い、横の成分は残らない）。この間だけ、曲がる強さ×20度、体が進行方向を軸に傾き、坂との当たりが変わる。姿勢を直接記録して一致を確認した。
