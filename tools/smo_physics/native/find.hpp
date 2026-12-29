@@ -15,6 +15,7 @@ struct Task {
     const Dial* dials;
     int frame, goals, count;
     int last = 1 << 30;  // a candidate ends here at the latest: how far does it get by then?
+    int first = 0;  // SMO_FIRST: the segments before this one stay as they are
 };
 struct Score {
     int frame = 0, stage = 0, reason = 0, capIssue = 0;
@@ -204,7 +205,8 @@ struct Experiment {
         random = (seed+1)*2654435761u | 1;
         for (int i = 0; i < 8; ++i) next();
         for (int i = 0; i < t.count; ++i) gene[i] = t.original[i];
-        for (int i = 0; i < changes; ++i) edited = 0, change(t,gene,0);
+        if (t.first < t.count)
+            for (int i = 0; i < changes; ++i) edited = 0, change(t,gene,t.first);
         at = t.count;
         begin(t,true);
     }
@@ -227,7 +229,7 @@ struct Experiment {
         // The chains of a group share the checkpoint, so that a warp plays the same part of the course.
         random = (group+1)*2654435761u | 1;
         for (int i = 0; i < 8; ++i) next();
-        at = rounds ? int(next()%t.count) : 0;
+        at = rounds && t.first < t.count ? t.first+int(next()%(t.count-t.first)) : t.count;
         random = seed*2654435761u | 1;
         for (int i = 0; i < 8; ++i) next();
         for (int i = 0; i < t.count; ++i) gene[i] = best[i] = base[i];

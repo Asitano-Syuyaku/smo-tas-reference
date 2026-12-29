@@ -95,13 +95,19 @@ int main(int argc, char** argv) {
     }
     const char* cutoff = std::getenv("SMO_LAST");
     const int last = cutoff ? std::atoi(cutoff) : 1 << 30;
+    int first = 0;
+    if (const char* from = std::getenv("SMO_FIRST")) {
+        const int earliest = std::atoi(from);
+        // The seed is the state after 'frame'. A run straddling the boundary stays intact.
+        for (int f = frame+1; first < size && f < earliest; ++first) f += original[first].duration;
+    }
     const auto build = [&](auto place) {
         const Part* parts = place(file.parts);
         const Physics physics{Shapes::make(false),Shapes::make(true),Shapes::cappy(),place(joints),n,place(prisms),
                               place(boxes),ground,int(file.offsets.size()),regions};
         const Arena arena{physics,{file.meshes(place),parts,file.counts[0]},place(cfg),place(data),
                           file.counts[1]>1 ? parts : nullptr,file.counts[1]};
-        return Task{arena,place(file.seeds),place(targets),place(original),place(pads),place(dials),frame,goals,size,last};
+        return Task{arena,place(file.seeds),place(targets),place(original),place(pads),place(dials),frame,goals,size,last,first};
     };
     std::vector<std::shared_ptr<void>> copies;
     const auto host = [&] {

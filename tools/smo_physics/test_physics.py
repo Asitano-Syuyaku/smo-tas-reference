@@ -353,26 +353,43 @@ class CloudTests(unittest.TestCase):
         self.assertEqual([rows["hit"][f]["cx"] for f in (118, 119, 121)], [rows["hit"][118]["cx"]]*3)
 
     def test_cloud_run(self):
-        """Whole runs from the start by input alone, against the game: cloud boost, landing, QT Roll, the slope and the
-        triple jump off the rock (F659 and F665), then the Shirane Bounce onto the ledge platform (F784). platform772: two Roll Cancels, Cappy called back between
-        them by a swing, and the Fake Shirane with a Triple Throw. button: a roll boosted with Y, and swings held for several frames."""
+        """From rest via the cloud and QT Roll to the rock, then Shirane Bounce (F784) or Triple Throw
+        Fake Shirane (F772, F766). The overhang run loses all upward speed on the wall kick.
+        The button run uses Y to boost a roll and holds swings for several frames."""
         import csv
         from .course import Course
 
         race = Course(EXAMPLES / "course_cascade_cloud_run.json")
-        for name, jump in (("rock659", 659), ("rock665", 665), ("platform784", 659), ("platform772", 664), ("button", None)):
+        for name, jump in (("rock659", 659), ("rock665", 665), ("platform784", 659), ("platform772", 664),
+                           ("platform766", 663), ("overhang", 664), ("button", None)):
             with self.subTest(name=name), (EXAMPLES / "cloud_run" / f"{name}.csv").open() as source:
                 game = {int(r["frame"]): [float(r[k]) for k in ("x", "y", "z", "vx", "vy", "vz")]
                         for r in csv.DictReader(source)}
                 lines = (EXAMPLES / "cloud_run" / f"{name}.tsv").read_text().splitlines()
-                states, why = race.replay([*window(lines, race.frame+1, max(game), 180)])
-                self.assertEqual(why, "ok")
+                # One more neutral input checks that the edge landing was detected on F766.
+                landing = name == "platform766"
+                states, why = race.replay([*window(lines, race.frame+1, 767 if landing else max(game), 180)])
+                self.assertEqual(why, "dive landing on edge or slope" if landing else "ok")
                 rows = dict(enumerate(states, race.frame+1))
+                tolerance = .001 if landing or name == "overhang" else .03
                 for f, measured in game.items():
                     for x, y in zip(rows[f][:6], measured):
-                        self.assertAlmostEqual(x, y, delta=.03, msg=f"F{f}")
+                        self.assertAlmostEqual(x, y, delta=tolerance, msg=f"F{f}")
                 if jump:
                     self.assertEqual(next(f for f in rows if f > 600 and ACTIONS[int(rows[f][6])] == "TJ"), jump)
+                if landing:
+                    self.assertEqual(list(game), list(range(299, 767)))
+                    self.assertEqual(max(rows), 766)
+                    self.assertEqual(rows[701][8], 3)  # Triple Throw
+                    for f, action in ((701, "CT"), (705, "CatchBounce"), (726, "WallSlide"),
+                                      (728, "WallJump"), (755, "Dive")):
+                        self.assertNotEqual(ACTIONS[int(rows[f-1][6])], action)
+                        self.assertEqual(ACTIONS[int(rows[f][6])], action)
+                    self.assertAlmostEqual(rows[728][4], 22.05, delta=.001)
+                elif name == "overhang":
+                    self.assertEqual(ACTIONS[int(rows[728][6])], "WallSlide")
+                    self.assertEqual(ACTIONS[int(rows[729][6])], "WallJump")
+                    self.assertAlmostEqual(rows[729][4], -.95, delta=.001)
 
     def test_cloud_from_input(self):
         """Roll, Spinthrow, the cloud Cappy calls up, SJ, landing on it: Cascade, from F399 by input alone. The frame of the

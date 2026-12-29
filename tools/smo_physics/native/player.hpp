@@ -732,6 +732,8 @@ struct Player {
         v = away * 8.6f;
         pose.m = toMatrix(facing(away, {0, 1, 0}));
         start(Action::WallJump);
+        // The kick can start with the previous slide frame still touching the overhang.
+        if (body.ceiling.depth >= 0) v.y = 0;
         lock = 25;
     }
 
@@ -864,7 +866,9 @@ struct Player {
         V3 vf = parallelize(f, v), vs = parallelize(side, v), rest = (v - vf) - vs;
         vf = verticalize(n, vf), vs = verticalize(n, vs), rest = verticalize(n, rest);
         vf = vf * .95f;
-        const float across = dot(onSlope(pad.control, n, nullptr), side);
+        // Apply the stick dead zone to the component across the slope-relative facing.
+        const float lateral = dot(onSlope(pad.control, n, nullptr), side);
+        const float across = std::copysign(most(0.f, std::fabs(lateral) - .1f) / .9f, lateral);
         if (std::fabs(across) < .001f) {
             vs = vs * .93f;
         } else {

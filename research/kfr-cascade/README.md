@@ -1,5 +1,7 @@
 # KFRCascade5 レース開始から fs 後の dss の足場まで
 
+**2026-12-29 の到達点**　[雲ルートでTTのfsを使う入力](../../tools/smo_physics/examples/cloud_run/platform766.tsv)を1.3.0のyuzuで2回再生し、**dssの足場にF766で着地**した。10.31（1.0.0）の換算F768より約2F早い。[実測468F](../../tools/smo_physics/examples/cloud_run/platform766.csv)では岩のTJがF663、壁がF726。着地の次のF767に `Wait`、無操作のままだとF772に縁から落ちる。[区間ごとの入力・比較と失敗例](cloud/README.md)。完走タイムは未確認。
+
 **2026-12-28 の到達点**　[共通モデル](../../tools/smo_physics/README.md)で静止状態のF298から計算し、[F772に足場に載る入力](results/find-772.tsv)をyuzuで確認した。[実測](results/find-772.csv)ではF772の状態表示は `Head`、F773に `RunH`。10.31の参考走（換算約F768）との差は約4F。完走タイムは未確認。
 
 **2026-12-21 時点の基準**　[air133（右 DT）](results/air133-rock666-tj668.tsv) と [ru10（右 UT）](results/dec21/ru10.tsv) は F524 に上段へ接触し、F527 に QT Roll、F668 に岩で TJ 上昇。10.31 の参考走と上昇 F は同じで、F667 の踏切は 230° 方向に 58.4 u 遅れる。[入力・速度・10.31 との差と失敗候補](results/dec21/README.md) と [実測の比較表](results/dec21/checkpoints.csv) を起点にする。この比較の終点は岩のTJ。
@@ -89,7 +91,7 @@ F775の走りと比べると、壁キック（F733）までは同じで、2投�
 
 | 調べたいこと | 読む資料 |
 |---|---|
-| 切り株手前の雲を使う回転投げ RC → TJ、岩のTJ F659・足場F784までの通し入力（10.31より足場で16F遅い） | [Cloud boost の試走データと区間モデル](cloud/README.md) |
+| 切り株手前の雲を使う回転投げ RC → TJ、岩のTJ F659、シラネで足場F784、TTのfsで足場F766 | [Cloud boost の試走データと区間モデル](cloud/README.md) |
 | 2 段＋Dive と 3 段＋QT の差、Jumpfire 位置、B 保持、岩の縁 | [10.31 の実測と進路比較](jumpfire-to-rock.md) |
 | 坂で速度を保つ振り、QT 初速、空中 133° で岩に乗る条件 | [連続振りと角度の探索](roll-grid.md) |
 | 右 UT の成立確認、F525 の QT が通しで遅くなる理由 | [12月21日の試走](results/dec21/README.md) |
