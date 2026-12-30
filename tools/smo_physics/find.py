@@ -15,7 +15,7 @@ from .sim import REASONS, control, joint_table
 
 
 def segments(text, first, last, longest):
-    """Split long runs for the native model. Line mode steers a whole hold together."""
+    """Split long runs for the native model. The line search may subdivide a landing."""
     rows, lead, tail = [], [], []
     n = 0
     for line in text.splitlines():
@@ -45,12 +45,12 @@ def segments(text, first, last, longest):
 
 
 def dial(row):
-    """Degrees and radius of ls(radius; degrees). Radius 0 is neutral, -1 anything else."""
+    """Degrees and radius of ls(radius; degrees). Radius 0 is neutral, -2 an absolute lsx pair."""
     stick = [v for v in row if v.lower().startswith('ls')]
     if not stick:
         return 0, 0
     if stick[0].lower().startswith('lsx'):
-        return 0, -1
+        return 0, -2
     values = [float(v) for v in stick[0][3:-1].split(';')]
     return values[-1], values[0] if len(values) == 2 else 1
 
@@ -104,13 +104,25 @@ def tsv(path, result):
     bounds, text = Path(str(path)+'.tsv').read_text().split('\n',1)
     lead, runs, tail = segments(text, *map(int, bounds.split()))
     rows = lead.copy()
-    words = result.split('|')[1].split()
-    if len(words) != len(runs):
-        raise ValueError('result has the wrong number of segments')
-    for word in words:
-        n, stick, keys, angle = map(int, word.split(','))
+    words = [tuple(map(int, word.split(','))) for word in result.split('|')[1].split()]
+    if any(len(part) not in (4, 6) for part in words):
+        raise ValueError('invalid search segment')
+    if len(words) != len(runs) or any(len(part) == 6 for part in words):
+        # Line and exact modes may split a prepared hold, but must preserve the order
+        # and total length of every recorded stick, including neutral inputs.
+        spans = [(stick, sum(part[0] for part in group))
+                 for stick, group in groupby(words, key=lambda part: part[1])]
+        if spans != [(i, n) for i, (n, _) in enumerate(runs)]:
+            raise ValueError('result does not cover the prepared segments')
+    for n, stick, keys, angle, *axes in words:
+        if n < 1 or not 0 <= stick < len(runs) or not 0 <= keys < len(runs) or not -1 <= angle < 3600:
+            raise ValueError('invalid search segment')
         fields = [v for v in runs[keys][1] if v and not v.lower().startswith('ls')]
-        if angle >= 0:
+        if axes:
+            if angle != -1 or any(abs(value) > 32767 for value in axes):
+                raise ValueError('invalid exact stick')
+            fields.append(f'lsx({axes[0]};{axes[1]})')
+        elif angle >= 0:
             radius = dial(runs[stick][1])[1]
             fields.append(f'ls({angle/10:g})' if radius in (0, 1) else f'ls({radius};{angle/10:g})')
         else:
@@ -180,11 +192,29 @@ def main():
         command.add_argument('--start', default='default')
         command.add_argument('--end', type=int)
         command.add_argument('--watch', type=Path)
+    exact = commands.add_parser('exact', help='enumerate every integer stick on a fixed-strength arc')
+    exact.add_argument('exe', type=Path)
+    exact.add_argument('scene', type=Path)
+    exact.add_argument('frame', type=int, help='first course frame to edit')
+    exact.add_argument('--through', type=int, help='hold the same stick through this frame (inclusive)')
+    exact.add_argument('--angles', nargs=2, type=float, default=(0, 360), metavar=('FROM','TO'),
+                       help='inclusive angles in degrees, crossing zero when FROM > TO (default: full circle)')
+    exact.add_argument('--radius', type=float, help='strength in (0,1], defaults to the recorded ls strength')
     args = parser.parse_args()
     if args.command in ('search', 'tsv') and not args.course and (args.watch or args.end or args.start != 'default'):
         parser.error('--watch, --start and --end require --clean-roll COURSE')
     if args.command == 'prepare':
         return prepare(args.course, args.source, args.scene, args.start, args.end, args.longest)
+    elif args.command == 'exact':
+        last = args.frame if args.through is None else args.through
+        command = [args.exe, args.scene, 'exact', str(args.frame), str(last), *map(str, args.angles)]
+        if args.radius is not None:
+            command.append(str(args.radius))
+        run = subprocess.run(command, stdout=subprocess.PIPE, text=True)
+        if run.returncode:
+            raise SystemExit(run.returncode)
+        print(tsv(args.scene, run.stdout.splitlines()[0]), end='')
+        return
     elif args.command == 'search':
         run = subprocess.run([args.exe, args.scene, 'search', str(args.chains), str(args.rounds), str(args.seed),
                               str(args.waves)],

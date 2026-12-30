@@ -10,7 +10,7 @@
 #include <string>
 #include <thread>
 #include "load.hpp"
-#include "find.hpp"
+#include "exact.hpp"
 
 using namespace smo;
 
@@ -36,6 +36,7 @@ __global__ void launch(Task t, const Segment* bases, int elites, Experiment* scr
     Segment* gene = best + count*t.count;
     if (fresh) {
         e.history = history;
+        e.steering.chain = i;
         if (active) e.steering.active = active+size_t(i)*t.count;
         if (sample) e.prepare(t,best,rounds,seed+i);
         else e.start(t,bases+(i/64%elites)*t.count,gene,best,rounds,seed+i,active ? i/64 : seed+i/64);
@@ -49,21 +50,61 @@ __global__ void launch(Task t, const Segment* bases, int elites, Experiment* scr
         out[i].skipped = e.skipped;
     }
 }
+
+__global__ void enumerate(Task t, Experiment* scratch, Segment* gene, ExactResult* out,
+                          int first, int end, int lanes, int count) {
+    const int i = blockIdx.x*blockDim.x + threadIdx.x;
+    if (i < lanes)
+        out[i] = exactLane(t,*new (scratch+i) Experiment,gene+size_t(i)*t.count,first,end,i,lanes,count);
+}
 #endif
+
+static ExactResult exactSearch(const Task& t, int first, int end, int count) {
+#ifdef __CUDACC__
+    const int lanes = std::min(count,4096);
+    std::vector<ExactResult> results(lanes);
+    auto* out = allocate<ExactResult>(lanes);
+    auto* gene = allocate<Segment>(size_t(lanes)*t.count);
+    auto* scratch = allocate<Experiment>(lanes);
+    enumerate<<<(lanes+63)/64,64>>>(t,scratch,gene,out,first,end,lanes,count);
+    require(cudaGetLastError());
+    require(cudaMemcpy(results.data(),out,lanes*sizeof(ExactResult),cudaMemcpyDeviceToHost));
+#else
+    const int lanes = std::min(count,4);
+    std::vector<ExactResult> results(lanes);
+    std::vector<std::thread> workers;
+    for (int i = 0; i < lanes; ++i) workers.emplace_back([&,i] {
+        auto e = std::make_unique<Experiment>();
+        std::vector<Segment> gene(t.count);
+        results[i] = exactLane(t,*e,gene.data(),first,end,i,lanes,count);
+    });
+    for (auto& worker : workers) worker.join();
+#endif
+    ExactResult best;
+    for (const auto& result : results) {
+        best.consider(result.score,result.index,result.distance);
+        best.supported += result.supported;
+        best.frames += result.frames;
+    }
+    return best;
+}
 
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const std::string mode = argv[2];
     const bool sample = mode == "sample", search = mode == "search" || sample, same = mode == "same", trace = mode == "trace";
-    if (!search && !same && !trace && mode != "check") return 2;
+    const bool exact = mode == "exact";
+    if (!search && !exact && !same && !trace && mode != "check") return 2;
+    // exact FIRST LAST ANGLE_FROM ANGLE_TO [RADIUS] (inclusive frame numbers)
+    if (exact && argc != 7 && argc != 8) return 2;
     // search CHAINS ROUNDS SEED [WAVES | SECONDSs [FILE]]; sample COUNT CHANGES SEED
     // FILE holds the best candidates after every wave.
     if (search && (argc < 6 || argc > (sample ? 6 : 8))) return 2;
-    const std::string length_ = argc >= 7 ? argv[6] : "1";
+    const std::string length_ = search && argc >= 7 ? argv[6] : "1";
     if (length_.empty()) return 2;
     const double limit = length_.back() == 's' ? std::atof(length_.c_str()) : 0;
     const int waves = limit > 0 ? 1 << 30 : std::atoi(length_.c_str());
-    const char* keep = argc == 8 ? argv[7] : nullptr;
+    const char* keep = search && argc == 8 ? argv[7] : nullptr;
     const int count = search ? std::atoi(argv[3]) : 1;
     const int rounds = search ? std::atoi(argv[4]) : 0;
     const unsigned seed = search ? unsigned(std::strtoul(argv[5],nullptr,10)) : 1;
@@ -96,23 +137,90 @@ int main(int argc, char** argv) {
     std::vector<Target> targets(goals);
     for (auto& g : targets) stream >> g.center.x >> g.center.y >> g.center.z >> g.radius >> g.horizontal
                                    >> g.height >> g.minimum >> g.grounded >> g.action >> g.capture;
-    std::vector<Segment> original(size);
-    std::vector<Controller> pads(size);
-    std::vector<Dial> dials(size);
+    // Map frame-level changes inside a hold back to the prepared segments.
+    const bool perFrame = (line && rounds) || exact;
+    std::vector<Segment> original;
+    std::vector<Controller> pads;
+    std::vector<Dial> dials;
+    std::vector<int> source;
     for (int i = 0; i < size; ++i) {
-        Controller& p = pads[i];
-        original[i] = {0,i,i,-1};
-        if (!(stream >> original[i].duration >> p.stick.x >> p.stick.z >> p.raw.x >> p.raw.z >> p.keys >> p.motion
-              >> dials[i].degrees >> dials[i].radius)
-            || original[i].duration < 1) return 2;
+        int duration;
+        Controller p;
+        Dial dial;
+        if (!(stream >> duration >> p.stick.x >> p.stick.z >> p.raw.x >> p.raw.z >> p.keys >> p.motion
+              >> dial.degrees >> dial.radius) || duration < 1) return 2;
+        const int unit = perFrame ? 1 : duration;
+        for (int f = 0; f < duration; f += unit) {
+            const int j = int(original.size());
+            original.push_back({unit,j,j,-1});
+            pads.push_back(p);
+            dials.push_back(dial);
+            source.push_back(i);
+        }
     }
+    size = int(original.size());
+    std::vector<Axes> cells;
+    const auto write = [&](std::FILE* file, const Score& score, const Segment* gene) {
+        std::fprintf(file,"%.9g |",score.cost);
+        for (int i = 0; i < size;) {
+            const Segment s = gene[i];
+            const bool raw = exact && s.stick >= size;
+            const int stick = source[raw ? i : s.stick], keys = source[s.buttons];
+            int duration = s.duration;
+            ++i;
+            while (perFrame && i < size && source[i] == stick &&
+                   (gene[i].stick >= size) == raw &&
+                   source[gene[i].buttons] == keys && gene[i].angle == s.angle)
+                duration += gene[i++].duration;
+            std::fprintf(file," %d,%d,%d,%d",duration,stick,keys,s.angle);
+            if (raw) {
+                const Axes a = cells[s.stick-size];
+                std::fprintf(file,",%d,%d",a.x,a.y);
+            }
+        }
+        std::fputc('\n',file);
+    };
     const char* cutoff = std::getenv("SMO_LAST");
     const int last = cutoff ? std::atoi(cutoff) : 1 << 30;
     int first = 0;
     if (const char* from = std::getenv("SMO_FIRST")) {
         const int earliest = std::atoi(from);
-        // The seed is the state after 'frame'. A run straddling the boundary stays intact.
+        // The seed is the state after 'frame'. Legacy keeps a run straddling the boundary intact.
         for (int f = frame+1; first < size && f < earliest; ++first) f += original[first].duration;
+    }
+    int begin = 0, end = 0;
+    if (exact) {
+        const auto number = [](const char* arg) {
+            char* tail;
+            const double x = std::strtod(arg,&tail);
+            return *arg && !*tail && std::isfinite(x) ? x : -1.;
+        };
+        const double a = number(argv[3]), b = number(argv[4]);
+        if (a <= frame || a-frame <= first || b < a || b-frame > size || b > last ||
+            a != std::floor(a) || b != std::floor(b)) {
+            std::fprintf(stderr,"exact: choose frames within F%d..F%d\n",frame+1+first,std::min(last,frame+size));
+            return 2;
+        }
+        begin = int(a)-frame-1;
+        end = int(b)-frame;
+        const double radius = argc == 8 ? number(argv[7]) : dials[begin].radius;
+        for (int i = begin; i < end; ++i) {
+            if (dials[i].radius == -1) {
+                std::fprintf(stderr,"exact: prepare with /absStick on or camera_yaw 180\n");
+                return 2;
+            }
+            if (argc != 8 && (radius <= 0 || dials[i].radius != radius)) {
+                std::fprintf(stderr,"exact: set --radius for neutral, lsx or mixed strengths\n");
+                return 2;
+            }
+        }
+        cells = arc(radius,number(argv[5]),number(argv[6]));
+        if (cells.empty()) {
+            std::fprintf(stderr,"exact: angles must be in [0,360] and radius in (0,1]\n");
+            return 2;
+        }
+        pads.reserve(size+cells.size());
+        for (const auto [x,y] : cells) pads.push_back({stick(x,y),{x/32767.f,y/32767.f},0,0});
     }
     const auto build = [&](auto place) {
         const Part* parts = place(file.parts);
@@ -171,11 +279,7 @@ int main(int argc, char** argv) {
         const std::string name = std::string(keep)+".tmp";
         std::FILE* file = std::fopen(name.c_str(),"w");
         if (!file) return;
-        for (const auto& e : elites) {
-            std::fprintf(file,"%.9g |",e.score.cost);
-            for (const auto& s : e.gene) std::fprintf(file," %d,%d,%d,%d",s.duration,s.stick,s.buttons,s.angle);
-            std::fputc('\n',file);
-        }
+        for (const auto& e : elites) write(file,e.score,e.gene.data());
         if (!std::fclose(file)) std::rename(name.c_str(),keep);
     };
     int length = 0;
@@ -183,13 +287,16 @@ int main(int argc, char** argv) {
     std::vector<Score> history(same ? length : 0);
     const auto start = std::chrono::steady_clock::now();
 #ifdef __CUDACC__
-    if (same || search) {
-        const auto gpu = build([](const auto& v) {
+    const auto device = [&] {
+        return build([](const auto& v) {
             using T = typename std::decay_t<decltype(v)>::value_type;
             auto* p = allocate<T>(v.size());
             require(cudaMemcpy(p,v.data(),v.size()*sizeof(T),cudaMemcpyHostToDevice));
             return p;
         });
+    };
+    if (same || search) {
+        const auto gpu = device();
         auto* active = line && rounds ? allocate<uint8_t>(result.size()) : nullptr;
         auto* d = allocate<Output>(count);
         auto* g = allocate<Segment>(2*result.size());
@@ -215,7 +322,26 @@ int main(int argc, char** argv) {
 #else
     if (same) { std::fprintf(stderr,"same requires CUDA\n"); return 2; }
 #endif
-    {
+    if (exact) {
+#ifdef __CUDACC__
+        const auto best = exactSearch(device(),begin,end,int(cells.size()));
+#else
+        const auto best = exactSearch(t,begin,end,int(cells.size()));
+#endif
+        std::fprintf(stderr,"exact F%d..F%d: %d/%zu supported\n",frame+begin+1,frame+end,best.supported,cells.size());
+        if (best.index < 0) {
+            std::fprintf(stderr,"exact: %s\n",best.frames ? "no supported candidate" : "input not reached");
+            if (best.score.reason)
+                std::fprintf(stderr,"unsupported F%d (reason %d)\n",best.score.frame+1,best.score.reason);
+            return 1;
+        }
+        const auto [x,y] = cells[best.index];
+        std::fprintf(stderr,"best lsx(%d;%d)\n",x,y);
+        result = original;
+        for (int i = begin; i < end; ++i) result[i].stick = size+best.index;
+        out[0].score = best.score;
+        out[0].frames = best.frames;
+    } else {
         for (int wave = 0; more(wave); ++wave) {
         std::vector<std::thread> threads;
         const unsigned first = seed+unsigned(wave)*count;
@@ -238,6 +364,7 @@ int main(int argc, char** argv) {
             for (int group = 0; group < count; group += 64) {
                 const int n = std::min(count-group,64);
                 for (int i = group+k*n/workers; i < group+(k+1)*n/workers; ++i) {
+                    e->steering.chain = i;
                     out[i].score = sample ? e->sample(t,gene.data(),rounds,first+i)
                                           : e->search(t,bases.data()+size_t(i/64%starts)*size,gene.data(),result.data()+size_t(i)*size,
                                                       rounds,first+i,line ? i/64 : first+i/64,trace);
@@ -304,15 +431,10 @@ int main(int argc, char** argv) {
         std::fprintf(stderr,"CPU/GPU match %d frames\n",s.frame-frame);
     }
     if (s.reason) return 1;
-    const auto print = [&](const Score& score, const Segment* g) {
-        std::printf("%.9g |",score.cost);
-        for (int i = 0; i < size; ++i) std::printf(" %d,%d,%d,%d",g[i].duration,g[i].stick,g[i].buttons,g[i].angle);
-        std::puts("");
-    };
-    print(s,gene);
+    write(stdout,s,gene);
     int bad = 0;
     for (size_t i = 1; i < elites.size(); ++i) {
-        if (matches(elites[i].score,elites[i].gene.data())) print(elites[i].score,elites[i].gene.data());
+        if (matches(elites[i].score,elites[i].gene.data())) write(stdout,elites[i].score,elites[i].gene.data());
         else ++bad;
     }
     if (bad) std::fprintf(stderr,"%d of the other candidates differ on the CPU\n",bad);

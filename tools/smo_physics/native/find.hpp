@@ -1,4 +1,6 @@
 #pragma once
+#include <cstdio>
+#include <initializer_list>
 #include "arena.hpp"
 #ifndef __CUDACC__
 #include <cstring>
@@ -8,7 +10,7 @@
 namespace smo {
 /// A run of equal inputs: the stick and the buttons of two recorded pads. angle: tenths of a degree, -1 as recorded.
 struct Segment { int duration, stick, buttons, angle; };
-/// TSV ls(radius; degrees) of a recorded pad. radius 0: neutral, -1: not an absolute direction.
+/// TSV ls(radius; degrees) of a recorded pad. radius 0: neutral, -1: camera-relative, -2: absolute lsx.
 // Avoid rounding across an integer axis boundary before writing the TSV.
 struct Dial { float degrees; double radius; };
 struct Task {
@@ -92,9 +94,10 @@ struct Progress {
     }
 };
 
-// One byte per input segment. Bit 0 describes the accepted path, bit 1
-// the current trial. A steering edit can span several button changes.
+// Each flag has two bits: accepted, then trial. Rejected trials never
+// move the windows used to steer the next candidate.
 struct Steering {
+    enum { useful = 1, landing = 4, setup = 16, accepted = useful | landing | setup };
     uint8_t* active = nullptr;
     uint32_t lane = 0;
     int start = 0, lo = 0, hi = 0, was = -1;
@@ -108,7 +111,7 @@ struct Steering {
         return candidate.cost < current.cost || (candidate.cost == current.cost && smoother);
     }
     SMO_HD void accept(int last, int count) {
-        if (active) for (int j = start; j <= last && j < count; ++j) active[j] >>= 1;
+        if (active) for (int j = start; j <= last && j < count; ++j) active[j] = (active[j] >> 1) & accepted;
     }
     SMO_HD void undo(Segment* gene) const {
         for (int j = lo; j < hi; ++j) gene[j].angle = was;
@@ -130,23 +133,90 @@ struct Steering {
         const int d = a < b ? b-a : a-b;
         return d <= circle/2 ? d : circle-d;
     }
+    // The native line search addresses individual frames. A contact is learned
+    // from the replay, not from a fixed input schedule. Read the lookahead from
+    // accepted flags only, including across a cached restart point.
+    static constexpr int lead = 4, coarse = 8, focusRounds = 20, cycle = 30;
+    int chain = 0;
+    int focus = -1, stop = 0, phase = 0, center = 0;
+    SMO_HD int zone(int j, int limit) const {
+        if (!(active[j] & useful)) return 0;
+        if (active[j] & setup) return 2;
+        for (int i = j; i < limit && i <= j+lead; ++i)
+            if (active[i] & (landing | setup)) return 1;
+        return 0;
+    }
+    SMO_HD bool steerable(const Task& t, int i) const {
+        return t.dials[i].radius > 0 && (t.pads[i].stick.x || t.pads[i].stick.z);
+    }
+    SMO_HD bool begins(const Task& t, const Segment* gene, int i, int first, int limit) const {
+        return i == first || !same(t,i-1,i) || t.dials[i-1].radius != t.dials[i].radius ||
+               gene[i-1].angle != gene[i].angle || zone(i-1,limit) != zone(i,limit);
+    }
+    // Alternate between the approach and the actual crouch/roll. With few
+    // chains, still visit both kinds on successive sweeps.
+    SMO_HD void select(const Task& t, const Segment* gene, int first, int limit, int block) {
+        focus = -1;
+        int counts[3]{};
+        for (int i = first; i < limit; ++i) {
+            if (!steerable(t,i)) continue;
+            const int z = zone(i,limit);
+            if (z && begins(t,gene,i,first,limit)) ++counts[z];
+        }
+        int z = ((chain/2+block)&1) ? 1 : 2;
+        if (!counts[z]) z = 3-z;
+        if (!counts[z]) return;
+        const uint32_t order = lane/(counts[1] && counts[2] ? 4 : 2)+block;
+        int pick = order%counts[z];
+        // Vary the grid origin for chains revisiting the same hold.
+        phase = int((order/counts[z]*137u)%450);
+        for (int i = first; i < limit; ++i) {
+            if (!steerable(t,i) || zone(i,limit) != z || !begins(t,gene,i,first,limit)) continue;
+            if (pick--) continue;
+            focus = i;
+            stop = i+1;
+            while (stop < limit && !begins(t,gene,stop,first,limit)) ++stop;
+            return;
+        }
+    }
+    // Probe the circle in opposite pairs, then center each finer pair on
+    // the best direction accepted so far. Only a strict cost gain may
+    // introduce a sharp turn. The rest of the held stick stays untouched.
+    SMO_HD int sweep(const Task& t, Segment* gene, int limit, int slot) {
+        if (focus < 0 || stop > limit) return t.count;
+        int a;
+        if (slot < coarse) {
+            constexpr int sector[] = {0,4,2,6,1,5,3,7};
+            a = phase + sector[slot]*450;
+        } else {
+            constexpr int delta[] = {150,50,17,6,2,1};
+            if (!(slot&1)) center = (heading(t,gene,focus)+step/2)/step;
+            const int by = delta[(slot-coarse)/2];
+            a = (center + ((slot&1) ? by : -by) + 3600)%3600;
+        }
+        if (heading(t,gene,focus) == a*step) return t.count;
+        lo = focus, hi = stop, was = gene[lo].angle;
+        for (int k = lo; k < hi; ++k) gene[k].angle = a;
+        return lo;
+    }
     SMO_HD bool turn(const Task& t, Segment* gene, int j, int limit, int by) {
         const Dial d = t.dials[j];
-        if (d.radius <= 0 || (j && same(t,j-1,j)) || (!t.pads[j].stick.x && !t.pads[j].stick.z)) return false;
+        if (!steerable(t,j) || (j && same(t,j-1,j))) return false;
         int end = j;
-        bool useful = false;
+        bool reached = false;
         do {
             // Never split a hold, even where prepare split the TSV or a button changed.
             if (t.dials[end].radius != d.radius || gene[end].angle != gene[j].angle) return false;
-            if (end < limit && (active[end] & 1)) useful = true;
+            if (end < limit && (active[end] & useful)) reached = true;
         } while (++end < t.count && same(t,j,end));
-        if (!useful) return false;
+        if (!reached) return false;
 
         // Each offset is relative to the recorded direction, including across waves.
         const int base = original(d.degrees);
         const int angle = ((base+(by < 0 ? step-1 : 0))/step + by + 3600)%3600;
         const int old = heading(t,gene,j), proposed = angle*step;
-        if (proposed == old) return false;
+        // Do not snap a previously improved entry back to the seed line.
+        if (proposed == old || bend(old,base) > 30*step) return false;
         bool merged = false;
         int before = 0, after = 0;
         for (int side = 0; side < 2; ++side) {
@@ -170,6 +240,29 @@ struct Steering {
 // Only the CPU keeps multiple restart points. On the GPU, starting all threads in
 // a warp at the same segment is more important than skipping a few more steps.
 #ifndef __CUDACC__
+// Compare safe checkpoints at the same frame before an identical suffix.
+// A changed stick can survive in the 70-frame spin history even when all
+// movement agrees. Sim reads only the timer after update(). Check it on
+// every raw pad until the histories agree again. Never accept a hash alone.
+inline bool sameTail(const Progress& state, const Progress& saved, const Task& t,
+                     const Segment* gene, int i) {
+    if (saved.score.hash != state.score.hash) return false;
+    if (!std::memcmp(&saved,&state,sizeof(Progress))) return true;
+    Progress copy = state;
+    copy.live.sim.spin = saved.live.sim.spin;
+    if (std::memcmp(&saved,&copy,sizeof(Progress))) return false;
+    SpinInput a = state.live.sim.spin, b = saved.live.sim.spin;
+    for (int j = i; j < t.count && j < i+70; ++j) {
+        const V2 raw = controller(t,gene[j]).raw;
+        for (int k = 0; k < gene[j].duration; ++k) {
+            a.update(raw);
+            b.update(raw);
+            if (a.timer != b.timer) return false;
+        }
+    }
+    return !std::memcmp(&a,&b,sizeof(SpinInput));
+}
+
 struct Prefixes {
     // A rejected proposal leaves the initial and accepted paths intact.
     static constexpr int capacity = 32;
@@ -178,6 +271,12 @@ struct Prefixes {
     int side[capacity]{};
     int stride, kept, shared, used, next;
     bool original;
+    int unchanged;  // first segment past this trial's last edit
+    bool rejoined(int i, const Progress& state, const Task& t, const Segment* gene) const {
+        if (i < unchanged || i < next || used >= kept) return false;
+        const Point& previous = slots[used][side[used]];
+        return previous.index == i && sameTail(state,previous.state,t,gene,i);
+    }
 
     // Within one worker and wave the same group always has the same base and
     // restart index. Its initial replay and eligibility mask are immutable.
@@ -294,20 +393,40 @@ struct Experiment {
             }
             const Segment s = gene[segment];
 #ifndef __CUDACC__
-            if (prefixes) prefixes->record(segment,state);
+            if (prefixes) {
+                // Accepting a smoother tie would require fresh flags and checkpoints.
+                if (!first && steering.active && !steering.smoother && prefixes->rejoined(segment,state,t,gene)) {
+                    state.score = current;
+                    return true;
+                }
+                prefixes->record(segment,state);
+            }
 #endif
             if (steering.active) {
                 if (first || segment > currentEnd) steering.active[segment] = 0;
-                else steering.active[segment] &= 1;
+                else steering.active[segment] &= Steering::accepted;
             }
             pad = controller(t,s);
             left = s.duration;
         }
         ++frames;
-        const bool air = steering.active && Steering::inAir(state.live.sim);
+        const Sim& sim = state.live.sim;
+        const bool air = steering.active && Steering::inAir(sim);
+        const Action previous = sim.m.action;
+        const bool grounded = sim.m.body.ground.depth >= 0;
+        const bool crouch = steering.active && grounded && (previous == Action::Run || previous == Action::Still) &&
+                            (pad.keys & Controller::Squat) && !sim.ducked;
         bool ended = !state.live.step(t.arena,pad,solver,capSolver);
-        // A search preference only. All raw pads still reach spin, camera and cap physics.
-        if (steering.active && (!air || ended || !Steering::inAir(state.live.sim))) steering.active[segment] |= 2;
+        if (steering.active) {
+            // Keep the actual pad in the spin history, even on airborne Roll frames.
+            int flags = (!air || ended || !Steering::inAir(sim)) ? Steering::useful : 0;
+            if (!ended && previous != Action::Roll && sim.m.action != Action::Roll &&
+                sim.m.body.ground.depth >= 0 && (!grounded || (previous != Action::Run && sim.m.action == Action::Run)))
+                flags |= Steering::landing;
+            if (crouch || (!ended && sim.m.action == Action::Roll && (previous == Action::Run || previous == Action::Still)))
+                flags |= Steering::setup;
+            steering.active[segment] |= flags << 1;
+        }
         if (ended) {
             state.score.reason = state.live.sim.reason;
             state.score.cost = 1.e20f;
@@ -429,6 +548,15 @@ struct Experiment {
         const int kind = (lane/32 + pair)%5;
         steering.lo = steering.hi = 0;
         steering.smoother = false;
+        // Half of the chains spend the first 20 of each 30 trials on
+        // one entry. The others keep exploring the full route.
+        if (!(steering.chain & 1)) {
+            const int slot = round%Steering::cycle;
+            if (!slot) steering.select(t,gene,at,limit,round/Steering::cycle);
+            if (steering.stop > limit) steering.focus = -1;
+            if (slot < Steering::focusRounds && steering.focus >= 0)
+                return steering.sweep(t,gene,limit,slot);
+        }
         for (int i = 0, j = at+int(order%n); i < n; ++i, j = j+1 == limit ? at : j+1) {
             if (kind != 4) {
                 if (steering.turn(t,gene,j,limit,steps[kind]*sign)) return j;
@@ -490,7 +618,8 @@ struct Experiment {
             steering.lane = seed;
             steering.start = 0;
             const int band = ((group&1)<<2) | (group&2) | ((group&4)>>2);
-            at = t.first+int(band*uint64_t(t.count-t.first)/8);
+            const int end = t.last-t.frame < t.count ? t.last-t.frame : t.count;
+            at = end > t.first ? t.first+int(band*uint64_t(end-t.first)/8) : t.count;
         } else {
             random = (group+1)*2654435761u | 1;
             for (int i = 0; i < 8; ++i) next();
@@ -559,7 +688,11 @@ struct Experiment {
         else {
             begin(t,false);
 #ifndef __CUDACC__
-            if (prefixes) prefixes->resume(changed,segment,state);
+            if (prefixes) {
+                // A button edit may move an edge between two segments.
+                prefixes->unchanged = steering.hi > changed ? steering.hi : changed+2;
+                prefixes->resume(changed,segment,state);
+            }
 #endif
             steering.start = segment;
         }

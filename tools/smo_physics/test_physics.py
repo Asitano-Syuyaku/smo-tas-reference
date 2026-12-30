@@ -35,6 +35,30 @@ class SearchInputTests(unittest.TestCase):
             pad, = window(text.splitlines(), 1, 1)
             self.assertEqual(pad.raw, complex(3683, 1671) / 32767)
 
+    def test_exact_split_and_integer_coordinates(self):
+        from tempfile import TemporaryDirectory
+        from .find import dial, tsv
+        with TemporaryDirectory() as folder:
+            scene = Path(folder) / 'map'
+            scene.with_suffix('.tsv').write_text(
+                "1 7 8\n/absStick on\n1\ta\n4\tzl\tls(270)\n2\ty\tls(90)\n2\tb")
+            result = '0 | 2,0,0,-1 2,0,0,-1,-22470,-23849 1,1,1,-1,-22470,-23849 1,1,1,-1'
+            text = tsv(scene, result)
+            pads = list(window(text.splitlines(), 1, 9))
+            self.assertEqual([pad.buttons for pad in pads], [1]+[16]*4+[8]*2+[2]*2)
+            self.assertEqual([pad.raw for pad in pads],
+                             [0j, -1j, -1j]+[complex(-22470, -23849)/32767]*3+[1j, 0j, 0j])
+            self.assertEqual(dial(['lsx(-22470;-23849)']), (0, -2))
+            normal = tsv(scene, '0 | 3,0,0,-1 1,0,0,17 2,1,1,-1')
+            self.assertEqual(next(window(normal.splitlines(), 5, 5)).raw,
+                             next(window(['/absStick on', '1\tls(1.7)'], 1, 1)).raw)
+            # Legacy edits can change the timeline length.
+            self.assertIn('3\tzl', tsv(scene, '0 | 3,0,0,-1 2,1,1,-1'))
+            for invalid in ('3,0,0,-1,1,2', '4,0,0,0,1,2', '4,0,0,-1,1', '4,0,0,-1,32768,0',
+                            '1,0,0,-1 2,0,0,1', '3,0,0,-1 1,1,1,-1', '4,0,2,-1'):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    tsv(scene, f'0 | {invalid} 2,1,1,-1')
+
 
 class GoalTests(unittest.TestCase):
     def test_roll_sensor(self):
