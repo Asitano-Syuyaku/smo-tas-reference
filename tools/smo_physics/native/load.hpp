@@ -4,9 +4,17 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <thread>
 #include <unordered_map>
 #include <vector>
+#if defined(__unix__) || defined(__APPLE__)
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include "batch.hpp"
 
@@ -58,18 +66,83 @@ struct SceneFile {
     bool tooLarge = false;
 
     explicit SceneFile(const char* path) {
+        const Entry* rawItems = nullptr;
+        size_t rawItemCount = 0;
+#if defined(__unix__) || defined(__APPLE__)
+        const int fd = ::open(path, O_RDONLY);
+        struct stat st{};
+        if (fd < 0 || ::fstat(fd, &st) != 0) std::exit(1);
+        const size_t fileLen = size_t(st.st_size);
+        const uint8_t* mapped = fileLen ? static_cast<const uint8_t*>(::mmap(nullptr, fileLen, PROT_READ, MAP_PRIVATE, fd, 0)) : nullptr;
+        if (fileLen && mapped == MAP_FAILED) { ::close(fd); std::exit(1); }
+        size_t pos = 0;
+        const auto copyVec = [&](auto& v) {
+            using T = typename std::decay_t<decltype(v)>::value_type;
+            uint64_t n = 0;
+            uint32_t size = 0;
+            if (pos + 12 > fileLen) std::exit(1);
+            std::memcpy(&n, mapped + pos, 8);
+            std::memcpy(&size, mapped + pos + 8, 4);
+            pos += 12;
+            if (size != sizeof(T)) {
+                std::fprintf(stderr, "bad scene: element size %u, expected %zu\n", size, sizeof(T));
+                std::exit(1);
+            }
+            const size_t bytes = size_t(n) * sizeof(T);
+            if (pos + bytes > fileLen) std::exit(1);
+            v.resize(size_t(n));
+            if (bytes) std::memcpy(v.data(), mapped + pos, bytes);
+            pos += bytes;
+        };
+        const auto viewItems = [&]() {
+            uint64_t n = 0;
+            uint32_t size = 0;
+            if (pos + 12 > fileLen) std::exit(1);
+            std::memcpy(&n, mapped + pos, 8);
+            std::memcpy(&size, mapped + pos + 8, 4);
+            pos += 12;
+            if (size != sizeof(Entry)) {
+                std::fprintf(stderr, "bad scene: element size %u, expected %zu\n", size, sizeof(Entry));
+                std::exit(1);
+            }
+            const size_t bytes = size_t(n) * sizeof(Entry);
+            if (pos + bytes > fileLen) std::exit(1);
+            rawItems = reinterpret_cast<const Entry*>(mapped + pos);
+            rawItemCount = size_t(n);
+            pos += bytes;
+        };
+        copyVec(records), copyVec(prisms), copyVec(grids), copyVec(starts), viewItems(), copyVec(leaves);
+        copyVec(parts), copyVec(seeds), copyVec(offsets), copyVec(sticks), copyVec(counts);
+#else
         std::ifstream in(path, std::ios::binary);
         read(in, records), read(in, prisms), read(in, grids), read(in, starts), read(in, items), read(in, leaves);
         read(in, parts), read(in, seeds), read(in, offsets), read(in, sticks), read(in, counts);
+        rawItems = items.data();
+        rawItemCount = items.size();
+#endif
         // The prepared lists allow for rounding by fixed margins, which hold for the size of a stage.
         const auto large = [](V3 v) { return !(std::fabs(v.x) < 262144 && std::fabs(v.y) < 262144 && std::fabs(v.z) < 262144); };
         for (const auto& p : prisms) if (large(p.vertex[0]) || large(p.vertex[1]) || large(p.vertex[2])) tooLarge = true;
         for (const auto& g : grids) if (large(g.origin)) tooLarge = true;
-        if (tooLarge) { std::fprintf(stderr, "coordinates beyond 262144 are not supported\n"); std::exit(2); }
+        if (tooLarge) {
+#if defined(__unix__) || defined(__APPLE__)
+            if (mapped) ::munmap(const_cast<uint8_t*>(mapped), fileLen);
+            ::close(fd);
+#endif
+            std::fprintf(stderr, "coordinates beyond 262144 are not supported\n");
+            std::exit(2);
+        }
         buildHotAndLeaves();
-        buildRuns();
+        std::thread bvhThread([this] { buildCapBvhs(); });
+        buildRuns(rawItems, rawItemCount);
+#if defined(__unix__) || defined(__APPLE__)
+        if (mapped) ::munmap(const_cast<uint8_t*>(mapped), fileLen);
+        ::close(fd);
+#else
+        std::vector<Entry>().swap(items);
+#endif
         buildInnerRuns();
-        buildCapBvhs();
+        bvhThread.join();
     }
     template <class Place> const Mesh* meshes(Place&& place) const {
         const Prism* p = place(prisms);
@@ -121,52 +194,37 @@ struct SceneFile {
 private:
     void buildHotAndLeaves() {
         hotPrisms.resize(prisms.size());
-        for (size_t i = 0; i < prisms.size(); ++i) {
-            const Prism& t = prisms[i];
-            hotPrisms[i] = {t.base, t.n, t.e1, t.e2, t.e3, t.height};
-        }
+        for (size_t i = 0; i < prisms.size(); ++i)
+            hotPrisms[i] = PrismHot::from(prisms[i]);
         leafBoxes.resize(leaves.size());
         for (size_t i = 0; i < leaves.size(); ++i)
             leafBoxes[i] = {leaves[i].lo, leaves[i].hi};
     }
 
-    void buildRuns() {
+    void buildRuns(const Entry* rawItems, size_t rawItemCount) {
         gridMeta.resize(grids.size());
         runStarts.reserve(starts.size());
-        runs.reserve(items.size() / 4 + 64);
+        runs.reserve(rawItemCount / 4 + 64);
         leafPool16.reserve(1 << 20);
         struct Slot { uint64_t hash; uint32_t pack; };
-        std::vector<Slot> table;
-        for (size_t g = 0; g < grids.size(); ++g) {
-            const GridRecord& gr = grids[g];
-            const uint32_t ncells = gr.size[0] ? uint32_t(gr.size[0]) * gr.size[1] * gr.size[2] : 1;
-            const uint32_t nleaves = (g + 1 < grids.size() ? grids[g + 1].leaves : uint32_t(leaves.size())) - gr.leaves;
-            const Entry* gItems = items.data() + gr.items;
-            const uint32_t* gStarts = starts.data() + gr.start;
-            const bool wide = nleaves > 65536u;
+        const unsigned hw = std::min(std::max(1u, std::thread::hardware_concurrency()), 8u);
 
-            GridMeta& gm = gridMeta[g];
-            gm.startOff = uint32_t(runStarts.size());
-            gm.runOff = uint32_t(runs.size());
-            gm.spanOff = uint32_t(overflowSpans.size());
-            gm.poolOff = uint32_t(wide ? leafPool32.size() : leafPool16.size());
-            gm.widePool = wide;
-            const Leaf* gLeaves = leaves.data() + gr.leaves;
-            gm.singleOrigin = nleaves > 0;
-            if (nleaves > 0) {
-                gm.leafOrigin = gLeaves[0].origin;
-                for (uint32_t li = 1; li < nleaves; ++li) {
-                    const V3 o = gLeaves[li].origin;
-                    if (o.x != gm.leafOrigin.x || o.y != gm.leafOrigin.y || o.z != gm.leafOrigin.z) {
-                        gm.singleOrigin = false;
-                        break;
-                    }
-                }
-            }
-            gm.uniformRunOrigins = true;
+        struct ChunkOut {
+            std::vector<uint32_t> runStarts;
+            std::vector<Run> runs;
+            std::vector<LeafSpan> overflowSpans;
+            std::vector<uint16_t> leafPool16;
+            std::vector<uint32_t> leafPool32;
+            bool uniformRunOrigins = true;
+        };
 
+        const auto processRange = [](uint32_t c0, uint32_t c1, const Entry* gItems, const uint32_t* gStarts,
+                                     const Leaf* gLeaves, bool wide, bool singleOrigin, ChunkOut& out) {
+            out.runStarts.reserve(c1 - c0);
+            const uint32_t approxItems = c1 > c0 ? gStarts[c1] - gStarts[c0] : 0;
+            out.runs.reserve(approxItems / 4 + 64);
             size_t cap = 2048;
-            table.assign(cap, {0, 0xffffffffu});
+            std::vector<Slot> table(cap, {0, 0xffffffffu});
             size_t used = 0;
             const auto rehash = [&]() {
                 std::vector<Slot> next(cap * 2, {0, 0xffffffffu});
@@ -181,8 +239,8 @@ private:
                 cap = table.size();
             };
 
-            for (uint32_t c = 0; c < ncells; ++c) {
-                runStarts.push_back(uint32_t(runs.size()) - gm.runOff);
+            for (uint32_t c = c0; c < c1; ++c) {
+                out.runStarts.push_back(uint32_t(out.runs.size()));
                 const uint32_t s0 = gStarts[c], s1 = gStarts[c + 1];
                 for (uint32_t k = s0; k < s1;) {
                     const uint32_t prism = gItems[k].prism;
@@ -206,18 +264,18 @@ private:
                                 const uint32_t cand = table[pos].pack;
                                 uint32_t cLen = cand >> 25, cFirst = cand & 0x01ffffffu;
                                 if (cLen == 0) {
-                                    const LeafSpan sp = overflowSpans[gm.spanOff + cFirst];
+                                    const LeafSpan sp = out.overflowSpans[cFirst];
                                     cFirst = sp.first;
                                     cLen = sp.count;
                                 }
                                 if (cLen == len) {
                                     bool eq = true;
                                     if (!wide) {
-                                        const uint16_t* pl = leafPool16.data() + gm.poolOff + cFirst;
+                                        const uint16_t* pl = out.leafPool16.data() + cFirst;
                                         for (uint32_t j = 0; j < len; ++j)
                                             if (uint32_t(pl[j]) != gItems[k + j].leaf) { eq = false; break; }
                                     } else {
-                                        const uint32_t* pl = leafPool32.data() + gm.poolOff + cFirst;
+                                        const uint32_t* pl = out.leafPool32.data() + cFirst;
                                         for (uint32_t j = 0; j < len; ++j)
                                             if (pl[j] != gItems[k + j].leaf) { eq = false; break; }
                                     }
@@ -231,40 +289,122 @@ private:
                             pos = (pos + 1) & mask;
                         }
                         if (!found) {
-                            const uint32_t first = uint32_t((wide ? leafPool32.size() : leafPool16.size()) - gm.poolOff);
+                            const uint32_t first = uint32_t(wide ? out.leafPool32.size() : out.leafPool16.size());
                             const V3 o0 = gLeaves[gItems[k].leaf].origin;
                             if (!wide) {
                                 for (uint32_t j = k; j < next; ++j) {
                                     const uint32_t lf = gItems[j].leaf;
-                                    leafPool16.push_back(uint16_t(lf));
-                                    if (!gm.singleOrigin && gm.uniformRunOrigins) {
+                                    out.leafPool16.push_back(uint16_t(lf));
+                                    if (!singleOrigin && out.uniformRunOrigins) {
                                         const V3 oj = gLeaves[lf].origin;
-                                        if (oj.x != o0.x || oj.y != o0.y || oj.z != o0.z) gm.uniformRunOrigins = false;
+                                        if (oj.x != o0.x || oj.y != o0.y || oj.z != o0.z) out.uniformRunOrigins = false;
                                     }
                                 }
                             } else {
                                 for (uint32_t j = k; j < next; ++j) {
                                     const uint32_t lf = gItems[j].leaf;
-                                    leafPool32.push_back(lf);
-                                    if (!gm.singleOrigin && gm.uniformRunOrigins) {
+                                    out.leafPool32.push_back(lf);
+                                    if (!singleOrigin && out.uniformRunOrigins) {
                                         const V3 oj = gLeaves[lf].origin;
-                                        if (oj.x != o0.x || oj.y != o0.y || oj.z != o0.z) gm.uniformRunOrigins = false;
+                                        if (oj.x != o0.x || oj.y != o0.y || oj.z != o0.z) out.uniformRunOrigins = false;
                                     }
                                 }
                             }
                             if (len >= 2 && len <= 126 && first < 0x02000000u) {
                                 pack = (len << 25) | first;
                             } else {
-                                const uint32_t ovIdx = uint32_t(overflowSpans.size()) - gm.spanOff;
-                                overflowSpans.push_back({first, len});
-                                pack = ovIdx;  // top 7 bits == 0 => overflowSpans[ovIdx]
+                                const uint32_t ovIdx = uint32_t(out.overflowSpans.size());
+                                out.overflowSpans.push_back({first, len});
+                                pack = ovIdx;
                             }
                             table[pos] = {h, pack};
                             ++used;
                         }
                     }
-                    runs.push_back({prism, pack});
+                    out.runs.push_back({prism, pack});
                     k = next;
+                }
+            }
+        };
+
+        for (size_t g = 0; g < grids.size(); ++g) {
+            const GridRecord& gr = grids[g];
+            const uint32_t ncells = gr.size[0] ? uint32_t(gr.size[0]) * gr.size[1] * gr.size[2] : 1;
+            const uint32_t nleaves = (g + 1 < grids.size() ? grids[g + 1].leaves : uint32_t(leaves.size())) - gr.leaves;
+            const Entry* gItems = rawItems + gr.items;
+            const uint32_t* gStarts = starts.data() + gr.start;
+            const bool wide = nleaves > 65536u;
+
+            GridMeta& gm = gridMeta[g];
+            gm.startOff = uint32_t(runStarts.size());
+            gm.runOff = uint32_t(runs.size());
+            gm.spanOff = uint32_t(overflowSpans.size());
+            gm.poolOff = uint32_t(wide ? leafPool32.size() : leafPool16.size());
+            gm.widePool = wide;
+            const Leaf* gLeaves = leaves.data() + gr.leaves;
+            gm.singleOrigin = nleaves > 0;
+            if (nleaves > 0) {
+                gm.leafOrigin = gLeaves[0].origin;
+                for (uint32_t li = 1; li < nleaves; ++li) {
+                    const V3 o = gLeaves[li].origin;
+                    if (o.x != gm.leafOrigin.x || o.y != gm.leafOrigin.y || o.z != gm.leafOrigin.z) {
+                        gm.singleOrigin = false;
+                        break;
+                    }
+                }
+            }
+            gm.uniformRunOrigins = true;
+
+            const uint32_t gTotalItems = gStarts[ncells] - gStarts[0];
+            const unsigned nChunks = (ncells >= 2048 && gTotalItems >= 200000 && hw > 1) ? hw : 1u;
+            std::vector<ChunkOut> chunks(nChunks);
+            if (nChunks == 1) {
+                processRange(0, ncells, gItems, gStarts, gLeaves, wide, gm.singleOrigin, chunks[0]);
+            } else {
+                std::vector<std::thread> workers;
+                workers.reserve(nChunks);
+                for (unsigned t = 0; t < nChunks; ++t) {
+                    const uint32_t c0 = uint32_t(uint64_t(t) * ncells / nChunks);
+                    const uint32_t c1 = uint32_t(uint64_t(t + 1) * ncells / nChunks);
+                    workers.emplace_back([&, t, c0, c1] {
+                        processRange(c0, c1, gItems, gStarts, gLeaves, wide, gm.singleOrigin, chunks[t]);
+                    });
+                }
+                for (auto& w : workers) w.join();
+            }
+
+            for (unsigned t = 0; t < nChunks; ++t) {
+                const ChunkOut& ch = chunks[t];
+                gm.uniformRunOrigins &= ch.uniformRunOrigins;
+                const uint32_t runBase = uint32_t(runs.size()) - gm.runOff;
+                const uint32_t poolBase = uint32_t((wide ? leafPool32.size() : leafPool16.size()) - gm.poolOff);
+                const uint32_t ovBase = uint32_t(overflowSpans.size() - gm.spanOff);
+                for (uint32_t rs : ch.runStarts) runStarts.push_back(runBase + rs);
+                if (!wide) leafPool16.insert(leafPool16.end(), ch.leafPool16.begin(), ch.leafPool16.end());
+                else leafPool32.insert(leafPool32.end(), ch.leafPool32.begin(), ch.leafPool32.end());
+                for (LeafSpan sp : ch.overflowSpans) overflowSpans.push_back({sp.first + poolBase, sp.count});
+                if (poolBase == 0 && ovBase == 0) {
+                    runs.insert(runs.end(), ch.runs.begin(), ch.runs.end());
+                } else {
+                    const size_t oldSz = runs.size();
+                    runs.resize(oldSz + ch.runs.size());
+                    for (size_t i = 0; i < ch.runs.size(); ++i) {
+                        Run r = ch.runs[i];
+                        const uint32_t cnt = r.pack >> 25;
+                        const uint32_t idx = r.pack & 0x01ffffffu;
+                        if (cnt == 0) {
+                            r.pack = ovBase + idx;
+                        } else if (cnt >= 2) {
+                            const uint32_t nidx = poolBase + idx;
+                            if (nidx < 0x02000000u) r.pack = (cnt << 25) | nidx;
+                            else {
+                                const uint32_t ovIdx = uint32_t(overflowSpans.size()) - gm.spanOff;
+                                overflowSpans.push_back({nidx, cnt});
+                                r.pack = ovIdx;
+                            }
+                        }
+                        runs[oldSz + i] = r;
+                    }
                 }
             }
             runStarts.push_back(uint32_t(runs.size()) - gm.runOff);
@@ -313,11 +453,17 @@ private:
         innerRuns.reserve(runs.size() / 3 + 64);
         constexpr float iw = Grid::innerWide, it = Grid::innerTall, ir = Grid::innerMaxR + 1.0f;
         const auto reachableSafe = [](const PrismHot& t, V3 middle, V3 half, float r) {
-            const V3 u = middle - t.base;
+#if !defined(__CUDACC__) && defined(__SSE2__)
+            return reachablePre(t, middle, _mm_set1_ps(half.x), _mm_set1_ps(half.y), _mm_set1_ps(half.z),
+                                _mm_set_ps(r, r, r, 0.f), _mm_set1_ps(1.1f), _mm_set1_ps(-0.f));
+#else
+            const V3 u = middle - t.base();
             const auto range = [&](V3 n) { return std::fabs(n.x) * half.x + std::fabs(n.y) * half.y + std::fabs(n.z) * half.z + 1.1f; };
-            if (std::fabs(dot(u, t.n)) > range(t.n)) return false;
-            return dot(u, t.e1) < r + range(t.e1) && dot(u, t.e2) < r + range(t.e2) && dot(u, t.e3) - t.height < r + range(t.e3);
+            if (std::fabs(dot(u, t.n())) > range(t.n())) return false;
+            return dot(u, t.e1()) < r + range(t.e1()) && dot(u, t.e2()) < r + range(t.e2()) && dot(u, t.e3()) - t.height() < r + range(t.e3());
+#endif
         };
+        const unsigned hw = std::min(std::max(1u, std::thread::hardware_concurrency()), 8u);
         for (size_t g = 0; g < grids.size(); ++g) {
             const GridRecord& gr = grids[g];
             GridMeta& gm = gridMeta[g];
@@ -344,40 +490,71 @@ private:
             gm.innerRunOff = uint32_t(innerRuns.size());
             gm.hasInner = true;
 
-            uint32_t c = 0;
-            for (int z = 0; z < dims[2]; ++z) {
-                for (int y = 0; y < dims[1]; ++y) {
-                    for (int x = 0; x < dims[0]; ++x, ++c) {
-                        innerStarts.push_back(uint32_t(innerRuns.size()) - gm.innerRunOff);
-                        const uint32_t src = local ? 0 : c;
-                        const uint32_t k0 = view.start[src], k1 = view.start[src + 1];
-                        if (k0 == k1) continue;
-                        const V3 low{origin.x + float(x) * side,
-                                     origin.y + float(y) * side,
-                                     origin.z + float(z) * side};
-                        const V3 ilo{low.x - iw, low.y - it, low.z - iw};
-                        const V3 ihi{low.x + side + iw, low.y + side + it, low.z + side + iw};
-                        const V3 imid = (ilo + ihi) * 0.5f;
-                        const V3 padHalf{(ihi.x - ilo.x) * 0.5f + 1.0f,
-                                         (ihi.y - ilo.y) * 0.5f + 1.0f,
-                                         (ihi.z - ilo.z) * 0.5f + 1.0f};
-                        if (view.singleOrigin) {
-                            const V3 al = ilo - view.leafOrigin, bl = ihi - view.leafOrigin;
-                            for (uint32_t k = k0; k < k1; ++k) {
-                                const Run run = view.runs[k];
-                                if (!reachableSafe(hot[run.prism], imid, padHalf, ir)) continue;
-                                if (!view.packListedLocal(run.pack, al, bl, ilo, ihi)) continue;
-                                innerRuns.push_back(run);
-                            }
-                        } else {
-                            for (uint32_t k = k0; k < k1; ++k) {
-                                const Run run = view.runs[k];
-                                if (!reachableSafe(hot[run.prism], imid, padHalf, ir)) continue;
-                                if (!view.packListed(run.pack, ilo, ihi)) continue;
-                                innerRuns.push_back(run);
+            const uint32_t xy = uint32_t(dims[0]) * uint32_t(dims[1]);
+            const uint32_t totalCells = xy * uint32_t(dims[2]);
+            const auto runZ = [&](int z0, int z1, std::vector<uint32_t>& lStarts, std::vector<Run>& lRuns) {
+                lStarts.reserve(size_t(z1 - z0) * xy);
+                for (int z = z0; z < z1; ++z) {
+                    uint32_t c = uint32_t(z) * xy;
+                    for (int y = 0; y < dims[1]; ++y) {
+                        for (int x = 0; x < dims[0]; ++x, ++c) {
+                            lStarts.push_back(uint32_t(lRuns.size()));
+                            const uint32_t src = local ? 0 : c;
+                            const uint32_t k0 = view.start[src], k1 = view.start[src + 1];
+                            if (k0 == k1) continue;
+                            const V3 low{origin.x + float(x) * side,
+                                         origin.y + float(y) * side,
+                                         origin.z + float(z) * side};
+                            const V3 ilo{low.x - iw, low.y - it, low.z - iw};
+                            const V3 ihi{low.x + side + iw, low.y + side + it, low.z + side + iw};
+                            const V3 imid = (ilo + ihi) * 0.5f;
+                            const V3 padHalf{(ihi.x - ilo.x) * 0.5f + 1.0f,
+                                             (ihi.y - ilo.y) * 0.5f + 1.0f,
+                                             (ihi.z - ilo.z) * 0.5f + 1.0f};
+                            if (view.singleOrigin) {
+                                const V3 al = ilo - view.leafOrigin, bl = ihi - view.leafOrigin;
+                                for (uint32_t k = k0; k < k1; ++k) {
+                                    const Run run = view.runs[k];
+                                    if (!reachableSafe(hot[run.prism], imid, padHalf, ir)) continue;
+                                    if (!view.packListedLocal(run.pack, al, bl, ilo, ihi)) continue;
+                                    lRuns.push_back(run);
+                                }
+                            } else {
+                                for (uint32_t k = k0; k < k1; ++k) {
+                                    const Run run = view.runs[k];
+                                    if (!reachableSafe(hot[run.prism], imid, padHalf, ir)) continue;
+                                    if (!view.packListed(run.pack, ilo, ihi)) continue;
+                                    lRuns.push_back(run);
+                                }
                             }
                         }
                     }
+                }
+            };
+
+            const unsigned nChunks = (totalCells >= 1024 && dims[2] >= 2 && hw > 1) ? std::min(hw, unsigned(dims[2])) : 1u;
+            if (nChunks == 1) {
+                std::vector<uint32_t> ls;
+                std::vector<Run> lr;
+                runZ(0, dims[2], ls, lr);
+                const uint32_t base = uint32_t(innerRuns.size()) - gm.innerRunOff;
+                for (uint32_t s : ls) innerStarts.push_back(base + s);
+                innerRuns.insert(innerRuns.end(), lr.begin(), lr.end());
+            } else {
+                std::vector<std::vector<uint32_t>> lStarts(nChunks);
+                std::vector<std::vector<Run>> lRuns(nChunks);
+                std::vector<std::thread> workers;
+                workers.reserve(nChunks);
+                for (unsigned t = 0; t < nChunks; ++t) {
+                    const int z0 = int(uint64_t(t) * dims[2] / nChunks);
+                    const int z1 = int(uint64_t(t + 1) * dims[2] / nChunks);
+                    workers.emplace_back([&, t, z0, z1] { runZ(z0, z1, lStarts[t], lRuns[t]); });
+                }
+                for (auto& w : workers) w.join();
+                for (unsigned t = 0; t < nChunks; ++t) {
+                    const uint32_t base = uint32_t(innerRuns.size()) - gm.innerRunOff;
+                    for (uint32_t s : lStarts[t]) innerStarts.push_back(base + s);
+                    innerRuns.insert(innerRuns.end(), lRuns[t].begin(), lRuns[t].end());
                 }
             }
             innerStarts.push_back(uint32_t(innerRuns.size()) - gm.innerRunOff);

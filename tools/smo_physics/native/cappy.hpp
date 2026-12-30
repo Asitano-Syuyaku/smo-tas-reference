@@ -10,7 +10,7 @@ struct CapTerrain {
     int count = 0, part = -1;
     float edgeRadius = 60;
 
-    SMO_HD bool test(V3 from, V3 along, bool corner, V3& normal, float* rate = nullptr) const {
+    SMO_HD SMO_NOINLINE bool test(V3 from, V3 along, bool corner, V3& normal, float* rate = nullptr) const {
         float best = 2;
         uint64_t bestKey = ~uint64_t(0);
         for (int i = 0; i < around.count; ++i) {
@@ -71,7 +71,7 @@ struct CapTerrain {
                                     if (hitArrow(t, a, d, depth)) {
                                         const uint64_t key = partHi | idx;
                                         if (depth < best || (depth == best && key < bestKey))
-                                            best = depth, bestKey = key, normal = p.world.rotate(t.n);
+                                            best = depth, bestKey = key, normal = p.world.rotate(t.n());
                                     }
                                 }
                             } else {
@@ -86,7 +86,7 @@ struct CapTerrain {
                         if (hitArrow(t, a, d, depth)) {
                             const uint64_t key = partHi | idx;
                             if (depth < best || (depth == best && key < bestKey))
-                                best = depth, bestKey = key, normal = p.world.rotate(t.n);
+                                best = depth, bestKey = key, normal = p.world.rotate(t.n());
                         }
                     }
                     continue;
@@ -184,7 +184,7 @@ struct Cappy {
         speed = 0;
         dir = dir * -1.f;  // the cap faces backwards during flight
     }
-    SMO_HD void home(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 head) {
+    SMO_HD SMO_NOINLINE void home(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 head) {
         const V3 delta = head - body.position;
         if (nearZero(delta)) return;
         const V3 target = unit(delta);
@@ -253,7 +253,7 @@ struct Cappy {
             state = Slide;
         }
     }
-    SMO_HD void launch(const CapTerrain& scene, const Shapes& shape, Collider& solver,
+    SMO_HD SMO_NOINLINE void launch(const CapTerrain& scene, const Shapes& shape, Collider& solver,
                        V3 p, V3 rest, V3 ahead, int order, bool curved = false, bool two = false, int rolling = 0, V3 top = {0,1,0}) {
         *this = Cappy{};
         if (two || curved || order < 1 || order > 3) {
@@ -302,7 +302,7 @@ struct Cappy {
     }
 
     /// HackCap::exeThrowStart for a Spinthrow. The cap leaves from Mario and shows up diagonally in front of him.
-    SMO_HD void launchSpiral(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 p, V3 rest, V3 ahead,
+    SMO_HD SMO_NOINLINE void launchSpiral(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 p, V3 rest, V3 ahead,
                              V3 top, int swing) {
         *this = Cappy{};
         state = Spiral;
@@ -349,7 +349,7 @@ struct Cappy {
         return shift;
     }
     /// HackCap::exeThrowSpiral: out to a circle of 750 in front, then a circle around Mario that widens to 450.
-    SMO_HD void orbit(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 mario) {
+    SMO_HD SMO_NOINLINE void orbit(const CapTerrain& scene, const Shapes& shape, Collider& solver, V3 mario) {
         const int n = ++age + 1;
         if (!age) ring = dir;
         const V3 centre = mario + up*70, before = up;
@@ -398,7 +398,7 @@ struct Cappy {
     /// tryAppendAttack without a target: a swing once he slows down or stays sends him 300 further and then home, along
     /// the stronger axis of the swing (vertical if equal), and ahead as well unless the stick is neutral.
     /// swung: x to the right of the camera, z up. right: the camera's right in the world.
-    SMO_HD void advance(const CapTerrain& scene, const Shapes& shape, Collider& solver, bool held, V3 head, V2 swung = {}, bool steered = false, V2 right = {}) {
+    SMO_HD SMO_NOINLINE void advance(const CapTerrain& scene, const Shapes& shape, Collider& solver, bool held, V3 head, V2 swung = {}, bool steered = false, V2 right = {}) {
         if (issue != Known || state == Catch) return;
         if (state == Return) { home(scene,shape,solver,head); return; }
         if (!nearZero(V3{swung.x,0,swung.z}) && !vertical && (state == ThrowStay || (state == Flying && age+1 >= brakeAge()))) {

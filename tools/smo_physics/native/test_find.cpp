@@ -200,6 +200,8 @@ static void landingWindow() {
 }
 
 static void exactReplay() {
+    for (int x = -32767; x <= 32767; ++x)
+        assert(static_cast<long long>(std::round((x / 32767.f) * 32767.f)) == x);
     Fixture f;
     std::vector<Controller> pads(f.pads,f.pads+f.n);
     const auto cells = arc(1,359.97,0.04);
@@ -208,7 +210,9 @@ static void exactReplay() {
     for (auto& g : f.base) g.duration = 1;
     for (int first : {0, 8, 34}) {
         const int end = first+3;
-        ExactResult merged;
+        ExactResult merged, preparedMerged;
+        const ExactPrefix prefix = prepareExact(f.task, first);
+        assert(!prefix.ended);
         for (int lane = 0; lane < 4; ++lane) {
             Experiment e{};
             Segment gene[f.n];
@@ -219,9 +223,16 @@ static void exactReplay() {
                 assert(gene[j].buttons == j && gene[j].angle == -1);
                 assert((gene[j].stick != j) == (j >= first && j < end));
             }
+            Experiment ep{};
+            auto rp = exactLanePrepared(f.task,ep,prefix.saved,prefix.restart,first,end,lane,4,int(cells.size()),cells.data());
+            preparedMerged.consider(rp.score,rp.index,rp.distance);
+            preparedMerged.supported += rp.supported;
         }
         assert(merged.supported == int(cells.size()));
         assert(merged.index >= 0);
+        assert(preparedMerged.supported == merged.supported && preparedMerged.index == merged.index &&
+               preparedMerged.distance == merged.distance && preparedMerged.score.cost == merged.score.cost &&
+               preparedMerged.score.hash == merged.score.hash);
         Experiment full{};
         full.at = f.n;
         for (int i = 0; i < int(cells.size()); ++i) {
@@ -321,6 +332,54 @@ static void compareChains(bool line) {
     assert(line ? hits > 0 : hits == 0);
 }
 
+static void sharedTrialCache() {
+    Fixture f;
+    // Different segment splits of the exact same per-frame Controller timeline
+    // must produce identical canonical keys and match in SharedTrialCache.
+    for (int i = 0; i < f.n; ++i) f.set(i, 90.f);
+    std::vector<Segment> a(f.n), b(f.n);
+    for (int i = 0; i < f.n; ++i) a[i] = {1, i, i, -1}, b[i] = {1, i, i, 900};
+    b[0].buttons = 0;
+    std::vector<uint32_t> ca, cb;
+    const uint64_t ha = SharedTrialCache::canonicalize(f.task, a.data(), ca);
+    const uint64_t hb = SharedTrialCache::canonicalize(f.task, b.data(), cb);
+    assert(ha == hb && ca == cb);
+    // Changing one angle by 0.1 deg must change the canonical vector.
+    b[10].angle = 901;
+    std::vector<uint32_t> cc;
+    SharedTrialCache::canonicalize(f.task, b.data(), cc);
+    assert(ca != cc);
+
+    // Compare shared-cache line search against uncached independent chains.
+    Fixture f2;
+    f2.task.first = 4;
+    f2.task.last = 72;
+    auto shared = std::make_unique<SharedTrialCache>();
+    Experiment fast{};
+    Prefixes prefixes{};
+    fast.prefixes = &prefixes;
+    fast.sharedTrials = shared.get();
+    uint8_t activity[f2.n]{};
+    fast.steering.active = activity;
+    Segment gene[f2.n], best[f2.n], ref[f2.n];
+    int hits = 0;
+    for (int i = 0; i < 32; ++i) {
+        Experiment slow{};
+        uint8_t reference[f2.n]{};
+        slow.steering.active = reference;
+        const int seed = i/2, group = i/16;
+        const Score sa = slow.search(f2.task,f2.base,gene,ref,24,seed,group,false);
+        const Score sb = fast.search(f2.task,f2.base,gene,best,24,seed,group,false);
+        assert(sa.hash == sb.hash && sa.cost == sb.cost && sa.frame == sb.frame && sa.reason == sb.reason);
+        for (int j = 0; j < f2.n; ++j) {
+            assert(ref[j].angle == best[j].angle && ref[j].stick == best[j].stick);
+            assert(ref[j].duration == best[j].duration && ref[j].buttons == best[j].buttons);
+        }
+        hits += fast.skipped - slow.skipped;
+    }
+    assert(hits > 0);
+}
+
 int main() {
     spinHistory();
     steering();
@@ -332,5 +391,6 @@ int main() {
     compareSearch(true);
     compareChains(false);
     compareChains(true);
+    sharedTrialCache();
     std::puts("common model and search checks passed");
 }

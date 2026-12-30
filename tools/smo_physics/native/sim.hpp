@@ -163,7 +163,7 @@ struct Sim {
         Surroundings env{meshes,parts,count};
         return step(c,env,in,solver,capSolver,frozen,cutscene,locked);
     }
-    SMO_HD bool step(const Physics& c, Surroundings env, Controller in, Collider& solver, Collider& capSolver, bool frozen = false, bool cutscene = false, bool locked = false) {
+    SMO_HD SMO_NOINLINE bool step(const Physics& c, Surroundings env, Controller in, Collider& solver, Collider& capSolver, bool frozen = false, bool cutscene = false, bool locked = false) {
         if (reason != Ok) return false;
         if (in.motion < 0) return fail(Gesture);
         if (!c.select(m.p,env)) return fail(Outside);

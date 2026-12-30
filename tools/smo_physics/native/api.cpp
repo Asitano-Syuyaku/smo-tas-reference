@@ -21,7 +21,7 @@ struct CapIndex {
         if (kcl.size() < 128 || !(kcl.reach() < 262144.f) || std::getenv("SMO_LINEAR_CAP")) return;
         hot.reserve(kcl.size());
         for (const auto& t : kcl.prisms())
-            hot.push_back({t.base, t.n, t.e1, t.e2, t.e3, t.height});
+            hot.push_back(PrismHot::from(t));
         const auto index = SceneFile::appendCapIndex(mesh.prisms, uint32_t(kcl.size()), rays, rayTris, spheres, sphereTris);
         mesh.hot = hot.data();
         mesh.capBvh = SceneFile::capView(index, rays.data(), rayTris.data(), spheres.data(), sphereTris.data());

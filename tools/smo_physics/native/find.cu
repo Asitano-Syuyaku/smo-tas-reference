@@ -51,36 +51,60 @@ __global__ void launch(Task t, const Segment* bases, int elites, Experiment* scr
     }
 }
 
-__global__ void enumerate(Task t, Experiment* scratch, Segment* gene, ExactResult* out,
-                          int first, int end, int lanes, int count) {
+__global__ void enumerate(Task t, Experiment* scratch, const Progress* saved, const Axes* cells,
+                          ExactResult* out, int restart, int first, int end, int lanes, int count) {
     const int i = blockIdx.x*blockDim.x + threadIdx.x;
     if (i < lanes)
-        out[i] = exactLane(t,*new (scratch+i) Experiment,gene+size_t(i)*t.count,first,end,i,lanes,count);
+        out[i] = exactLanePrepared(t,*new (scratch+i) Experiment,*saved,restart,first,end,i,lanes,count,cells);
 }
 #endif
 
-static ExactResult exactSearch(const Task& t, int first, int end, int count) {
+static int cpuThreads() {
+    const int hw = std::max(1, int(std::thread::hardware_concurrency()));
+    if (const char* env = std::getenv("SMO_THREADS")) {
+        const int n = std::atoi(env);
+        if (n > 0) return n;
+        if (n == 0) return hw;
+    }
+    return std::min(4, hw);
+}
+
+static ExactResult exactSearch(const Task& hostTask,
+#ifdef __CUDACC__
+                               const Task& devTask,
+#endif
+                               const std::vector<Axes>& cells, int first, int end, int count) {
+    const ExactPrefix prefix = prepareExact(hostTask, first);
+    if (prefix.ended) {
+        ExactResult early;
+        early.score = prefix.earlyScore;
+        early.frames = prefix.frames;
+        return early;
+    }
 #ifdef __CUDACC__
     const int lanes = std::min(count,4096);
     std::vector<ExactResult> results(lanes);
     auto* out = allocate<ExactResult>(lanes);
-    auto* gene = allocate<Segment>(size_t(lanes)*t.count);
     auto* scratch = allocate<Experiment>(lanes);
-    enumerate<<<(lanes+63)/64,64>>>(t,scratch,gene,out,first,end,lanes,count);
+    auto* dSaved = allocate<Progress>(1);
+    auto* dCells = allocate<Axes>(cells.size());
+    require(cudaMemcpy(dSaved,&prefix.saved,sizeof(Progress),cudaMemcpyHostToDevice));
+    require(cudaMemcpy(dCells,cells.data(),cells.size()*sizeof(Axes),cudaMemcpyHostToDevice));
+    enumerate<<<(lanes+63)/64,64>>>(devTask,scratch,dSaved,dCells,out,prefix.restart,first,end,lanes,count);
     require(cudaGetLastError());
     require(cudaMemcpy(results.data(),out,lanes*sizeof(ExactResult),cudaMemcpyDeviceToHost));
 #else
-    const int lanes = std::min(count,4);
+    const int lanes = std::min(count,cpuThreads());
     std::vector<ExactResult> results(lanes);
     std::vector<std::thread> workers;
     for (int i = 0; i < lanes; ++i) workers.emplace_back([&,i] {
         auto e = std::make_unique<Experiment>();
-        std::vector<Segment> gene(t.count);
-        results[i] = exactLane(t,*e,gene.data(),first,end,i,lanes,count);
+        results[i] = exactLanePrepared(hostTask,*e,prefix.saved,prefix.restart,first,end,i,lanes,count,cells.data());
     });
     for (auto& worker : workers) worker.join();
 #endif
     ExactResult best;
+    best.frames = prefix.frames;
     for (const auto& result : results) {
         best.consider(result.score,result.index,result.distance);
         best.supported += result.supported;
@@ -324,9 +348,9 @@ int main(int argc, char** argv) {
 #endif
     if (exact) {
 #ifdef __CUDACC__
-        const auto best = exactSearch(device(),begin,end,int(cells.size()));
+        const auto best = exactSearch(t,device(),cells,begin,end,int(cells.size()));
 #else
-        const auto best = exactSearch(t,begin,end,int(cells.size()));
+        const auto best = exactSearch(t,cells,begin,end,int(cells.size()));
 #endif
         std::fprintf(stderr,"exact F%d..F%d: %d/%zu supported\n",frame+begin+1,frame+end,best.supported,cells.size());
         if (best.index < 0) {
@@ -342,11 +366,15 @@ int main(int argc, char** argv) {
         out[0].score = best.score;
         out[0].frames = best.frames;
     } else {
+#ifndef __CUDACC__
+        std::unique_ptr<SharedTrialCache> sharedCache;
+        if (line && rounds) sharedCache = std::make_unique<SharedTrialCache>();
+#endif
         for (int wave = 0; more(wave); ++wave) {
         std::vector<std::thread> threads;
         const unsigned first = seed+unsigned(wave)*count;
         const int starts = int(bases.size()/size);
-        const int workers = std::min(count,4);
+        const int workers = std::min(count,cpuThreads());
         for (int k = 0; k < workers; ++k) threads.emplace_back([&,k] {
             auto e = std::make_unique<Experiment>();
 #ifndef __CUDACC__
@@ -355,6 +383,7 @@ int main(int argc, char** argv) {
                 prefixes = std::make_unique<Prefixes>();
                 e->prefixes = prefixes.get();
             }
+            if (sharedCache) e->sharedTrials = sharedCache.get();
 #endif
             std::vector<uint8_t> active(line && rounds ? size : 0);
             if (!active.empty()) e->steering.active = active.data();
@@ -433,9 +462,32 @@ int main(int argc, char** argv) {
     if (s.reason) return 1;
     write(stdout,s,gene);
     int bad = 0;
-    for (size_t i = 1; i < elites.size(); ++i) {
-        if (matches(elites[i].score,elites[i].gene.data())) write(stdout,elites[i].score,elites[i].gene.data());
-        else ++bad;
+    if (elites.size() > 1) {
+        const size_t rest = elites.size() - 1;
+        std::vector<uint8_t> ok(rest, 0);
+        const int rWorkers = std::min(int(rest), cpuThreads());
+        if (rWorkers > 1) {
+            std::vector<std::thread> rThreads;
+            rThreads.reserve(rWorkers);
+            for (int k = 0; k < rWorkers; ++k) rThreads.emplace_back([&, k] {
+                auto re = std::make_unique<Experiment>();
+                re->at = 0;
+                for (size_t idx = size_t(k); idx < rest; idx += size_t(rWorkers)) {
+                    const Score& sc = elites[idx + 1].score;
+                    const Score ref = re->run(t, elites[idx + 1].gene.data(), true, false);
+                    ok[idx] = (ref.frame == sc.frame && ref.reason == sc.reason && ref.capIssue == sc.capIssue &&
+                               ref.stage == sc.stage && ref.hash == sc.hash && ref.cost == sc.cost) ? 1 : 0;
+                }
+            });
+            for (auto& th : rThreads) th.join();
+        } else {
+            for (size_t idx = 0; idx < rest; ++idx)
+                ok[idx] = matches(elites[idx + 1].score, elites[idx + 1].gene.data()) ? 1 : 0;
+        }
+        for (size_t idx = 0; idx < rest; ++idx) {
+            if (ok[idx]) write(stdout, elites[idx + 1].score, elites[idx + 1].gene.data());
+            else ++bad;
+        }
     }
     if (bad) std::fprintf(stderr,"%d of the other candidates differ on the CPU\n",bad);
 }

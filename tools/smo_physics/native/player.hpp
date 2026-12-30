@@ -488,7 +488,7 @@ struct Player {
     /// Advance one frame. Returns false once the segment has ended by landing.
     /// change: 0, or the action that replaces the current one, plus 1.
     /// small: the shapes of a roll.
-    SMO_HD bool step(Pad pad, Surroundings around, const Shapes& shapes, Collider& solver, int change = 0,
+    SMO_HD SMO_NOINLINE bool step(Pad pad, Surroundings around, const Shapes& shapes, Collider& solver, int change = 0,
                      const Shapes* small = nullptr, WallInput* wall = nullptr) {
         buffered = pad.jump && !jumpHeld ? 5 : buffered ? buffered - 1 : 0;
         jumpHeld = pad.jump;
@@ -623,7 +623,7 @@ struct Player {
     }
 
     /// PlayerJudgeWallCatch, and PlayerJudgeWallCatchInputDir in a fall.
-    SMO_HD bool mayGrab(const Pad& pad, Surroundings around, const Collider& solver) const {
+    SMO_HD SMO_NOINLINE bool mayGrab(const Pad& pad, Surroundings around, const Collider& solver) const {
         if (body.size == 0) return false;  // the solver has not collected any triangles yet
         if (body.ground.depth >= 0 || !(v.y < 0) || action > Action::WallJump || action == Action::Dive
             || action == Action::Still || action == Action::Run || action == Action::Roll || action == Action::SpinGround) return false;
@@ -648,7 +648,7 @@ struct Player {
     }
 
     /// PlayerJudgeWallKeep::update
-    SMO_HD bool wallKeep(const Pad& pad, Surroundings around, const Collider& solver) const {
+    SMO_HD SMO_NOINLINE bool wallKeep(const Pad& pad, Surroundings around, const Collider& solver) const {
         if (body.ground.depth >= 0 || body.wall.depth < 0 || !(v.y < 0) || !wallAgain()) return false;
         const V3 n = body.wall.normal;
         V3 floor;
@@ -785,7 +785,7 @@ struct Player {
     /// Moves outside the jumps, on frames the caller knows. The velocity they set is exact; the caller
     /// chooses the frame from the buttons.
     enum Scripted { LandToSpin = 101, GroundSpin, SpinJumpOff, SpinPound, WaitFirst, Wait, Rest, DiveLand, Stop, Turn180, RollStart, SquatRoll };
-    SMO_HD void scripted(int move, const Pad& pad, Surroundings around, const Shapes& shapes, const Shapes& small, Collider& solver) {
+    SMO_HD SMO_NOINLINE void scripted(int move, const Pad& pad, Surroundings around, const Shapes& shapes, const Shapes& small, Collider& solver) {
         const Shapes* used = &shapes;
         solver.depth = 0;
         relaunch = landed = false;
@@ -843,7 +843,7 @@ struct Player {
     }
 
     /// PlayerStateSquat::exeBrake on its first frame, on ordinary ground.
-    SMO_HD void squat(const Pad& pad) {
+    SMO_HD SMO_NOINLINE void squat(const Pad& pad) {
         const bool contact = body.ground.depth >= 0;
         const V3 n = contact ? body.groundNormal : V3{0, 1, 0};
         const V3 fall = parallelize(n, v);
@@ -892,7 +892,7 @@ struct Player {
 
 private:
     /// The frame on which a jump lands: its last air update, then a jump or the first running frame.
-    SMO_HD bool touchDown(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, const Shapes* small) {
+    SMO_HD SMO_NOINLINE bool touchDown(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, const Shapes* small) {
         const Action was = action;
         if (body.wall.depth >= 0) wallHit(support(around, body.wall));
         if (body.ceiling.depth >= 0) v.y = 0, extending = false;
@@ -997,7 +997,7 @@ private:
     }
 
     /// PlayerStateRolling: one frame of PlayerActionSlopeSlideControl, then a boost or a throw (RC).
-    SMO_HD bool roll(const Pad& pad, bool support, Surroundings around, const Shapes& shapes, const Shapes& small, Collider& solver, const WallInput* wall) {
+    SMO_HD SMO_NOINLINE bool roll(const Pad& pad, bool support, Surroundings around, const Shapes& shapes, const Shapes& small, Collider& solver, const WallInput* wall) {
         const bool contact = body.ground.depth >= 0;
         const V3 n = contact ? body.groundNormal : V3{0, 1, 0}, world{0, 1, 0};
         const bool swing = shaken && !pad.shake;  // a swing held for several frames counts once, when it ends
@@ -1123,7 +1123,7 @@ private:
     }
 
     /// PlayerStateSpinCap on the ground: the throw out of a roll. A jump may follow from the 8th frame.
-    SMO_HD bool spin(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, const WallInput* wall) {
+    SMO_HD SMO_NOINLINE bool spin(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, const WallInput* wall) {
         const bool contact = body.ground.depth >= 0;
         const V3 n = contact ? body.groundNormal : pose.up();
         if (++age > 15) {
@@ -1205,7 +1205,7 @@ private:
     }
 
     /// PlayerStateRunHakoniwa::exeRun while the stick keeps Mario going. False: it would brake or turn back.
-    SMO_HD bool run(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, V3 inertia, const WallInput* wall) {
+    SMO_HD SMO_NOINLINE bool run(const Pad& pad, Surroundings around, const Shapes& shapes, Collider& solver, V3 inertia, const WallInput* wall) {
         if (age++ == 0) {
             if (action != Action::SpinGround) follow(around, solver);
             turn = Turn(), tilt = 0;
@@ -1377,7 +1377,7 @@ private:
         ++age;
     }
 
-    SMO_HD void accelerate(const Pad& pad) {
+    SMO_HD SMO_NOINLINE void accelerate(const Pad& pad) {
         if (action == Action::Damage) {
             if (age++) v.y -= .95f;
             return;

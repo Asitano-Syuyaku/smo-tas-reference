@@ -7,9 +7,11 @@
 #ifdef __CUDACC__
 #define SMO_HD __host__ __device__
 #define SMO_INLINE __forceinline__
+#define SMO_NOINLINE __noinline__
 #define SMO_NO_OCTREE
 #else
 #define SMO_HD
+#define SMO_NOINLINE
 #ifdef __GNUC__
 #define SMO_INLINE __attribute__((always_inline)) inline
 #else

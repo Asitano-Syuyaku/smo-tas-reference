@@ -1,5 +1,6 @@
 #pragma once
 #include "find.hpp"
+#include <memory>
 #include <unordered_set>
 #include <vector>
 
@@ -69,6 +70,92 @@ struct ExactResult {
         }
     }
 };
+
+struct ExactPrefix {
+    Progress saved;
+    Score earlyScore;
+    int restart = -1;
+    long long frames = 0;
+    bool ended = false;
+};
+
+// Replay the shared prefix before `first` once and keep the latest safe checkpoint.
+inline ExactPrefix prepareExact(const Task& t, int first) {
+    ExactPrefix prefix;
+    auto e = std::make_unique<Experiment>();
+    e->at = t.count;
+    e->frames = 0;
+    e->begin(t, true);
+    while (e->segment < first) {
+        if (e->frame(t, t.original, false)) {
+            prefix.earlyScore = e->state.score;
+            prefix.frames = e->frames;
+            prefix.ended = true;
+            return prefix;
+        }
+        if (e->state.canResume()) {
+            prefix.saved = e->state;
+            prefix.restart = e->segment;
+        }
+    }
+    prefix.frames = e->frames;
+    return prefix;
+}
+
+// Evaluate a strided slice of exact integer sticks from a shared checkpoint,
+// reading the immutable original segments directly without a per-lane copy.
+SMO_HD inline ExactResult exactLanePrepared(const Task& t, Experiment& e, const Progress& saved, int restart,
+                                            int first, int end, int lane, int stride, int count,
+                                            const Axes* cells = nullptr) {
+    ExactResult best;
+    e.frames = 0;
+    e.saved = saved;
+    e.at = restart;
+    e.exactFirst = first;
+    e.exactEnd = end;
+    const int span = end - first;
+    long long origX[16], origY[16];
+    const bool cached = span <= 16;
+    if (cached) {
+        for (int k = 0; k < span; ++k) {
+            const V2 v = t.pads[first + k].raw;
+            origX[k] = static_cast<long long>(std::round(v.x * 32767.f));
+            origY[k] = static_cast<long long>(std::round(v.z * 32767.f));
+        }
+    }
+    for (int i = lane; i < count; i += stride) {
+        long long rx, ry;
+        if (cells) {
+            rx = cells[i].x;
+            ry = cells[i].y;
+        } else {
+            const V2 raw = t.pads[t.count + i].raw;
+            rx = static_cast<long long>(std::round(raw.x * 32767.f));
+            ry = static_cast<long long>(std::round(raw.z * 32767.f));
+        }
+        long long distance = 0;
+        if (cached) {
+            for (int k = 0; k < span; ++k) {
+                const long long x = rx - origX[k], y = ry - origY[k];
+                distance += x * x + y * y;
+            }
+        } else {
+            for (int j = first; j < end; ++j) {
+                const V2 v = t.pads[j].raw;
+                const long long x = rx - static_cast<long long>(std::round(v.x * 32767.f));
+                const long long y = ry - static_cast<long long>(std::round(v.z * 32767.f));
+                distance += x * x + y * y;
+            }
+        }
+        e.exactStick = t.count + i;
+        const Score s = e.run(t, t.original, restart < 0, false);
+        if (!s.reason) ++best.supported;
+        best.consider(s, i, distance);
+    }
+    e.exactFirst = e.exactEnd = 0;
+    best.frames = e.frames;
+    return best;
+}
 
 // Each worker keeps a single input buffer and its own safe restart point.
 // Only the integer stick varies. Keep the recorded buttons and motion.

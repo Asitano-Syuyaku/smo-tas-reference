@@ -4,6 +4,7 @@
 #include "arena.hpp"
 #ifndef __CUDACC__
 #include <cstring>
+#include <mutex>
 #include <vector>
 #endif
 
@@ -25,12 +26,48 @@ struct Task {
     int first = 0;  // SMO_FIRST: the segments before this one stay as they are
 };
 
+#ifndef __CUDACC__
+struct AngleTable {
+    double c[3600], s[3600];
+    V2 stick1[3600], raw1[3600];
+    AngleTable() {
+        for (int i = 0; i < 3600; ++i) {
+            const double a = (i / 10.) * (3.14159265358979323846 / 180);
+            c[i] = std::cos(a);
+            s[i] = std::sin(a);
+            const int x = int(32767 * c[i]), y = int(32767 * s[i]);
+            stick1[i] = stick(x, y);
+            raw1[i] = {x / 32767.f, y / 32767.f};
+        }
+    }
+    static const AngleTable& get() {
+        static const AngleTable tbl;
+        return tbl;
+    }
+};
+#endif
+
 SMO_HD inline Controller controller(const Task& t, const Segment& s) {
     Controller pad = t.pads[s.buttons];
     pad.stick = t.pads[s.stick].stick;
     pad.raw = t.pads[s.stick].raw;
     if (s.angle >= 0) {
-        const double a = (s.angle/10.)*(3.14159265358979323846/180), r = t.dials[s.stick].radius > 0 ? t.dials[s.stick].radius : 1;
+        const double r = t.dials[s.stick].radius > 0 ? t.dials[s.stick].radius : 1;
+#ifndef __CUDACC__
+        if (s.angle < 3600) {
+            const AngleTable& tbl = AngleTable::get();
+            if (r == 1.) {
+                pad.stick = tbl.stick1[s.angle];
+                pad.raw = tbl.raw1[s.angle];
+            } else {
+                const int x = int(32767 * r * tbl.c[s.angle]), y = int(32767 * r * tbl.s[s.angle]);
+                pad.stick = stick(x, y);
+                pad.raw = {x / 32767.f, y / 32767.f};
+            }
+            return pad;
+        }
+#endif
+        const double a = (s.angle/10.)*(3.14159265358979323846/180);
         const int x = int(32767*r*std::cos(a)), y = int(32767*r*std::sin(a));
         pad.stick = stick(x,y);
         pad.raw = {x/32767.f,y/32767.f};
@@ -340,6 +377,85 @@ struct Prefixes {
         next = segment+stride;
     }
 };
+
+// Sharded cross-worker cache keyed by the exact run-length-encoded canonical
+// Controller timeline (stick, raw, keys, motion, duration). Always compares
+// the full sequence on hash match; never trusts a hash alone.
+struct SharedTrialCache {
+    static constexpr int kShards = 64, kSets = 128, kWays = 4;
+    struct Entry {
+        uint64_t hash = 0;
+        Score score{};
+        std::vector<uint32_t> canon;
+        bool used = false;
+    };
+    struct Set {
+        Entry ways[kWays];
+        uint32_t cursor = 0;
+    };
+    struct alignas(64) Shard {
+        std::mutex mu;
+        Set sets[kSets];
+    };
+    Shard shards[kShards];
+
+    static uint64_t canonicalize(const Task& t, const Segment* gene, std::vector<uint32_t>& out) {
+        out.clear();
+        union Bits { float f; uint32_t u; };
+        for (int i = 0; i < t.count; ++i) {
+            const Segment& s = gene[i];
+            if (s.duration <= 0) continue;
+            const Controller c = controller(t, s);
+            const uint32_t w0 = Bits{c.stick.x}.u, w1 = Bits{c.stick.z}.u;
+            const uint32_t w2 = Bits{c.raw.x}.u, w3 = Bits{c.raw.z}.u;
+            const uint32_t w4 = uint32_t(c.keys), w5 = uint32_t(c.motion);
+            const size_t n = out.size();
+            if (n >= 7 && out[n - 7] == w0 && out[n - 6] == w1 && out[n - 5] == w2 &&
+                out[n - 4] == w3 && out[n - 3] == w4 && out[n - 2] == w5) {
+                out[n - 1] += uint32_t(s.duration);
+            } else {
+                out.push_back(w0); out.push_back(w1); out.push_back(w2);
+                out.push_back(w3); out.push_back(w4); out.push_back(w5);
+                out.push_back(uint32_t(s.duration));
+            }
+        }
+        uint64_t h = 14695981039346656037ull;
+        for (uint32_t w : out) h = (h ^ w) * 1099511628211ull;
+        h ^= h >> 33;
+        h *= 0xff51afd7ed558ccdull;
+        h ^= h >> 33;
+        return h;
+    }
+
+    bool lookup(uint64_t h, const std::vector<uint32_t>& canon, Score& out) {
+        Shard& sh = shards[h & (kShards - 1)];
+        std::lock_guard<std::mutex> lock(sh.mu);
+        const Set& set = sh.sets[(h >> 6) & (kSets - 1)];
+        for (int w = 0; w < kWays; ++w) {
+            const Entry& e = set.ways[w];
+            if (e.used && e.hash == h && e.canon == canon) {
+                out = e.score;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void insert(uint64_t h, const std::vector<uint32_t>& canon, const Score& score) {
+        Shard& sh = shards[h & (kShards - 1)];
+        std::lock_guard<std::mutex> lock(sh.mu);
+        Set& set = sh.sets[(h >> 6) & (kSets - 1)];
+        for (int w = 0; w < kWays; ++w) {
+            const Entry& e = set.ways[w];
+            if (e.used && e.hash == h && e.canon == canon) return;
+        }
+        Entry& slot = set.ways[set.cursor++ & (kWays - 1)];
+        slot.hash = h;
+        slot.score = score;
+        slot.canon = canon;
+        slot.used = true;
+    }
+};
 #endif
 
 // Scratch and the checkpoint are per chain, in global memory on the device.
@@ -350,7 +466,10 @@ struct Experiment {
     Steering steering;
 #ifndef __CUDACC__
     Prefixes* prefixes = nullptr;
+    SharedTrialCache* sharedTrials = nullptr;
+    std::vector<uint32_t> canonBuf;
 #endif
+    int exactFirst = 0, exactEnd = 0, exactStick = 0;
     int at;
     long long frames;
     uint32_t random;
@@ -391,7 +510,8 @@ struct Experiment {
                 if (steering.active ? !state.canResume() : legacyUnsafe) ++at;
                 else saved = state;
             }
-            const Segment s = gene[segment];
+            Segment s = gene[segment];
+            if (exactEnd && segment >= exactFirst && segment < exactEnd) s.stick = exactStick;
 #ifndef __CUDACC__
             if (prefixes) {
                 // Accepting a smoother tie would require fresh flags and checkpoints.
@@ -704,6 +824,19 @@ struct Experiment {
     /// False once the search is over.
     SMO_HD bool advance(const Task& t, Segment* gene, Segment* best, int rounds, bool trace) {
 #ifndef __CUDACC__
+        if (sharedTrials && steering.active && !repeat && round >= 0) {
+            const uint64_t h = SharedTrialCache::canonicalize(t, gene, canonBuf);
+            Score cached;
+            if (sharedTrials->lookup(h, canonBuf, cached) &&
+                (cached.reason || !steering.improves(cached, current))) {
+                ++skipped;
+                state.score = cached;
+                return settle(t, gene, best, rounds);
+            }
+            while (!frame(t, gene, trace)) {}
+            sharedTrials->insert(h, canonBuf, state.score);
+            return settle(t, gene, best, rounds);
+        }
         Prefixes::Trial* trial = prefixes && steering.active && !repeat && round >= 0
             ? prefixes->lookup(gene,t.count) : nullptr;
         if (trial && trial->gene.size() == size_t(t.count) &&
