@@ -23,6 +23,7 @@ struct SceneFile {
     struct GridMeta {
         uint32_t startOff = 0, runOff = 0, spanOff = 0, poolOff = 0;
         uint32_t innerStartOff = 0, innerRunOff = 0;
+        Grid::Tiles tiles{};
         V3 leafOrigin{};
         bool widePool = false;
         bool singleOrigin = false;
@@ -101,6 +102,7 @@ struct SceneFile {
             all[k].leafPool16 = gm.widePool ? nullptr : (lp16 ? lp16 + gm.poolOff : nullptr);
             all[k].leafPool32 = gm.widePool ? (lp32 ? lp32 + gm.poolOff : nullptr) : nullptr;
             all[k].leafBoxes = lb ? lb + grids[k].leaves : nullptr;
+            all[k].tiles = gm.tiles;
             all[k].leafOrigin = gm.leafOrigin;
             all[k].singleOrigin = gm.singleOrigin;
             all[k].uniformRunOrigins = gm.uniformRunOrigins;
@@ -110,22 +112,7 @@ struct SceneFile {
         out.reserve(records.size());
         for (size_t k = 0; k < records.size(); ++k) {
             const auto& r = records[k];
-            CapBvh bvh{};
-            if (k < capMeta.size() && capMeta[k].count > 0) {
-                const auto& m = capMeta[k];
-                bvh.rayNodes = m.rayNodeCount ? rn + m.rayNodeOff : nullptr;
-                bvh.rayTris = rt ? rt + m.rayTriOff : nullptr;
-                bvh.rayNodeCount = m.rayNodeCount;
-                bvh.rayFallbackStart = m.rayFbStart;
-                bvh.rayFallbackCount = m.rayFbCount;
-                bvh.sphNodes = m.sphNodeCount ? sn + m.sphNodeOff : nullptr;
-                bvh.sphTris = st ? st + m.sphTriOff : nullptr;
-                bvh.sphNodeCount = m.sphNodeCount;
-                bvh.sphFallbackStart = m.sphFbStart;
-                bvh.sphFallbackCount = m.sphFbCount;
-                bvh.count = m.count;
-                bvh.sphMaxR = m.sphMaxR;
-            }
+            const CapBvh bvh = k < capMeta.size() ? capView(capMeta[k], rn, rt, sn, st) : CapBvh{};
             out.push_back({p + r.first, r.reach, g + r.grid, nullptr, hp + r.first, bvh});
         }
         return place(out);
@@ -284,6 +271,35 @@ private:
         }
     }
 
+    // Large secondary meshes might otherwise visit hundreds of prisms for every
+    // query. Bound the preprocessing cost and retain the complete list for misses.
+    bool tileMesh(size_t g) {
+        const GridRecord& gr = grids[g];
+        GridMeta& gm = gridMeta[g];
+        const uint32_t n = runStarts[gm.startOff+1];
+        if (n < 8 || !gm.singleOrigin) return false;
+        const size_t end = g+1 < grids.size() ? grids[g+1].leaves : leaves.size();
+        LeafBox bounds = leafBoxes[gr.leaves];
+        for (size_t j = gr.leaves+1; j < end; ++j)
+            for (int d = 0; d < 3; ++d) {
+                bounds.lo[d] = least(bounds.lo[d],leafBoxes[j].lo[d]);
+                bounds.hi[d] = most(bounds.hi[d],leafBoxes[j].hi[d]);
+            }
+        Grid::Tiles t;
+        t.origin = gm.leafOrigin + bounds.lo;
+        t.bounds = bounds;
+        uint64_t work = n;
+        for (int d = 0; d < 3; ++d) {
+            const float cells = std::ceil((bounds.hi[d]-bounds.lo[d])/Grid::Tiles::width);
+            if (!(cells > 0 && cells <= 4096)) return false;
+            t.size[d] = int(cells);
+            work *= t.size[d];
+            if (work > 8*1024*1024) return false;
+        }
+        gm.tiles = t;
+        return true;
+    }
+
     void buildInnerRuns() {
         // Map each grid index to the unique prism base offset (skip if multiple distinct meshes share one grid).
         std::vector<uint32_t> gridFirst(grids.size(), ~0u);
@@ -305,10 +321,13 @@ private:
         for (size_t g = 0; g < grids.size(); ++g) {
             const GridRecord& gr = grids[g];
             GridMeta& gm = gridMeta[g];
-            if (!gr.size[0] || gridFirst[g] == ~0u || gridShared[g]) continue;
+            if (gridFirst[g] == ~0u || gridShared[g]) continue;
+            const bool local = !gr.size[0];
+            if (local && !tileMesh(g)) continue;
+            const float side = local ? Grid::Tiles::width : Grid::cell;
+            const V3 origin = local ? gm.tiles.origin : gr.origin;
+            const int* dims = local ? gm.tiles.size : gr.size;
             Grid view{};
-            view.origin = gr.origin;
-            for (int d = 0; d < 3; ++d) view.size[d] = gr.size[d];
             view.start = runStarts.data() + gm.startOff;
             view.leaves = leaves.data() + gr.leaves;
             view.runs = runs.data() + gm.runOff;
@@ -326,17 +345,18 @@ private:
             gm.hasInner = true;
 
             uint32_t c = 0;
-            for (int z = 0; z < gr.size[2]; ++z) {
-                for (int y = 0; y < gr.size[1]; ++y) {
-                    for (int x = 0; x < gr.size[0]; ++x, ++c) {
+            for (int z = 0; z < dims[2]; ++z) {
+                for (int y = 0; y < dims[1]; ++y) {
+                    for (int x = 0; x < dims[0]; ++x, ++c) {
                         innerStarts.push_back(uint32_t(innerRuns.size()) - gm.innerRunOff);
-                        const uint32_t k0 = view.start[c], k1 = view.start[c + 1];
+                        const uint32_t src = local ? 0 : c;
+                        const uint32_t k0 = view.start[src], k1 = view.start[src + 1];
                         if (k0 == k1) continue;
-                        const V3 low{gr.origin.x + float(x) * Grid::cell,
-                                     gr.origin.y + float(y) * Grid::cell,
-                                     gr.origin.z + float(z) * Grid::cell};
+                        const V3 low{origin.x + float(x) * side,
+                                     origin.y + float(y) * side,
+                                     origin.z + float(z) * side};
                         const V3 ilo{low.x - iw, low.y - it, low.z - iw};
-                        const V3 ihi{low.x + Grid::cell + iw, low.y + Grid::cell + it, low.z + Grid::cell + iw};
+                        const V3 ihi{low.x + side + iw, low.y + side + it, low.z + side + iw};
                         const V3 imid = (ilo + ihi) * 0.5f;
                         const V3 padHalf{(ihi.x - ilo.x) * 0.5f + 1.0f,
                                          (ihi.y - ilo.y) * 0.5f + 1.0f,
@@ -491,6 +511,40 @@ private:
         tris.insert(tris.end(), fallback.begin(), fallback.end());
     }
 
+public:
+    // The search packs indices for many meshes. Replays can use the same
+    // builder with a single mesh and keep the original octree for collisions.
+    static CapBvhMeta appendCapIndex(const Prism* base, uint32_t n,
+                                     std::vector<BvhNode>& capRayNodes, std::vector<uint32_t>& capRayTris,
+                                     std::vector<BvhNode>& capSphNodes, std::vector<uint32_t>& capSphTris) {
+        CapBvhMeta m{};
+        m.count = n;
+        m.sphMaxR = 60.5f;
+        buildOne(base, n, 1.0, 0.1,
+                 capRayNodes, capRayTris, m.rayNodeOff, m.rayNodeCount, m.rayTriOff, m.rayFbStart, m.rayFbCount);
+        buildOne(base, n, 61.5, 61.5,
+                 capSphNodes, capSphTris, m.sphNodeOff, m.sphNodeCount, m.sphTriOff, m.sphFbStart, m.sphFbCount);
+        return m;
+    }
+    static CapBvh capView(const CapBvhMeta& m, const BvhNode* rn, const uint32_t* rt,
+                          const BvhNode* sn, const uint32_t* st) {
+        CapBvh bvh{};
+        bvh.rayNodes = m.rayNodeCount ? rn + m.rayNodeOff : nullptr;
+        bvh.rayTris = rt ? rt + m.rayTriOff : nullptr;
+        bvh.rayNodeCount = m.rayNodeCount;
+        bvh.rayFallbackStart = m.rayFbStart;
+        bvh.rayFallbackCount = m.rayFbCount;
+        bvh.sphNodes = m.sphNodeCount ? sn + m.sphNodeOff : nullptr;
+        bvh.sphTris = st ? st + m.sphTriOff : nullptr;
+        bvh.sphNodeCount = m.sphNodeCount;
+        bvh.sphFallbackStart = m.sphFbStart;
+        bvh.sphFallbackCount = m.sphFbCount;
+        bvh.count = m.count;
+        bvh.sphMaxR = m.sphMaxR;
+        return bvh;
+    }
+
+private:
     void buildCapBvhs() {
         capMeta.assign(records.size(), CapBvhMeta{});
         // Map each unique record.first to its prism count (from offsets[0..offsets.size()-1]).
@@ -502,13 +556,7 @@ private:
             if (n <= 0 || size_t(first) + size_t(n) > prisms.size()) continue;
             auto it = built.find(first);
             if (it == built.end()) {
-                CapBvhMeta m{};
-                m.count = uint32_t(n);
-                m.sphMaxR = 60.5f;
-                buildOne(prisms.data() + first, uint32_t(n), 1.0, 0.1,
-                         capRayNodes, capRayTris, m.rayNodeOff, m.rayNodeCount, m.rayTriOff, m.rayFbStart, m.rayFbCount);
-                buildOne(prisms.data() + first, uint32_t(n), 61.5, 61.5,
-                         capSphNodes, capSphTris, m.sphNodeOff, m.sphNodeCount, m.sphTriOff, m.sphFbStart, m.sphFbCount);
+                const auto m = appendCapIndex(prisms.data()+first, uint32_t(n), capRayNodes, capRayTris, capSphNodes, capSphTris);
                 it = built.emplace(first, m).first;
             }
             capMeta[k] = it->second;

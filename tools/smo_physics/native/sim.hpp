@@ -9,32 +9,37 @@ struct Controller {
 };
 struct SpinInput {
     V2 record[70]{};
-    int count = 0, cursor = 0, timer = 0, active = 0;
+    int count = 0, cursor = 0, timer = 0, positive = 0, negative = 0;
+    // Bound every partial sum of the last 69 edges, without changing the order of the
+    // actual spin test. A gap of 1/64 is much larger than 69 binary32 additions near 5.
+    static constexpr int threshold = 5*64;
+    SMO_HD void edge(V2 a, V2 b, int sign) {
+        const float area = (a.x*b.z - a.z*b.x)*.5f;
+        if (area == 0) return;
+        const float units = std::fabs(area)*64;
+        const int upper = units < threshold ? int(units)+1 : threshold;
+        (area > 0 ? positive : negative) += sign*upper;
+    }
     SMO_HD void update(V2 v) {
-        if (count > 0) {
-            const int prev = cursor ? cursor-1 : 69;
-            const float e = (record[prev].x*v.z - record[prev].z*v.x)*.5f;
-            if (!(e == 0.f)) active = 70;
-            else if (active > 0) --active;
-        } else {
-            active = 0;
-        }
+        const int next = cursor == 69 ? 0 : cursor+1;
+        if (count == 70) edge(record[cursor], record[next], -1);
+        if (count) edge(record[cursor ? cursor-1 : 69], v, 1);
         record[cursor] = v;
         if (count < 70) ++count;
-        if (count > 30 && active > 0 && length(v) >= .001f) {
+        if (count > 30 && (positive >= threshold || negative >= threshold) && length(v) >= .001f) {
             const V2 uv = unit(v);
             float area = 0;
             for (int i = 0, j = cursor; i < count; ++i) {
-                const int k = j ? j-1 : 69;
                 if (i >= 30 && std::fabs(area) >= 5 && dot(unit(record[j]), uv) > .7f) {
-                    timer = 31, count = 0, active = 0;
+                    timer = 31, count = positive = negative = 0;
                     break;
                 }
+                const int k = j ? j-1 : 69;
                 area += (record[k].x*record[j].z - record[k].z*record[j].x)*.5f;
                 j = k;
             }
         }
-        cursor = (cursor+1)%70;
+        cursor = next;
         if (timer) --timer;
     }
 };

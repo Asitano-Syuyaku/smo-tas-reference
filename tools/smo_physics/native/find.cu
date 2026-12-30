@@ -14,7 +14,7 @@
 
 using namespace smo;
 
-struct Output { Score score; long long frames; bool done; };
+struct Output { Score score; long long frames; int proposals, skipped; bool done; };
 
 #ifdef __CUDACC__
 static void require(cudaError_t error) {
@@ -28,7 +28,7 @@ template<class T> static T* allocate(size_t n) {
     require(cudaMalloc(&p,n*sizeof(T)));
     return p;
 }
-__global__ void launch(Task t, const Segment* bases, int elites, Experiment* scratch, Output* out, Segment* result, int count, int rounds, unsigned seed, Score* history, bool sample, bool fresh) {
+__global__ void launch(Task t, const Segment* bases, int elites, Experiment* scratch, Output* out, Segment* result, int count, int rounds, unsigned seed, Score* history, uint8_t* active, bool sample, bool fresh) {
     const int i = blockIdx.x*blockDim.x + threadIdx.x;
     if (i >= count || (!fresh && out[i].done)) return;
     Experiment& e = fresh ? *new (scratch+i) Experiment : scratch[i];
@@ -36,12 +36,18 @@ __global__ void launch(Task t, const Segment* bases, int elites, Experiment* scr
     Segment* gene = best + count*t.count;
     if (fresh) {
         e.history = history;
+        if (active) e.steering.active = active+size_t(i)*t.count;
         if (sample) e.prepare(t,best,rounds,seed+i);
-        else e.start(t,bases+(i/64%elites)*t.count,gene,best,rounds,seed+i,seed+i/64);
+        else e.start(t,bases+(i/64%elites)*t.count,gene,best,rounds,seed+i,active ? i/64 : seed+i/64);
     }
     out[i].done = sample ? !e.play(t,best) : !e.advance(t,gene,best,rounds,false);
+    if (!out[i].done) return;
     out[i].score = sample ? e.state.score : e.result;
     out[i].frames = e.frames;
+    if (!sample) {
+        out[i].proposals = e.round > 0 ? e.round : 0;
+        out[i].skipped = e.skipped;
+    }
 }
 #endif
 
@@ -52,8 +58,9 @@ int main(int argc, char** argv) {
     if (!search && !same && !trace && mode != "check") return 2;
     // search CHAINS ROUNDS SEED [WAVES | SECONDSs [FILE]]; sample COUNT CHANGES SEED
     // FILE holds the best candidates after every wave.
-    if (search && argc != 6 && (sample || argc > 8)) return 2;
+    if (search && (argc < 6 || argc > (sample ? 6 : 8))) return 2;
     const std::string length_ = argc >= 7 ? argv[6] : "1";
+    if (length_.empty()) return 2;
     const double limit = length_.back() == 's' ? std::atof(length_.c_str()) : 0;
     const int waves = limit > 0 ? 1 << 30 : std::atoi(length_.c_str());
     const char* keep = argc == 8 ? argv[7] : nullptr;
@@ -61,6 +68,12 @@ int main(int argc, char** argv) {
     const int rounds = search ? std::atoi(argv[4]) : 0;
     const unsigned seed = search ? unsigned(std::strtoul(argv[5],nullptr,10)) : 1;
     if (count < 1 || rounds < 0 || waves < 1) return 2;
+    const char* setting = std::getenv("SMO_SEARCH_MODE");
+    const bool line = mode == "search" && (!setting || !std::strcmp(setting,"line"));
+    if (mode == "search" && setting && std::strcmp(setting,"line") && std::strcmp(setting,"legacy")) {
+        std::fprintf(stderr,"SMO_SEARCH_MODE must be line or legacy\n");
+        return 2;
+    }
     SceneFile file(argv[1]);
     std::ifstream stream(std::string(argv[1])+".txt");
     int frame, ground, regions, goals, n, size;
@@ -120,20 +133,26 @@ int main(int argc, char** argv) {
             } else return v.data();
         });
     };
+    const Task t = host();
     std::vector<Output> out(count);
     std::vector<Segment> result(size_t(count)*size);
     // The best candidates so far, one start for each group of chains.
     struct Elite { Score score; std::vector<Segment> gene; };
     std::vector<Elite> elites;
     std::vector<Segment> bases = original;
-    long long played = 0;
+    long long played = 0, proposals = 0, skipped = 0;
     const auto began = std::chrono::steady_clock::now();
     const auto more = [&](int wave) {
         return wave < waves && (!wave || limit <= 0 || std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count() < limit);
     };
     const auto gather = [&](int wave) {
         std::vector<int> order(count);
-        for (int i = 0; i < count; ++i) order[i] = i, played += out[i].frames;
+        for (int i = 0; i < count; ++i) {
+            order[i] = i;
+            played += out[i].frames;
+            proposals += out[i].proposals;
+            skipped += out[i].skipped;
+        }
         std::sort(order.begin(),order.end(),[&](int a, int b) { return out[a].score.cost < out[b].score.cost; });
         for (int i = 0, taken = 0; i < count && taken < 64; ++i) {
             const Score& s = out[order[i]].score;
@@ -171,6 +190,7 @@ int main(int argc, char** argv) {
             require(cudaMemcpy(p,v.data(),v.size()*sizeof(T),cudaMemcpyHostToDevice));
             return p;
         });
+        auto* active = line && rounds ? allocate<uint8_t>(result.size()) : nullptr;
         auto* d = allocate<Output>(count);
         auto* g = allocate<Segment>(2*result.size());
         Score* log = same ? allocate<Score>(length) : nullptr;
@@ -178,12 +198,15 @@ int main(int argc, char** argv) {
         auto* from = allocate<Segment>(size_t(64)*size);
         for (int wave = 0; more(wave); ++wave) {
         require(cudaMemcpy(from,bases.data(),bases.size()*sizeof(Segment),cudaMemcpyHostToDevice));
-        for (bool fresh = true, running = true; running; fresh = false) {
-            launch<<<(count+63)/64,64>>>(gpu,from,int(bases.size()/size),scratch,d,g,count,rounds,seed+unsigned(wave)*count,log,sample,fresh);
+        // A live chain consumes one launch per proposal plus the original.
+        // Finished chains exit in the kernel. Read results only at wave end.
+        const int steps = sample ? 0 : rounds;
+        for (int step = 0; ; ++step) {
+            launch<<<(count+63)/64,64>>>(gpu,from,int(bases.size()/size),scratch,d,g,count,rounds,seed+unsigned(wave)*count,log,active,sample,step==0);
             require(cudaGetLastError());
-            require(cudaMemcpy(out.data(),d,count*sizeof(Output),cudaMemcpyDeviceToHost));
-            running = std::any_of(out.begin(),out.end(),[](const Output& o) { return !o.done; });
+            if (step == steps) break;
         }
+        require(cudaMemcpy(out.data(),d,count*sizeof(Output),cudaMemcpyDeviceToHost));
         require(cudaMemcpy(result.data(),g,result.size()*sizeof(Segment),cudaMemcpyDeviceToHost));
         if (search && !sample) gather(wave);
         }
@@ -193,7 +216,6 @@ int main(int argc, char** argv) {
     if (same) { std::fprintf(stderr,"same requires CUDA\n"); return 2; }
 #endif
     {
-        const Task t = host();
         for (int wave = 0; more(wave); ++wave) {
         std::vector<std::thread> threads;
         const unsigned first = seed+unsigned(wave)*count;
@@ -201,12 +223,30 @@ int main(int argc, char** argv) {
         const int workers = std::min(count,4);
         for (int k = 0; k < workers; ++k) threads.emplace_back([&,k] {
             auto e = std::make_unique<Experiment>();
+#ifndef __CUDACC__
+            std::unique_ptr<Prefixes> prefixes;
+            if (!sample && rounds) {
+                prefixes = std::make_unique<Prefixes>();
+                e->prefixes = prefixes.get();
+            }
+#endif
+            std::vector<uint8_t> active(line && rounds ? size : 0);
+            if (!active.empty()) e->steering.active = active.data();
             std::vector<Segment> gene(size);
-            for (int i = k; i < count; i+=workers) {
-                out[i].score = sample ? e->sample(t,gene.data(),rounds,first+i)
-                                      : e->search(t,bases.data()+size_t(i/64%starts)*size,gene.data(),result.data()+size_t(i)*size,
-                                                  rounds,first+i,first+i/64,trace);
-                out[i].frames = e->frames;
+            // Neighbouring lanes try nearby edits. Keep them on one worker
+            // to reuse identical trials, distributing every group evenly.
+            for (int group = 0; group < count; group += 64) {
+                const int n = std::min(count-group,64);
+                for (int i = group+k*n/workers; i < group+(k+1)*n/workers; ++i) {
+                    out[i].score = sample ? e->sample(t,gene.data(),rounds,first+i)
+                                          : e->search(t,bases.data()+size_t(i/64%starts)*size,gene.data(),result.data()+size_t(i)*size,
+                                                      rounds,first+i,line ? i/64 : first+i/64,trace);
+                    out[i].frames = e->frames;
+                    if (!sample) {
+                        out[i].proposals = e->round > 0 ? e->round : 0;
+                        out[i].skipped = e->skipped;
+                    }
+                }
             }
         });
         for (auto& thread : threads) thread.join();
@@ -226,6 +266,8 @@ int main(int argc, char** argv) {
         std::fprintf(stderr,"%d candidates %lld frames %.3fs %.0f F/s\n",count,total,seconds,total/seconds);
         return 0;
     }
+    if (search) std::fprintf(stderr,"%s: %lld proposals, %lld skipped, %.0f proposals/s\n",
+                             line ? "line" : "legacy",proposals,skipped,proposals/seconds);
     const int best = int(std::min_element(out.begin(),out.end(),[](const Output& a,const Output& b) {
         return a.score.cost < b.score.cost;
     })-out.begin());
@@ -242,8 +284,12 @@ int main(int argc, char** argv) {
     const Segment* gene = elites.empty() ? result.data()+size_t(best)*size : elites[0].gene.data();
     std::vector<Score> replay(history.size());
     if (same) e->history = replay.data();
-    const auto ref = e->run(host(),gene,true,false);
-    if (ref.frame!=s.frame || ref.reason!=s.reason || ref.capIssue!=s.capIssue || ref.stage!=s.stage || ref.hash!=s.hash || ref.cost!=s.cost) {
+    const auto matches = [&](const Score& score, const Segment* input) {
+        const Score ref = e->run(t,input,true,false);
+        return ref.frame == score.frame && ref.reason == score.reason && ref.capIssue == score.capIssue &&
+               ref.stage == score.stage && ref.hash == score.hash && ref.cost == score.cost;
+    };
+    if (!matches(s,gene)) {
         std::fprintf(stderr,"CPU replay mismatch\n");
         return 1;
     }
@@ -266,8 +312,7 @@ int main(int argc, char** argv) {
     print(s,gene);
     int bad = 0;
     for (size_t i = 1; i < elites.size(); ++i) {
-        const auto again = e->run(host(),elites[i].gene.data(),true,false);
-        if (again.hash == elites[i].score.hash && again.reason == elites[i].score.reason) print(elites[i].score,elites[i].gene.data());
+        if (matches(elites[i].score,elites[i].gene.data())) print(elites[i].score,elites[i].gene.data());
         else ++bad;
     }
     if (bad) std::fprintf(stderr,"%d of the other candidates differ on the CPU\n",bad);

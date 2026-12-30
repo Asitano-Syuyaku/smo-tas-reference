@@ -1,5 +1,6 @@
 """Prepare a native search and translate its segment indices back to TSV-TAS-2."""
 import argparse
+import os
 from itertools import groupby
 from pathlib import Path
 import struct
@@ -14,7 +15,7 @@ from .sim import REASONS, control, joint_table
 
 
 def segments(text, first, last, longest):
-    """Runs of equal inputs, none longer than `longest`, so that a search can bend the middle of a long one."""
+    """Split long runs for the native model. Line mode steers a whole hold together."""
     rows, lead, tail = [], [], []
     n = 0
     for line in text.splitlines():
@@ -54,6 +55,16 @@ def dial(row):
     return values[-1], values[0] if len(values) == 2 else 1
 
 
+def absolute_stick(lead, camera_yaw):
+    """Only the last directive before the variable interval controls its sticks."""
+    for line in reversed(lead):
+        if line.split() == ['/absStick', 'on']:
+            return True
+        if line.split() == ['/absStick', 'off']:
+            break
+    return camera_yaw == 180
+
+
 def prepare(config, source, path, start='default', end=None, longest=8):
     with patch.object(native, 'library', library):
         c = Course(config, start)
@@ -70,9 +81,8 @@ def prepare(config, source, path, start='default', end=None, longest=8):
         raise RuntimeError('scene export failed')
     first, last = c.frame+c.offset, end+c.offset
     text = source.read_text(encoding='utf-8-sig')
-    _, runs, _ = segments(text, first, last, longest)
-    lines = text.splitlines()
-    absolute = '/absStick on' in lines or spec.get('camera_yaw') == 180
+    lead, runs, _ = segments(text, first, last, longest)
+    absolute = absolute_stick(lead, spec.get('camera_yaw'))
     targets = [*spec.get('milestones', []), spec['goal']]
     joints = joint_table()
     with open(str(path)+'.txt', 'w') as out:
@@ -102,7 +112,7 @@ def tsv(path, result):
         fields = [v for v in runs[keys][1] if v and not v.lower().startswith('ls')]
         if angle >= 0:
             radius = dial(runs[stick][1])[1]
-            fields.append(f'ls({angle/10:g})' if radius in (0, 1) else f'ls({radius:g};{angle/10:g})')
+            fields.append(f'ls({angle/10:g})' if radius in (0, 1) else f'ls({radius};{angle/10:g})')
         else:
             fields.extend(compact(v) for v in runs[stick][1] if v.lower().startswith('ls'))
         rows.append('\t'.join([str(n), *fields]))
@@ -111,7 +121,9 @@ def tsv(path, result):
 
 def verify(exe, config, source, scene, start):
     """Compare every reported update with an independent octree replay."""
-    course = Course(config, start)
+    # Keep the independent check on the full Cappy triangle list.
+    with patch.dict(os.environ, SMO_LINEAR_CAP='1'):
+        course = Course(config, start)
     bounds, _ = Path(str(scene)+'.tsv').read_text().split('\n', 1)
     _, last, _ = map(int, bounds.split())
     states, reason = course.replay(course.pads(source, last-course.offset))
@@ -157,6 +169,7 @@ def main():
     search.add_argument('chains', type=int)
     search.add_argument('rounds', type=int)
     search.add_argument('seed', type=int)
+    search.add_argument('--mode', choices=('line', 'legacy'), help='line respects held sticks (default), legacy uses random edits')
     search.add_argument('waves', nargs='?', default='1', help='how many, or seconds as 60s')
     clean = commands.add_parser('clean', help='simplify airborne Roll inputs in an existing TSV')
     clean.add_argument('course', type=Path)
@@ -175,7 +188,8 @@ def main():
     elif args.command == 'search':
         run = subprocess.run([args.exe, args.scene, 'search', str(args.chains), str(args.rounds), str(args.seed),
                               str(args.waves)],
-                             stdout=subprocess.PIPE, text=True)
+                             stdout=subprocess.PIPE, text=True,
+                             env=dict(os.environ, SMO_SEARCH_MODE=args.mode) if args.mode else None)
         if run.returncode:
             raise SystemExit(run.returncode)
         text = tsv(args.scene, run.stdout.splitlines()[0])

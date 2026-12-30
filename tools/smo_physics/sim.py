@@ -1,5 +1,6 @@
 """Replay controller input against the original octree."""
 import ctypes as C
+from functools import lru_cache
 
 from .native import ACTIONS, floats
 from .skew import animation_joint
@@ -12,6 +13,7 @@ REASONS = ('ok', 'unknown gesture', 'unsupported player motion', 'unverified Joi
            'steep slope', 'unsupported input', 'roll exit', 'possible ledge grab')
 
 
+@lru_cache(maxsize=1)
 def joint_table():
     # Keep the packed Joint layout. A cosine below -1 marks unverified Skew.
     samples = []
@@ -20,7 +22,7 @@ def joint_table():
         if joint[0] < .5 and not verified:
             joint = (-2, 0, 0, 0)
         samples.extend(joint)
-    return samples
+    return tuple(samples)
 
 
 def control(p):

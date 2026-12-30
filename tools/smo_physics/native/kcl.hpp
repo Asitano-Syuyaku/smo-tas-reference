@@ -69,7 +69,7 @@ public:
                 outside |= h <= -1 || l >= 2147483648.f;
                 a[i] = l > 0 && !outside ? uint32_t(l) : 0;
                 b[i] = std::min(h > 0 && h < 2147483648.f ? uint32_t(h) : h > 0 ? ~0u : 0, m.limit[i]);
-                outside |= a[i] > b[i];
+                if (outside || a[i] > b[i]) { outside = true; break; }
             }
             if (outside) continue;
             for (uint32_t z = a[2], dz; z <= b[2]; z += dz) {
@@ -106,11 +106,22 @@ public:
     }
     /// KCollisionServer::searchPrism: each triangle listed by a touched cell, once.
     template <class F> void search(V3 lo, V3 hi, F&& visit) const {
-        std::vector<uint32_t> seen;
+        // Most queries visit a handful of nearby triangles. Compare the full
+        // index on a slot hit, preserving first-visit order even for collisions.
+        uint32_t seen[64];
+        uint64_t occupied = 0;
+        std::vector<uint32_t> extra;
         cells(lo, hi, [&](uint32_t model, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t at) {
             list(model, at, [&](uint32_t id) {
-                if (std::find(seen.begin(), seen.end(), id) != seen.end()) return;
-                seen.push_back(id);
+                const uint32_t slot = id & 63;
+                const uint64_t bit = uint64_t(1) << slot;
+                if (!(occupied & bit)) {
+                    occupied |= bit;
+                    seen[slot] = id;
+                } else {
+                    if (seen[slot] == id || std::find(extra.begin(), extra.end(), id) != extra.end()) return;
+                    extra.push_back(id);
+                }
                 visit(prisms_[id]);
             });
         });

@@ -18,7 +18,6 @@ from .skew import root_joint
 LAST = 700             # legacy standalone seed
 RELEASE, HELD = 672, 677   # Y is let go, B is let go
 LOW, HIGH = (5150, 1650, -1800), (5950, 3050, -1100)
-DEFINES = '-DSMO_GRID_WIDE=260', '-DSMO_GRID_TALL=300', '-DSMO_NEAR=220'
 SWING = 'ar(3;3;0)', 'gr(0;0;0;-3;-3;0)'
 
 
@@ -55,9 +54,7 @@ def sticks():
 def library():
     here = native.HERE
     path = here / '.build' / 'libdss.so'
-    path.parent.mkdir(exist_ok=True)
-    subprocess.run(['g++', '-O2', '-std=c++17', '-ffp-contract=off', *DEFINES, '-fPIC', '-shared', '-pthread',
-                    str(here / 'api.cpp'), '-o', str(path)], check=True)
+    subprocess.run(['make', '-s', '.build/libdss.so'], cwd=here, check=True)
     lib = C.CDLL(str(path))
     lib.world_new.restype = C.c_void_p
     lib.world_free.argtypes = [C.c_void_p]

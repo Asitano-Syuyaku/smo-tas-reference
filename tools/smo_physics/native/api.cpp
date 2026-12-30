@@ -3,14 +3,33 @@
 #include <memory>
 #include <thread>
 
-#include "batch.hpp"
+#include "load.hpp"
 #include "kcl.hpp"
 #include "tree.hpp"
 #include "arena.hpp"
 
 using namespace smo;
 
+// Indices own immutable arrays for the lifetime of the mesh. The geometry in
+// a scene file is exported from the original KCL, never from these arrays.
+struct CapIndex {
+    std::vector<PrismHot> hot;
+    std::vector<BvhNode> rays, spheres;
+    std::vector<uint32_t> rayTris, sphereTris;
+
+    void build(Mesh& mesh, const Kcl& kcl) {
+        if (kcl.size() < 128 || !(kcl.reach() < 262144.f) || std::getenv("SMO_LINEAR_CAP")) return;
+        hot.reserve(kcl.size());
+        for (const auto& t : kcl.prisms())
+            hot.push_back({t.base, t.n, t.e1, t.e2, t.e3, t.height});
+        const auto index = SceneFile::appendCapIndex(mesh.prisms, uint32_t(kcl.size()), rays, rayTris, spheres, sphereTris);
+        mesh.hot = hot.data();
+        mesh.capBvh = SceneFile::capView(index, rays.data(), rayTris.data(), spheres.data(), sphereTris.data());
+    }
+};
+
 struct World {
+    std::vector<CapIndex> indices;
     std::vector<std::unique_ptr<Kcl>> files;
     std::vector<std::unique_ptr<GridStore>> grids;
     std::vector<Mesh> meshes;
@@ -89,6 +108,7 @@ int world_mesh(World* w, const uint8_t* data, size_t size) try {
     w->files.push_back(std::make_unique<Kcl>(data, size));
     const Kcl& kcl = *w->files.back();
     w->meshes.push_back({kcl.prisms().data(), kcl.reach(), nullptr, &kcl});
+    w->indices.emplace_back().build(w->meshes.back(), kcl);
     return int(w->meshes.size()) - 1;
 } catch (const std::exception&) {
     return -1;

@@ -16,6 +16,26 @@ def scenario(name):
     return json.loads((EXAMPLES / (name + '.json')).read_text())
 
 
+class SearchInputTests(unittest.TestCase):
+    def test_stick_mode_at_window(self):
+        from .find import absolute_stick, segments
+        text = "/absStick on\n1\n/absStick off\n1\tls(5)\n/absStick on\n1"
+        lead, _, _ = segments(text, 1, 2, 8)
+        self.assertFalse(absolute_stick(lead, 90))
+        self.assertTrue(absolute_stick(lead, 180))
+        self.assertTrue(absolute_stick(["/absStick   on"], 90))
+
+    def test_search_keeps_stick_radius(self):
+        from tempfile import TemporaryDirectory
+        from .find import tsv
+        with TemporaryDirectory() as folder:
+            scene = Path(folder) / 'map'
+            scene.with_suffix('.tsv').write_text("0 1 8\n/absStick on\n1\tls(0.123456789;23)")
+            text = tsv(scene, "0 | 1,0,0,244")
+            pad, = window(text.splitlines(), 1, 1)
+            self.assertEqual(pad.raw, complex(3683, 1671) / 32767)
+
+
 class GoalTests(unittest.TestCase):
     def test_roll_sensor(self):
         from .route_check import ACTIONS, roll_goal

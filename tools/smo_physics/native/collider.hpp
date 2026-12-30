@@ -264,34 +264,40 @@ struct Grid {
     bool singleOrigin = false;
     bool uniformRunOrigins = false;
 
-    /// Index of the list valid for a box, or -1.
-    SMO_HD int find(V3 lo, V3 hi) const {
-        int at[3];
-        for (int i = 0; i < 3; ++i) {
-            const float middle = (lo[i] + hi[i]) * .5f, reach = i == 1 ? tall : wide;
-            at[i] = int(std::floor((middle - origin[i]) / cell));
-            if (at[i] < 0 || at[i] >= size[i]) return -1;
-            const float low = origin[i] + float(at[i]) * cell;
-            if (lo[i] < low - reach || hi[i] > low + cell + reach) return -1;
-        }
-        return (at[2] * size[1] + at[1]) * size[0] + at[0];
-    }
+    // Unbounded meshes keep their original whole-mesh list as a fallback. Only the
+    // optional inner list has cells for them. Keep size[0] == 0 for the tree code.
+    struct Tiles {
+        static constexpr float width = 256;
+        V3 origin;
+        int size[3]{};
+        LeafBox bounds;
+    } tiles;
 
-    /// Same as find(), and also sets inner=true when [lo, hi] fits in the tighter inner cell box.
+    /// Region: -1 means outside the model. Local tile: fall back to the complete list.
+    template<bool local = false>
     SMO_HD SMO_INLINE int findInner(V3 lo, V3 hi, bool& inner) const {
+        inner = false;
+        constexpr float side = local ? Tiles::width : cell;
+        const V3 base = local ? tiles.origin : origin;
+        const int* dims = local ? tiles.size : size;
         int at[3];
         bool ok = innerRuns != nullptr;
         for (int i = 0; i < 3; ++i) {
             const float middle = (lo[i] + hi[i]) * .5f, reach = i == 1 ? tall : wide;
-            at[i] = int(std::floor((middle - origin[i]) / cell));
-            if (at[i] < 0 || at[i] >= size[i]) return -1;
-            const float low = origin[i] + float(at[i]) * cell;
-            if (lo[i] < low - reach || hi[i] > low + cell + reach) return -1;
+            at[i] = int(std::floor((middle - base[i]) / side));
+            if (at[i] < 0 || at[i] >= dims[i]) return -1;
+            const float low = base[i] + float(at[i]) * side;
+            if (lo[i] < low - reach || hi[i] > low + side + reach) return -1;
             const float inReach = i == 1 ? innerTall : innerWide;
-            if (lo[i] < low - inReach || hi[i] > low + cell + inReach) ok = false;
+            if (lo[i] < low - inReach || hi[i] > low + side + inReach) ok = false;
         }
         inner = ok;
-        return (at[2] * size[1] + at[1]) * size[0] + at[0];
+        return (at[2] * dims[1] + at[1]) * dims[0] + at[0];
+    }
+
+    SMO_HD int find(V3 lo, V3 hi) const {
+        bool inner;
+        return findInner(lo,hi,inner);
     }
 
     /// Cold path for overflow spans (cnt >= 127 or pool offset >= 2^25) or >65535 leaves.
@@ -703,16 +709,22 @@ private:
             if (part.moving) cover(part.before, true);
             const V3 center = (l + h) * .5f, reach = (h - l) * .5f;
             bool useInner = false;
-            if (grid.size[0] && (cell = grid.findInner(l, h, useInner)) < 0) {
-                status = Status::Outside;
-                continue;
+            const float rReach = (55 + girth) * part.shrink;
+            if (grid.size[0]) {
+                cell = grid.findInner(l, h, useInner);
+                if (cell < 0) { status = Status::Outside; continue; }
+                useInner &= rReach <= Grid::innerMaxR;
+            } else if (grid.tiles.size[0]) {
+                if (!grid.tiles.bounds.touchesLocal(l-grid.leafOrigin,h-grid.leafOrigin)) continue;
+                if (rReach <= Grid::innerMaxR) {
+                    const int tile = grid.findInner<true>(l, h, useInner);
+                    if (useInner) cell = tile;
+                }
             }
             const int begin = near_.count;
-            const float rReach = (55 + girth) * part.shrink;
             if (grid.runs) {
-                const bool in = useInner && rReach <= Grid::innerMaxR;
-                const Run* runs = in ? grid.innerRuns : grid.runs;
-                const uint32_t* starts = in ? grid.innerStart : grid.start;
+                const Run* runs = useInner ? grid.innerRuns : grid.runs;
+                const uint32_t* starts = useInner ? grid.innerStart : grid.start;
                 const PrismHot* hot = mesh.hot;
                 const uint32_t k0 = starts[cell], last = starts[cell + 1];
                 if (grid.singleOrigin) {
@@ -833,7 +845,7 @@ private:
             alongA[i] = (i > 0 && sameVec) ? alongA[0] : part.inverse.rotate(specs[i].vector);
             loA[i] = local - reach;
             hiA[i] = local + reach;
-            lenVecA[i] = length(specs[i].vector);
+            lenVecA[i] = (i > 0 && sameVec) ? lenVecA[0] : length(specs[i].vector);
             marginA[i] = shapes_->arrows[i].margin;
         }
         V3 localS[2], loS[2], hiS[2];
@@ -1114,26 +1126,23 @@ private:
         }
     }
 
-    SMO_HD bool find(Walk& walk, V3 (&held)[2]) {
-        for (; !walk.done(); walk.next()) {
-            held[0] = walk.point();
-            if (check(toMatrix(walk.pose(), held[0]), walk.left(), walk.scale())) return true;
-        }
-        return false;
-    }
-
     /// PlayerCollider::moveCollide
     SMO_HD void sweep(V3& at, Quat& q, float& size, V3 target, Quat end, V3 request, float stride, bool skip) {
         const float radius = shapes_->boundRadius;
         Walk walk(at, target, size, radius, stride, q, end);
         if (skip) walk.next();
-        V3 held[2], last, budget;
+        V3 last, budget;
         for (int count = 0;; ++count) {
-            const bool hit = find(walk, held);
-            at = walk.point();
-            q = walk.pose();
-            size = walk.size();
-            if (!hit || count > 100) return;
+            // Keep the pose already computed for this collision test, including the last miss.
+            for (;;) {
+                at = walk.point();
+                q = walk.pose();
+                size = walk.size();
+                if (check(toMatrix(q, at), walk.left(), walk.scale())) break;
+                walk.next();
+                if (walk.done()) return;
+            }
+            if (count > 100) return;
             V3 left = walk.left(), push, fixed;
             resolve(push, fixed, budget);
             at = at + push;

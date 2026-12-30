@@ -48,6 +48,8 @@ struct Cloud {
     SMO_HD static float scale(int age) { return least(1.f, most(.2f, float(age-2)/7)); }
     SMO_HD void tick(Part& part, const Part& full) {
         if (age < 0) return;
+        // Age 9 reaches full scale. One more move fixes the previous transform and moving flag.
+        if (age > 10) { ++age; return; }
         M34 m = full.world;
         for (auto& row : m.m) for (int k = 0; k < 3; ++k) row[k] *= scale(age);
         if (age) part.move(m), part.active = true;  // found by collision searches one frame after it appears
